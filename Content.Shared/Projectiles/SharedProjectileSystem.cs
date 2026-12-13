@@ -605,6 +605,11 @@ public abstract partial class SharedProjectileSystem : EntitySystem
     // Mono
     private void OnTileFriction(Entity<ProjectileComponent> ent, ref TileFrictionEvent args)
     {
+        // WOLFGATE(Weapons) START: an item that is only a projectile once shot, such as bread, drags on the floor until then
+        if (ent.Comp is { Weapon: null, OnlyCollideWhenShot: true })
+            return;
+        // WOLFGATE END
+
         args.Modifier = ent.Comp.LinearDampening;
     }
 
