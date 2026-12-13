@@ -213,7 +213,8 @@ What a Protean is now:
     `ContractorBackpack` only, for the roles of no faction, and one loadout per faction plate listed only by that
     faction's groups (TSF, USSP, PDV and ASF). The Mercenary plate is in `MercenaryBackpack`, shown to contractors and
     mercenaries. The TSF's and PDV's civilians dress from those shared groups, so `factionRoles` on the plain loadout
-    refuses them, with the reason on its tile. Companies can't issue one to their ranks (`WGCompanyLoadouts`). Judges
+    refuses them, with the reason on its tile, and each has its faction's plate in `MercenaryBackpack` as a loadout
+    hidden from every other role (`WGLoadoutKeptHarnessVoltaCivilian`, `WGLoadoutKeptHarnessRogueCivilian`). Companies can't issue one to their ranks (`WGCompanyLoadouts`). Judges
     (`SecurityGuard`, `StationRepresentative`) list none. On spawn the harness takes the
     faction loadout's plate, else the starting plate (civilian or Standard), then the saved modules
     (`ModSuitSystem.TryFitModule`) and the neglect count, and is marked as the buyer's
@@ -491,7 +492,10 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Resources/Prototypes/_Mono/Research/USSP/ussp_suits.yml`](../../../Resources/Prototypes/_Mono/Research/USSP/ussp_suits.yml): the UF-16 for whoever can't wear the platings
 - [`Resources/Prototypes/_NF/Entities/Mobs/Corpses/medical_corpse.yml`](../../../Resources/Prototypes/_NF/Entities/Mobs/Corpses/medical_corpse.yml): a hurt Protean collapses to its seed, so it can't be a patient
 - [`Resources/Prototypes/_NF/Loadouts/contractor_loadout_groups.yml`](../../../Resources/Prototypes/_NF/Loadouts/contractor_loadout_groups.yml): the kept suit, for a character who bought one
-- [`Resources/Prototypes/_NF/Loadouts/mercenary_loadout_groups.yml`](../../../Resources/Prototypes/_NF/Loadouts/mercenary_loadout_groups.yml): the kept suit in the mercenary plate, for a contractor or mercenary who bought both
+- [`Resources/Prototypes/_NF/Loadouts/mercenary_loadout_groups.yml`](../../../Resources/Prototypes/_NF/Loadouts/mercenary_loadout_groups.yml)
+  - the kept suit in the mercenary plate, for a contractor or mercenary who bought both
+  - the kept suit in the Volta plate, for TSF civilians, who share this group
+  - the kept suit in the Rogue plate, for PDV civilians, who share this group
 - [`Resources/Prototypes/_NF/Loadouts/role_loadouts.yml`](../../../Resources/Prototypes/_NF/Loadouts/role_loadouts.yml): the contractor outer group plus the ATU tacsuit, now the sanitater modsuit is Protean-only
 - [`Resources/Prototypes/_NF/Loadouts/stationrep_loadout_groups.yml`](../../../Resources/Prototypes/_NF/Loadouts/stationrep_loadout_groups.yml): the plating for a Protean, else a backpack; the overseer's hardsuit stands in for the Bulwark
 - [`Resources/Prototypes/Entities/Mobs/Player/humanoid.yml`](../../../Resources/Prototypes/Entities/Mobs/Player/humanoid.yml): event roles spawn in hardsuits, which Proteans don't wear

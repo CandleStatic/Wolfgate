@@ -190,6 +190,8 @@
   - SecuritySatchel
   - SecurityDuffel
   - WGLoadoutKeptHarnessMercenary # WOLFGATE(Proteans): the kept suit in the mercenary plate, for a contractor or mercenary who bought both
+  - WGLoadoutKeptHarnessVoltaCivilian # WOLFGATE(Proteans): the kept suit in the Volta plate, for TSF civilians, who share this group
+  - WGLoadoutKeptHarnessRogueCivilian # WOLFGATE(Proteans): the kept suit in the Rogue plate, for PDV civilians, who share this group
   subgroups:
   - MonoMercenaryBackpack # Mono
   # - MonoUSSPBackpack # Mono

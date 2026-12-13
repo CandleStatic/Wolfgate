@@ -403,14 +403,15 @@ public sealed class ProteanKeptShopTest
             var profile = Human().WithKeptSuit(Owned(shop.Plates.Select(p => p.Pattern).ToArray()));
             string[] Brought(string role) => WGKeptSuitRules.RolePlates(profile, role, null, shop, collection).Select(p => p.Id).ToArray();
 
-            // By the company a job belongs to; the TSF's and PDV's civilians dress from the contractor groups.
+            // By the company a job belongs to; the TSF's and PDV's civilians dress from the contractor groups, but bring
+            // only their faction's plate.
             var factions = new Dictionary<string, string[]>
             {
                 ["TSF"] = new[] { "WGPatternVolta" },
-                ["TSFCivilian"] = Array.Empty<string>(),
+                ["TSFCivilian"] = new[] { "WGPatternVolta" },
                 ["USSP"] = new[] { "WGPatternVaryag", "WGPatternZastavnik" },
                 ["PDV"] = new[] { "WGPatternRogue" },
-                ["PDVCivilian"] = Array.Empty<string>(),
+                ["PDVCivilian"] = new[] { "WGPatternRogue" },
                 ["WGAsf"] = new[] { "WGPatternAsfField", "WGPatternAsfAegis" },
             };
             var mercenaries = new[] { "Contractor", "Mercenary" };
@@ -439,7 +440,10 @@ public sealed class ProteanKeptShopTest
                     Assert.That(Brought(role), Is.EquivalentTo(factions["WGAsf"]), role);
                 }
 
-                foreach (var none in JudgeRoles.Concat(new[] { "JobTsfCivilian", "JobPdvCivilian" }))
+                Assert.That(Brought("JobTsfCivilian"), Is.EquivalentTo(factions["TSFCivilian"]));
+                Assert.That(Brought("JobPdvCivilian"), Is.EquivalentTo(factions["PDVCivilian"]));
+
+                foreach (var none in JudgeRoles)
                 {
                     Assert.That(Brought(none), Is.Empty, none);
                 }
@@ -459,6 +463,18 @@ public sealed class ProteanKeptShopTest
                 Assert.That(why?.ToString(), Is.EqualTo(Loc.GetString("wg-kept-suit-loadout-contractor")));
                 Assert.That(new RoleLoadout("JobFugitive").IsHidden(bare, null, "WGLoadoutKeptHarnessMercenary", collection),
                     "a role that can't bring it isn't shown it");
+
+                // The civilians' plates sit in that shared group too, each shown only to its own faction's.
+                foreach (var (civilianRole, shown, hidden) in new[]
+                         {
+                             ("JobTsfCivilian", "WGLoadoutKeptHarnessVoltaCivilian", "WGLoadoutKeptHarnessRogueCivilian"),
+                             ("JobPdvCivilian", "WGLoadoutKeptHarnessRogueCivilian", "WGLoadoutKeptHarnessVoltaCivilian"),
+                         })
+                {
+                    Assert.That(new RoleLoadout(civilianRole).IsHidden(bare, null, shown, collection), Is.False, civilianRole);
+                    Assert.That(new RoleLoadout(civilianRole).IsHidden(bare, null, hidden, collection), civilianRole);
+                    Assert.That(new RoleLoadout("JobContractor").IsHidden(profile, null, shown, collection), shown);
+                }
             });
         });
 
@@ -541,13 +557,13 @@ public sealed class ProteanKeptShopTest
             Assert.That(verb, Is.Not.Null);
             Assert.That(verb!.Disabled, Is.False, verb.Message);
             verb.Act!.Invoke();
-            Assert.That(suit.Comp.Pattern ?? Standard, Is.EqualTo(Standard), "it should take a moment");
+            Assert.That(suit.Comp!.Pattern ?? Standard, Is.EqualTo(Standard), "it should take a moment");
         });
         await pair.RunSeconds(6f);
 
         await server.WaitAssertion(() =>
         {
-            Assert.That(suit.Comp.Pattern, Is.EqualTo(Engineer), "the plates should change");
+            Assert.That(suit.Comp!.Pattern, Is.EqualTo(Engineer), "the plates should change");
             Assert.That(kept.SwapPlates(marked, mob), Is.EquivalentTo(new[] { Standard, Mercenary }));
 
             // On a TSF job only the TSF's plate could have come, so the civilian ones are out of reach.
@@ -618,6 +634,14 @@ public sealed class ProteanKeptShopTest
                 Assert.That(entities.GetComponent<WGKeptSuitOwnerComponent>(harness).Buyer, Is.Null,
                     "an earlier life's harness is no longer the buyer's to lose");
             });
+
+            // A TSF civilian wears the Volta too, from the group it shares with contractors.
+            var civilian = new RoleLoadout("JobTsfCivilian");
+            civilian.SetDefault(profile, null, proto, force: true);
+            civilian.AddLoadout("MercenaryBackpack", "WGLoadoutKeptHarnessVoltaCivilian", proto);
+            var third = Wear(map.GridCoords);
+            kept.OnSpawned(third, owner, EntityUid.Invalid, profile.WithLoadout(civilian), "TsfCivilian");
+            Assert.That(entities.GetComponent<ModSuitComponent>(Back(third)).Pattern, Is.EqualTo(Volta));
 
             // Every plate sold fits the harness, and it comes out fed.
             var sold = entities.SpawnEntity(Harness, map.GridCoords);

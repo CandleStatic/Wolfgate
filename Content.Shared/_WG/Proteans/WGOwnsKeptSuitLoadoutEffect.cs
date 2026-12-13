@@ -11,7 +11,7 @@ namespace Content.Shared._WG.Proteans;
 
 /// <summary>
 /// Brings a kept suit only for a character that owns one, bought in the creator; with <see cref="Plate"/>, only if it
-/// owns that plate too. A faction plate's loadout is listed only by that faction's roles.
+/// owns that plate too. Only a faction's own roles list, or are shown, its plates' loadouts.
 /// </summary>
 public sealed partial class WGOwnsKeptSuitLoadoutEffect : LoadoutEffect
 {

@@ -43,7 +43,8 @@
     faction: wg-kept-suit-faction-asf
 
 # The kept harness in the plate picked in the creator, or Standard, for contractor roles: factions bring in their own
-# plates only. The TSF's and PDV's civilians share the contractor back groups. Judge roles never list any of these.
+# plates only. The TSF's and PDV's civilians share the contractor back groups, so they are refused this one and have
+# their faction's plate below. Judge roles never list any of these.
 - type: loadout
   id: WGLoadoutKeptHarness
   price: 0
@@ -110,6 +111,35 @@
   effects:
   - !type:WGOwnsKeptSuitLoadoutEffect
     plate: WGPatternMercenary
+  equipment:
+    back: WGKeptHarness
+
+# The TSF's and PDV's plates again for their civilians, in the same shared group and hidden from everyone else.
+- type: loadout
+  id: WGLoadoutKeptHarnessVoltaCivilian
+  price: 0
+  dummyEntity: WGKeptHarnessDisplayVolta
+  previewEntity: WGKeptHarnessDisplayVolta
+  hideEffects:
+  - !type:WGRoleWhitelistLoadoutEffect
+    roles: [ JobTsfCivilian ]
+  effects:
+  - !type:WGOwnsKeptSuitLoadoutEffect
+    plate: WGPatternVolta
+  equipment:
+    back: WGKeptHarness
+
+- type: loadout
+  id: WGLoadoutKeptHarnessRogueCivilian
+  price: 0
+  dummyEntity: WGKeptHarnessDisplayRogue
+  previewEntity: WGKeptHarnessDisplayRogue
+  hideEffects:
+  - !type:WGRoleWhitelistLoadoutEffect
+    roles: [ JobPdvCivilian ]
+  effects:
+  - !type:WGOwnsKeptSuitLoadoutEffect
+    plate: WGPatternRogue
   equipment:
     back: WGKeptHarness
 
