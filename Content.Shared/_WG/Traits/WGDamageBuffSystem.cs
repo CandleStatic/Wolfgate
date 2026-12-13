@@ -4,8 +4,9 @@ using Robust.Shared.Prototypes;
 namespace Content.Shared._WG.Traits;
 
 /// <summary>
-/// Adds the modifiers of a damage buff that a trait or an implant gives to the one a mob already has. A mob holds one
-/// <see cref="DamageProtectionBuffComponent"/>, so the second used to be dropped whole.
+/// Adds the modifiers of a damage buff that a trait or an implant gives to the one a mob already has, and takes them
+/// off again. A mob holds one <see cref="DamageProtectionBuffComponent"/>, so the second used to be dropped whole, and
+/// losing either took both.
 /// </summary>
 public sealed class WGDamageBuffSystem : EntitySystem
 {
@@ -37,5 +38,27 @@ public sealed class WGDamageBuffSystem : EntitySystem
         }
 
         return merged;
+    }
+
+    /// <summary>
+    /// Takes a given damage buff's modifiers off the mob's, and the component with the last of them. Returns false for
+    /// any other component, which its giver removes itself.
+    /// </summary>
+    public bool Unmerge(EntityUid mob, IComponent given)
+    {
+        if (given is not DamageProtectionBuffComponent source)
+            return false;
+
+        if (!TryComp<DamageProtectionBuffComponent>(mob, out var buff))
+            return true;
+
+        foreach (var key in source.Modifiers.Keys)
+        {
+            buff.Modifiers.Remove(key);
+        }
+
+        if (buff.Modifiers.Count == 0)
+            RemComp(mob, buff);
+        return true;
     }
 }

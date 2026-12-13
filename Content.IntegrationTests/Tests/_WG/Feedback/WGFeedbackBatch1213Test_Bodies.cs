@@ -5,6 +5,7 @@ using Content.IntegrationTests.Tests._WG.Wolfmed;
 using Content.Server._WG.Wolfmed.Body;
 using Content.Server._WG.Wolfmed.Stasis;
 using Content.Server.Body.Components;
+using Content.Server.Body.Systems;
 using Content.Server.EntityEffects.Effects;
 using Content.Server.Shuttles.Components;
 using Content.Server.Temperature.Components;
@@ -41,7 +42,7 @@ public sealed class WGFeedbackBatch1213BodiesTest : WolfmedGameTest
     private const string MantisAction = "ActionToggleRightMantisBlade";
     private static readonly ProtoId<DamageTypePrototype> Slash = "Slash";
 
-    /// <summary>#2160: dexalin, dexalin plus and saline poison a body on Avali blood whatever heart it has, and no other.</summary>
+    /// <summary>#2160: dexalin, dexalin plus, saline and iron poison a body on Avali blood whatever heart it has, and no other.</summary>
     [Test]
     public async Task AvaliMedicineFollowsTheBloodTest()
     {
@@ -58,11 +59,13 @@ public sealed class WGFeedbackBatch1213BodiesTest : WolfmedGameTest
 
             Assert.Multiple(() =>
             {
-                foreach (var id in new[] { "Dexalin", "DexalinPlus", "Saline" })
+                foreach (var id in new[] { "Dexalin", "DexalinPlus", "Saline", "Iron" })
                 {
                     var reagent = SProtoMan.Index<ReagentPrototype>(id);
-                    var poison = reagent.Metabolisms!["Medicine"].Effects.OfType<HealthChange>()
-                        .Single(effect => effect.Damage.DamageDict.GetValueOrDefault("Poison") > FixedPoint2.Zero);
+                    // The strongest one: iron also poisons arachnids, a little.
+                    var poison = reagent.Metabolisms!.Values.SelectMany(entry => entry.Effects).OfType<HealthChange>()
+                        .OrderByDescending(effect => effect.Damage.DamageDict.GetValueOrDefault("Poison")).First();
+                    Assert.That(poison.Damage.DamageDict.GetValueOrDefault("Poison"), Is.GreaterThan(FixedPoint2.Zero), $"{id} poisons nobody.");
 
                     bool Poisons(EntityUid body, EntityUid heart) => poison.ShouldApply(new EntityEffectReagentArgs(body,
                         SEntMan, heart, null, FixedPoint2.New(1), reagent, null, FixedPoint2.New(1)));
@@ -158,6 +161,40 @@ public sealed class WGFeedbackBatch1213BodiesTest : WolfmedGameTest
             Assert.That(containers.Remove(body, inside), "The patient didn't come out.");
             Assert.That(SEntMan.HasComponent<WolfmedBleedHeldComponent>(body), Is.False);
             Assert.That(Bleed(body), Is.GreaterThan(0f), "The bleeding didn't come back outside the pod.");
+        });
+    }
+
+    /// <summary>#2135: the pod holds internal bleeding too, which no bleed rate shows: only the blood level does.</summary>
+    [Test]
+    public async Task MedicalPodHoldsInternalBleedingTest()
+    {
+        var map = await CreateTestMap();
+        EntityUid inside = default, outside = default;
+
+        float Blood(EntityUid body) => SEntMan.System<BloodstreamSystem>().GetBloodLevelPercentage(body);
+
+        await Server.WaitAssertion(() =>
+        {
+            var containers = SEntMan.System<SharedContainerSystem>();
+            var wounds = SEntMan.System<WoundSystem>();
+            var pod = SEntMan.SpawnEntity("MedicalPod", map.GridCoords);
+            inside = SEntMan.SpawnEntity("MobHuman", map.GridCoords);
+            outside = SEntMan.SpawnEntity("MobHuman", map.GridCoords);
+            foreach (var body in new[] { inside, outside })
+            {
+                var torso = SEntMan.System<SharedBodySystem>().GetBodyChildrenOfType(body, BodyPartType.Torso).Single().Id;
+                Assert.That(wounds.CreateOrMergeWound(torso, "InternalBleedingWound", FixedPoint2.New(20)), Is.Not.Null);
+                Assert.That(Blood(body), Is.EqualTo(1f).Within(0.001f), "The patient starts short of blood.");
+            }
+
+            Assert.That(containers.Insert(inside, containers.GetContainer(pod, "entity_storage"), force: true), "The patient didn't go in.");
+        });
+        await RunSeconds(10);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(Blood(outside), Is.LessThan(0.999f), "The internal bleed drains nothing.");
+            Assert.That(Blood(inside), Is.EqualTo(1f).Within(0.001f), "The patient bleeds internally inside the pod.");
         });
     }
 

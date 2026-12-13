@@ -755,7 +755,7 @@ counts toward a Shadekin's light exposure; its drawn light stays client-side.
 - [`Resources/Prototypes/Entities/Mobs/Customization/Markings/Vulpkanin/vulpkanin_head.yml`](../../../Resources/Prototypes/Entities/Mobs/Customization/Markings/Vulpkanin/vulpkanin_head.yml): ported from HardLight
 - [`Resources/Prototypes/Entities/Mobs/Customization/Markings/Vulpkanin/vulpkanin_limbs.yml`](../../../Resources/Prototypes/Entities/Mobs/Customization/Markings/Vulpkanin/vulpkanin_limbs.yml): ported from HardLight
 - [`Resources/Prototypes/Entities/Mobs/Customization/Markings/Vulpkanin/vulpkanin_tail.yml`](../../../Resources/Prototypes/Entities/Mobs/Customization/Markings/Vulpkanin/vulpkanin_tail.yml): ported from HardLight
-- [`Resources/Prototypes/Entities/Mobs/Species/reptilian.yml`](../../../Resources/Prototypes/Entities/Mobs/Species/reptilian.yml): the cold holds a short drunkenness instead of adding to the timer for as long as it lasts, and says why
+- [`Resources/Prototypes/Entities/Mobs/Species/reptilian.yml`](../../../Resources/Prototypes/Entities/Mobs/Species/reptilian.yml): the cold holds a short drunkenness instead of adding to the timer for as long as it lasts, and a popup says they are too cold
 - [`Resources/Prototypes/Floof/Entities/Mobs/Customization/Markings/reptilian.yml`](../../../Resources/Prototypes/Floof/Entities/Mobs/Customization/Markings/reptilian.yml)
   - ported from HardLight
   - Wolfgate species in the list
@@ -778,8 +778,8 @@ counts toward a Shadekin's light exposure; its drawn light stays client-side.
   - ammonia isn't caustic to Avali (Starlight)
   - ammonia heals Avali airloss (Starlight); kept in the Poison group so nobody else metabolises it faster
 - [`Resources/Prototypes/Reagents/elements.yml`](../../../Resources/Prototypes/Reagents/elements.yml)
-  - iron poisons Avali (Starlight)
-  - iron doesn't build Avali blood either; it poisons them
+  - iron poisons a body on Avali blood, whatever its heart (Starlight)
+  - iron doesn't build Avali blood either; it poisons a body on it
 - [`Resources/Prototypes/Reagents/gases.yml`](../../../Resources/Prototypes/Reagents/gases.yml): thaven breathe every gas safely, as in HardLight; the port left these out and they suffocated in station air
 - [`Resources/Prototypes/Reagents/medicine.yml`](../../../Resources/Prototypes/Reagents/medicine.yml)
   - dexalin doesn't heal a body on Avali blood, which is ammonia-based, whatever its heart (Starlight)

@@ -2,6 +2,7 @@
 using System.Linq;
 using Content.Server._WG.MeridianTraits;
 using Content.Shared._Goobstation.Autosurgeon;
+using Content.Shared._Shitmed.Body.Events;
 using Content.Shared._WG.Augments;
 using Content.Shared._WG.RMCCore.Deafness;
 using Content.Shared.Body.Part;
@@ -81,7 +82,8 @@ public sealed class MeridianTraitsTest
 
     /// <summary>
     /// Feedback #2121: a mob holds one damage buff, so Rad Fiend was dropped on a body with Dermal Armor, and the armor
-    /// on a body with Rad Fiend. Both count in either order, and taking the armor out leaves the trait.
+    /// on a body with Rad Fiend. Both count in either order, a torso hurt until it switches off takes only the armor
+    /// and gives it back healed, and taking the armor out leaves the trait.
     /// </summary>
     [Test]
     public async Task DamageTraitJoinsDermalArmorTest()
@@ -102,6 +104,14 @@ public sealed class MeridianTraitsTest
                 ? buff.Modifiers.Keys.ToArray()
                 : System.Array.Empty<string>();
 
+            // What a badly hurt torso raises, and again once it has healed.
+            void SwitchTorso(EntityUid mob, bool on)
+            {
+                var torso = entMan.System<SharedBodySystem>().GetBodyChildrenOfType(mob, BodyPartType.Torso).Single().Id;
+                var ev = new BodyPartEnableChangedEvent(on);
+                entMan.EventBus.RaiseLocalEvent(torso, ref ev);
+            }
+
             // The spawn order: implants are fitted with the body, traits once it has a player.
             foreach (var (trait, key) in new[] { ("WGRadFiend", "radFiend"), ("WGFragility", "fragility"), ("HardenedLymphocytes", "lymphocytes") })
             {
@@ -111,6 +121,11 @@ public sealed class MeridianTraitsTest
                 entMan.EventBus.RaiseLocalEvent(mob,
                     new PlayerSpawnCompleteEvent(mob, session, "Contractor", false, true, 1, station, profile), true);
                 Assert.That(Buffs(mob), Is.EquivalentTo(new[] { "dermal", key }), $"{trait} was dropped on a body with Dermal Armor.");
+
+                SwitchTorso(mob, false);
+                Assert.That(Buffs(mob), Is.EquivalentTo(new[] { key }), $"A disabled torso took {trait} along with the armor.");
+                SwitchTorso(mob, true);
+                Assert.That(Buffs(mob), Is.EquivalentTo(new[] { "dermal", key }), $"The healed torso didn't give the armor back beside {trait}.");
                 entMan.DeleteEntity(mob);
             }
 
@@ -120,6 +135,10 @@ public sealed class MeridianTraitsTest
             entMan.AddComponents(late, server.ProtoMan.Index(radFiend).Components, false);
             Assert.That(surgeons.WgApplyUpgrade(late, kit), "The armor didn't go in.");
             Assert.That(Buffs(late), Is.EquivalentTo(new[] { "dermal", "radFiend" }), "Dermal Armor was dropped on a body with Rad Fiend.");
+            SwitchTorso(late, false);
+            Assert.That(Buffs(late), Is.EquivalentTo(new[] { "radFiend" }), "A disabled torso took Rad Fiend along with the armor.");
+            SwitchTorso(late, true);
+            Assert.That(Buffs(late), Is.EquivalentTo(new[] { "dermal", "radFiend" }), "The healed torso didn't give the armor back.");
 
             var torso = entMan.System<SharedBodySystem>().GetBodyChildrenOfType(late, BodyPartType.Torso).Single();
             entMan.System<WGAugmentExtractionSystem>().Remove((torso.Id, torso.Component), kit);

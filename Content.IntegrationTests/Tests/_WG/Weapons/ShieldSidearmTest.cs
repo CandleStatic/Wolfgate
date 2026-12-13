@@ -2,6 +2,7 @@
 using Content.Shared._Mono.Blocking.Components;
 using Content.Shared.Blocking;
 using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Prototypes;
 using Content.Shared.Weapons.Ranged.Components;
 using Content.Shared.Weapons.Ranged.Events;
 using Robust.Shared.GameObjects;
