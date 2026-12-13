@@ -682,6 +682,9 @@ public sealed class ProteanControlTest
         });
         await pair.RunTicksSync(10);
 
+        // A pooled client still holds the chat of the last test that used it.
+        await pair.Client.WaitPost(() => pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<ChatUIController>().History.Clear());
+
         // Plain speech from the passenger, the + channel from the driver; then the same typed by the test client.
         await server.WaitPost(() =>
         {
