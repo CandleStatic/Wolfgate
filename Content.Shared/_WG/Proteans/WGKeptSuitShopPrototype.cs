@@ -58,7 +58,7 @@ public sealed partial class WGKeptPlateOffer
 
     /// <summary>
     /// For a faction plate, who may bring it in, as the creator says it; only that faction's roles list a loadout for
-    /// it. Null for a civilian plate, which can be the one it starts in anywhere.
+    /// it. Null for a civilian plate, which can be the one it starts in on a contractor role.
     /// </summary>
     [DataField]
     public LocId? Faction;

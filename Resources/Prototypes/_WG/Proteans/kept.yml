@@ -1,5 +1,5 @@
 # The kept Protean (WGProteanKeptSystem): a stapled Protean that lives in a harness and powers it as a plain modsuit
-# for whoever wears it. Admin-spawned for now; buying one comes later.
+# for whoever wears it. Bought in the character editor (kept_shop.yml).
 
 # The harness. Same suit as a Protean's, a fifth hungrier, and it spawns its kept Protean at map init.
 - type: entity
@@ -33,6 +33,7 @@
       WearerHurt: [ Gasp, Squish ]
       Vacuum: [ Gasp ]
       Idle: [ Bubble, Squish, Sigh ]
+      Reached: [ Squish, Bubble, Sigh ]
     barks:
       Worn:
       - wg-protean-kept-bark-worn-1
@@ -55,3 +56,6 @@
       Vacuum:
       - wg-protean-kept-bark-vacuum-1
       - wg-protean-kept-bark-vacuum-2
+      Reached:
+      - wg-protean-kept-bark-reached-1
+      - wg-protean-kept-bark-reached-2

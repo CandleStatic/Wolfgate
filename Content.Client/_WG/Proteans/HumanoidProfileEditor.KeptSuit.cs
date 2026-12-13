@@ -1,10 +1,15 @@
+using Content.Client._WG.Proteans;
 using Content.Client._WG.Proteans.UI;
+using Content.Shared._WG.Proteans;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 
 namespace Content.Client.Lobby.UI;
 
-/// <summary>The Kept suit tab, after Augments: buying the kept harness and its plates.</summary>
+/// <summary>
+/// The Kept suit tab, after Augments: buying the kept harness and its plates. One save pays for both tabs, so each shows
+/// what the other adds to the bill.
+/// </summary>
 public sealed partial class HumanoidProfileEditor
 {
     private WGKeptSuitEditor _keptSuit = default!;
@@ -33,8 +38,9 @@ public sealed partial class HumanoidProfileEditor
 
             Profile = Profile.WithKeptSuit(suit);
             SetDirty();
-            _keptSuit.SetProfile(Profile);
+            UpdateKeptSuit();
         };
+        _keptSuit.OnInRoundChanged += UpdateKeptSuit;
 
         // Confirming saves the profile, which buys and sells on the server; same checks as the Save button.
         _keptSuit.OnConfirm += () =>
@@ -53,9 +59,15 @@ public sealed partial class HumanoidProfileEditor
         };
     }
 
+    /// <summary>Shows the profile's suit, and both tabs' shares of the bill on each of them.</summary>
     private void UpdateKeptSuit()
     {
-        if (Profile != null)
-            _keptSuit.SetProfile(Profile);
+        if (Profile == null)
+            return;
+
+        var inRound = _entManager.TrySystem(out WGKeptSuitInRoundSystem? rounds) && rounds.InRound(CharacterSlot);
+        var bill = WGKeptSuitRules.CreatorBill(Profile, _prototypeManager, inRound);
+        _keptSuit.SetProfile(Profile, bill, inRound);
+        AugmentEditor.SetSuitBill(bill);
     }
 }

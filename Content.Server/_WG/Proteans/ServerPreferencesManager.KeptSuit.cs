@@ -1,3 +1,4 @@
+using Content.Server._WG.Proteans;
 using Content.Shared._WG.Proteans;
 using Content.Shared.Preferences;
 using Robust.Shared.Network;
@@ -11,10 +12,12 @@ public sealed partial class ServerPreferencesManager
     /// Settles the kept suit of a profile a client saved, as <see cref="SettleAugments"/> does augments: what it owns
     /// only comes from the stored profile; a suit or plate no longer asked for is sold back for the augments' refund
     /// share, then one asked for is bought from the bank if the balance covers it, and dropped otherwise. A dropped
-    /// purchase validates the profile again, so a loadout that brings the suit goes with it.
+    /// purchase validates the profile again, so a loadout that brings the suit goes with it. While the character is in
+    /// the round nothing is sold: the suit and plates taken off stay owned and the rest of the profile saves as usual.
     /// </summary>
     /// <returns>Whether the client's copy is out of date.</returns>
     private bool SettleKeptSuit(NetUserId userId,
+        int slot,
         ICommonSession session,
         ref HumanoidCharacterProfile profile,
         HumanoidCharacterProfile? stored)
@@ -23,7 +26,8 @@ public sealed partial class ServerPreferencesManager
             return false;
 
         var sent = profile.KeptSuit;
-        var settled = WGKeptSuitRules.Settle(sent, stored?.KeptSuit, profile.BankBalance, shop);
+        var inRound = _entityManager.System<WGKeptSuitSystem>().InRound(new WGKeptSuitOwner(userId, slot));
+        var settled = WGKeptSuitRules.Settle(sent, stored?.KeptSuit, profile.BankBalance, shop, inRound);
         if (!settled.Changed)
             return false;
 

@@ -15,12 +15,14 @@ using Content.Shared.Clothing;
 using Content.Shared.Cuffs;
 using Content.Shared.Cuffs.Components;
 using Content.Shared.Database;
+using Content.Shared.DoAfter;
 using Content.Shared.GameTicking;
 using Content.Shared.Ghost;
 using Content.Shared.Humanoid;
 using Content.Shared.Inventory;
 using Content.Shared.Mobs.Components;
 using Content.Shared.Mobs.Systems;
+using Content.Shared.Popups;
 using Content.Shared.Preferences;
 using Robust.Server.Player;
 using Robust.Shared.Containers;
@@ -34,8 +36,9 @@ namespace Content.Server._WG.Proteans;
 /// the loadout or the creator picked, the modules it was saved with and its neglect count, and is marked as its
 /// buyer's. At round end, a harness held by a character who is alive, not cuffed and in their own body (or ghosted
 /// out of it, or asleep in cryo), as augments are kept, is saved: its buyer keeps its modules; anyone else holding it
-/// takes it, as stolen augments are, and the buyer loses it. Repeated starvation lapses the purchase, and a freed one
-/// is lost. Buying and selling is <c>ServerPreferencesManager.SettleKeptSuit</c>.
+/// takes it, as stolen augments are, and the buyer loses it, unless they are a Protean, who can't own one. Repeated
+/// starvation lapses the purchase, a round its buyer ends with it fed takes one starvation off, and a freed one is lost.
+/// Buying and selling is <c>ServerPreferencesManager.SettleKeptSuit</c>.
 /// </summary>
 public sealed partial class WGKeptSuitSystem : EntitySystem
 {
@@ -44,6 +47,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
     [Dependency] private IPrototypeManager _proto = default!;
     [Dependency] private IServerDbManager _db = default!;
     [Dependency] private IServerPreferencesManager _preferences = default!;
+    [Dependency] private IDependencyCollection _dependencies = default!;
     [Dependency] private ISharedAdminLogManager _adminLog = default!;
     [Dependency] private CryoSleepSystem _cryoSleep = default!;
     [Dependency] private InventorySystem _inventory = default!;
@@ -52,13 +56,18 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
     [Dependency] private ModSuitSystem _modSuit = default!;
     [Dependency] private SharedContainerSystem _container = default!;
     [Dependency] private SharedCuffableSystem _cuffs = default!;
+    [Dependency] private SharedDoAfterSystem _doAfter = default!;
+    [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private WGAugmentSystem _augments = default!;
     [Dependency] private WGProteanKeptSystem _kept = default!;
 
-    /// <summary>A character a player spawned as this round: whose it is, its mind and its body.</summary>
-    internal sealed record KeptCharacter(WGKeptSuitOwner Owner, EntityUid Mind, EntityUid Body);
+    /// <summary>A character a player spawned as this round: whose it is, its mind, its body and its job.</summary>
+    internal sealed record KeptCharacter(WGKeptSuitOwner Owner, EntityUid Mind, EntityUid Body, string? Job);
 
     private readonly Dictionary<NetUserId, KeptCharacter> _played = new();
+
+    /// <summary>Buyers whose neglect doesn't go down this round: their suit starved in it, or it has gone down already.</summary>
+    private readonly HashSet<WGKeptSuitOwner> _noRelief = new();
 
     public override void Initialize()
     {
@@ -66,9 +75,18 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
 
         SubscribeLocalEvent<PlayerSpawnCompleteEvent>(OnPlayerSpawnComplete);
         SubscribeLocalEvent<RoundEndedEvent>(_ => SaveAllAtRoundEnd());
-        SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _played.Clear());
+        SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => OnRoundRestart());
         SubscribeLocalEvent<WGKeptSuitOwnerComponent, WGProteanKeptNeglectedEvent>(OnNeglected);
         SubscribeLocalEvent<WGKeptSuitOwnerComponent, WGProteanKeptFreedEvent>(OnFreed);
+        InitializeInRound();
+        InitializeSwap();
+    }
+
+    private void OnRoundRestart()
+    {
+        _played.Clear();
+        _noRelief.Clear();
+        ClearInRound();
     }
 
     private void OnPlayerSpawnComplete(PlayerSpawnCompleteEvent args)
@@ -86,7 +104,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
     /// <summary>Notes the character, and fits out the kept harness a loadout put on its back.</summary>
     internal void OnSpawned(EntityUid mob, WGKeptSuitOwner owner, EntityUid mind, HumanoidCharacterProfile profile, string? jobId)
     {
-        Track(new KeptCharacter(owner, mind, mob));
+        Track(new KeptCharacter(owner, mind, mob, jobId));
         if (_inventory.TryGetSlotEntity(mob, "back", out var back)
             && HasComp<WGProteanKeptHarnessComponent>(back)
             && !HasComp<WGKeptSuitOwnerComponent>(back))
@@ -96,6 +114,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
     internal void Track(KeptCharacter character)
     {
         _played[character.Owner.User] = character;
+        MarkInRound(character.Owner);
     }
 
     /// <summary>
@@ -187,8 +206,9 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
     }
 
     /// <summary>
-    /// A harness its buyer holds safely keeps its modules and neglect; one another character holds safely becomes
-    /// theirs and the buyer loses it. One nobody holds safely changes nothing.
+    /// A harness its buyer holds safely keeps its modules and neglect, less one if it ends the round fed and never
+    /// starved in it; one another character holds safely becomes theirs and the buyer loses it. One nobody holds
+    /// safely changes nothing, nor does one a Protean holds, who can't own it.
     /// </summary>
     internal Task? SaveAtRoundEnd(Entity<WGKeptSuitOwnerComponent> harness)
     {
@@ -203,10 +223,23 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
             .OfType<string>()
             .Select(m => new EntProtoId(m))
             .ToList();
-        var neglect = CompOrNull<WGProteanKeptHarnessComponent>(harness)?.NeglectCollapses ?? 0;
+        var keptHarness = CompOrNull<WGProteanKeptHarnessComponent>(harness);
+        var neglect = keptHarness?.NeglectCollapses ?? 0;
 
         if (holder.Owner == owner)
-            return Write(owner, profile => Kept(profile, modules, neglect), null);
+        {
+            var relief = _kept.IsFed(harness) && _noRelief.Add(owner);
+            if (relief && keptHarness != null)
+            {
+                keptHarness.NeglectCollapses = Math.Max(neglect - 1, 0);
+                Dirty(harness, keptHarness);
+            }
+
+            return Write(owner, profile => Kept(profile, modules, neglect, relief), null);
+        }
+
+        if (HasComp<WGProteanComponent>(holder.Body))
+            return null;
 
         var pattern = suit.Pattern ?? shop.Standard;
         harness.Comp.Buyer = holder.Owner;
@@ -218,15 +251,15 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
             Write(holder.Owner, profile => Claimed(profile, shop, pattern, modules, neglect), "wg-kept-suit-claimed"));
     }
 
-    /// <summary>The buyer's profile with the modules and neglect the harness ended the round with.</summary>
-    private static HumanoidCharacterProfile? Kept(HumanoidCharacterProfile profile, List<EntProtoId> modules, int neglect)
+    /// <summary>The buyer's profile with the modules and neglect the harness ended the round with, one less with relief.</summary>
+    private static HumanoidCharacterProfile? Kept(HumanoidCharacterProfile profile, List<EntProtoId> modules, int neglect, bool relief)
     {
         if (!profile.KeptSuit.Owned)
             return null;
 
         var suit = profile.KeptSuit.Clone();
         suit.Modules = modules;
-        suit.Neglect = Math.Max(suit.Neglect, neglect);
+        suit.Neglect = Math.Max(Math.Max(suit.Neglect, neglect) - (relief ? 1 : 0), 0);
         return suit.Equals(profile.KeptSuit) ? null : profile.WithKeptSuit(suit);
     }
 
@@ -324,6 +357,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
         if (ent.Comp.Buyer is not { } owner || !_proto.TryIndex(WGKeptSuitRules.Shop, out var shop))
             return;
 
+        _noRelief.Add(owner);
         var collapses = args.Collapses;
         var lapse = collapses >= shop.NeglectLapse;
         if (lapse)

@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Client._WG.Proteans;
 using Content.Server._WG.Proteans;
 using Content.Server.Ghost.Roles.Components;
 using Content.Shared._Common.Consent;
@@ -367,6 +368,107 @@ public sealed class ProteanKeptTest
                 Assert.That(probe.Freed.Any(e => e.Harness == harness && e.Protean == kept && e.Freer == protean),
                     "the freed event should go out");
             });
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// Its wearer, or a Protean at the harness, can reach for it and draw a reaction; nobody else can, and not once it
+    /// has collapsed.
+    /// </summary>
+    [Test]
+    public async Task ReachTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var verbs = entities.System<SharedVerbSystem>();
+        EntityUid wearer = default, harness = default, kept = default, bystander = default, protean = default;
+
+        // A worn harness can't be clicked by anyone else, so others go through its wearer.
+        Verb Reach(EntityUid target, EntityUid user) => verbs.GetLocalVerbs(target, user, Verb.VerbTypes)
+            .FirstOrDefault(v => v.Text == Loc.GetString("wg-protean-kept-reach-verb"));
+
+        await server.WaitPost(() =>
+        {
+            (wearer, harness, kept) = Wear(entities, map.GridCoords);
+            bystander = entities.SpawnEntity("MobHuman", map.GridCoords);
+            protean = entities.SpawnEntity(Protean, map.GridCoords);
+            entities.System<SharedGodmodeSystem>().EnableGodmode(protean);
+        });
+        await pair.RunSeconds(3f);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(Reach(harness, bystander), Is.Null, "a stranger shouldn't reach into it");
+            Assert.That(Reach(wearer, bystander), Is.Null);
+            Assert.That(Reach(wearer, protean), Is.Not.Null, "a Protean should be able to reach for it");
+            var verb = Reach(harness, wearer);
+            Assert.That(verb, Is.Not.Null, "the wearer should be able to reach for it");
+            Assert.That(entities.GetComponent<WGProteanKeptComponent>(kept).Recent, Does.Not.Contain(WGProteanKeptReaction.Reached));
+            verb.Act!.Invoke();
+        });
+        await pair.RunSeconds(3f);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.GetComponent<WGProteanKeptComponent>(kept).Recent, Does.Contain(WGProteanKeptReaction.Reached),
+                "it should answer");
+            entities.GetComponent<WGProteanKeptComponent>(kept).Recent.Clear();
+            entities.GetComponent<WGProteanKeptComponent>(kept).NextOfKind.Clear();
+            Reach(wearer, protean).Act!.Invoke();
+        });
+        await pair.RunSeconds(3f);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.GetComponent<WGProteanKeptComponent>(kept).Recent, Does.Contain(WGProteanKeptReaction.Reached),
+                "it should answer a Protean at its wearer's back");
+            Assert.That(entities.System<InventorySystem>().TryUnequip(wearer, "back", silent: true, force: true));
+            Assert.That(Reach(harness, protean), Is.Not.Null, "and one at a harness nobody wears");
+            Assert.That(Reach(harness, wearer), Is.Null, "its wearer reaches for it only while wearing it");
+            Assert.That(entities.System<InventorySystem>().TryEquip(wearer, harness, "back", silent: true, force: true));
+            entities.System<WGNanomassSystem>().SetMass(kept, 0f);
+        });
+        await pair.RunSeconds(2f);
+        await server.WaitAssertion(() => Assert.That(Reach(harness, wearer), Is.Null, "a collapsed one can't answer"));
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>It goes hungry before it runs thin, and its seams flicker then, or only dim with reduced motion.</summary>
+    [Test]
+    public async Task SeamTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var nanomass = entities.System<WGNanomassSystem>();
+        EntityUid kept = default;
+
+        await server.WaitPost(() => kept = Wear(entities, map.GridCoords).Kept);
+        await pair.RunSeconds(2f);
+        foreach (var (mass, hungry) in new[] { (100f, false), (15f, true), (80f, false) })
+        {
+            await server.WaitPost(() => nanomass.SetMass(kept, mass));
+            await pair.RunSeconds(2f);
+            await server.WaitAssertion(() =>
+                Assert.That(entities.GetComponent<WGProteanKeptComponent>(kept).Hungry, Is.EqualTo(hungry), $"at {mass} mass"));
+        }
+
+        var seconds = Enumerable.Range(0, 200).Select(i => i / 20d).ToList();
+        var flicker = seconds.Select(t => WGProteanPlateGrowthSystem.SeamGlow(true, false, t)).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(seconds.Select(t => WGProteanPlateGrowthSystem.SeamGlow(false, false, t)), Is.All.EqualTo(1f), "fed, they hold steady");
+            Assert.That(flicker, Is.All.InRange(0f, 1f));
+            Assert.That(flicker.Max() - flicker.Min(), Is.GreaterThan(0.4f), "hungry, they flicker");
+            Assert.That(seconds.Select(t => WGProteanPlateGrowthSystem.SeamGlow(true, true, t)).Distinct().Count(), Is.EqualTo(1),
+                "reduced motion holds them still");
+            Assert.That(WGProteanPlateGrowthSystem.SeamGlow(true, true, 0d), Is.LessThan(1f), "but dimmer");
         });
 
         await pair.CleanReturnAsync();

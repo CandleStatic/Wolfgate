@@ -16,14 +16,15 @@ public sealed partial class WGProteanKeptSystem
 
     /// <summary>
     /// Reacts unless this kind fired recently or another just did; <paramref name="force"/> skips both, for collapsing.
+    /// Returns whether it reacted.
     /// </summary>
-    public void React(Entity<WGProteanKeptComponent> ent, WGProteanKeptReaction reaction, bool force = false)
+    public bool React(Entity<WGProteanKeptComponent> ent, WGProteanKeptReaction reaction, bool force = false)
     {
         var now = _timing.CurTime;
         if (!force
             && (now < ent.Comp.NextReaction
                 || ent.Comp.NextOfKind.TryGetValue(reaction, out var next) && now < next))
-            return;
+            return false;
 
         ent.Comp.NextReaction = now + ent.Comp.ReactionGap;
         ent.Comp.NextOfKind[reaction] = now + ent.Comp.ReactionCooldown;
@@ -50,5 +51,6 @@ public sealed partial class WGProteanKeptSystem
 
         var ev = new WGProteanKeptReactedEvent(reaction);
         RaiseLocalEvent(ent, ref ev);
+        return true;
     }
 }

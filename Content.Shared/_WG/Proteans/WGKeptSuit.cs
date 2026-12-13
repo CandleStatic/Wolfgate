@@ -37,7 +37,10 @@ public sealed partial class WGKeptSuit : IEquatable<WGKeptSuit>
     [DataField]
     public List<EntProtoId> Modules = new();
 
-    /// <summary>Times its Protean has starved, over every round; enough of them lapse the purchase.</summary>
+    /// <summary>
+    /// Times its Protean has starved, over every round, less one for each round it ended fed; enough of them lapse the
+    /// purchase.
+    /// </summary>
     [DataField]
     public int Neglect;
 

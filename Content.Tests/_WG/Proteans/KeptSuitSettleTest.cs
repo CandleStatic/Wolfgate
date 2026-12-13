@@ -8,7 +8,8 @@ namespace Content.Tests._WG.Proteans;
 
 /// <summary>
 /// Settling a kept suit buys the harness and plates once from the balance, drops what it can't cover, sells back what
-/// is no longer asked for at the refund share, never takes ownership from the client, and the bill matches.
+/// is no longer asked for at the refund share, never takes ownership from the client, sells nothing while the character
+/// is in the round, and the bill matches.
 /// </summary>
 [TestFixture]
 [TestOf(typeof(WGKeptSuitRules))]
@@ -146,6 +147,61 @@ public sealed class KeptSuitSettleTest
             Assert.That(sold.Suit.OwnedPlates, Is.Empty);
             Assert.That(sold.Suit.Modules, Is.Empty);
             Assert.That(sold.Suit.Neglect, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void SellsNothingInTheRound()
+    {
+        var shop = Shop();
+        var stored = new WGKeptSuit
+        {
+            Owned = true,
+            OwnedPlates = new List<ProtoId<ModPatternPrototype>> { Engineer },
+            Plate = Engineer,
+            Modules = new List<EntProtoId> { "ModsuitModuleGps" },
+            Neglect = 1,
+        }.AsOwned();
+
+        var none = stored.Clone();
+        none.Wanted = false;
+        none.Plates.Clear();
+        var kept = WGKeptSuitRules.Settle(none, stored, 10000, shop, inRound: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(kept.Balance, Is.EqualTo(10000), "a refused sale pays and costs nothing");
+            Assert.That(kept.Refunded, Is.Zero);
+            Assert.That(kept.Suit.Owned);
+            Assert.That(kept.Suit.OwnedPlates, Is.EqualTo(new[] { Engineer }));
+            Assert.That(kept.Suit.Modules, Has.Count.EqualTo(1));
+            Assert.That(kept.Suit.Neglect, Is.EqualTo(1));
+            Assert.That(kept.Changed, "the client's copy says it was sold");
+        });
+
+        // Taking one plate off while buying another: the sale is refused, the purchase goes through.
+        var traded = stored.Clone();
+        traded.Plates = new List<ProtoId<ModPatternPrototype>> { Volta };
+        var bought = WGKeptSuitRules.Settle(traded, stored, 400000, shop, inRound: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(bought.Suit.OwnedPlates, Is.EquivalentTo(new[] { Engineer, Volta }));
+            Assert.That(bought.Balance, Is.Zero);
+        });
+
+        Assert.That(WGKeptSuitRules.Settle(none, stored, 10000, shop).Suit.Owned, Is.False, "out of the round it sells");
+        Assert.That(WGKeptSuitRules.Settle(stored, stored, 10000, shop, inRound: true).Changed, Is.False, "nothing asked for, nothing changed");
+    }
+
+    [Test]
+    public void BothTabsShareOneBill()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(new WGCreatorBill(500000, 0, 800000, 0).Covered(1000000), Is.False, "each fits the balance alone, not both");
+            Assert.That(new WGCreatorBill(200000, 0, 800000, 0).Covered(1000000));
+            Assert.That(new WGCreatorBill(0, 100000, 800000, 0).Covered(700000), "sold augments pay for the suit");
+            Assert.That(new WGCreatorBill(500000, 0, 0, 400000).Covered(200000), Is.False, "augments are bought before the suit is sold");
+            Assert.That(new WGCreatorBill(0, 0, 0, 400000).Covered(0), "a sale never falls short");
         });
     }
 

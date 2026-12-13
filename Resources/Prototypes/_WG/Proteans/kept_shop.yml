@@ -5,7 +5,7 @@
   price: 800000
   neglectLapse: 3
   plates:
-  # Civilian plates: any role that lists the kept harness can start in one.
+  # Civilian plates: a contractor role can start in one.
   - pattern: WGPatternEngineer
     price: 150000
   - pattern: WGPatternAtmostech
@@ -18,27 +18,39 @@
     price: 150000
   - pattern: WGPatternClown
     price: 150000
-  # Faction plates, by tier: brought in only by the loadouts below, which only that faction's roles list.
+  # Faction plates, brought in only by the loadouts below, which only that faction's roles list. By tier: 400,000 for a
+  # faction's line suit, 600,000 for a heavier one, 800,000 for its best.
   - pattern: WGPatternVolta
     price: 400000
     faction: wg-kept-suit-faction-tsf
   - pattern: WGPatternVaryag
     price: 400000
     faction: wg-kept-suit-faction-ussp
+  - pattern: WGPatternMercenary
+    price: 400000
+    faction: wg-kept-suit-faction-mercenary
+  - pattern: WGPatternAsfField
+    price: 400000
+    faction: wg-kept-suit-faction-asf
   - pattern: WGPatternRogue
     price: 600000
     faction: wg-kept-suit-faction-pdv
   - pattern: WGPatternZastavnik
     price: 800000
     faction: wg-kept-suit-faction-ussp
+  - pattern: WGPatternAsfAegis
+    price: 800000
+    faction: wg-kept-suit-faction-asf
 
-# The kept harness in the plate picked in the creator, or Standard. Judge roles never list these.
+# The kept harness in the plate picked in the creator, or Standard, for contractor roles: factions bring in their own
+# plates only. The TSF's and PDV's civilians share the contractor back groups. Judge roles never list any of these.
 - type: loadout
   id: WGLoadoutKeptHarness
   price: 0
   previewEntity: WGKeptHarnessDisplay
   effects:
   - !type:WGOwnsKeptSuitLoadoutEffect
+    factionRoles: [ JobTsfCivilian, JobPdvCivilian ]
   equipment:
     back: WGKeptHarness
 
@@ -86,6 +98,43 @@
   equipment:
     back: WGKeptHarness
 
+# In the mercenary back group, which the Underground and the factions' civilians share: hidden from those.
+- type: loadout
+  id: WGLoadoutKeptHarnessMercenary
+  price: 0
+  dummyEntity: WGKeptHarnessDisplayMercenary
+  previewEntity: WGKeptHarnessDisplayMercenary
+  hideEffects:
+  - !type:WGRoleWhitelistLoadoutEffect
+    roles: [ JobContractor, JobMercenary ]
+  effects:
+  - !type:WGOwnsKeptSuitLoadoutEffect
+    plate: WGPatternMercenary
+  equipment:
+    back: WGKeptHarness
+
+- type: loadout
+  id: WGLoadoutKeptHarnessAsfField
+  price: 0
+  dummyEntity: WGKeptHarnessDisplayAsfField
+  previewEntity: WGKeptHarnessDisplayAsfField
+  effects:
+  - !type:WGOwnsKeptSuitLoadoutEffect
+    plate: WGPatternAsfField
+  equipment:
+    back: WGKeptHarness
+
+- type: loadout
+  id: WGLoadoutKeptHarnessAsfAegis
+  price: 0
+  dummyEntity: WGKeptHarnessDisplayAsfAegis
+  previewEntity: WGKeptHarnessDisplayAsfAegis
+  effects:
+  - !type:WGOwnsKeptSuitLoadoutEffect
+    plate: WGPatternAsfAegis
+  equipment:
+    back: WGKeptHarness
+
 # Sprite-only stand-ins the loadout window and the creator tab draw and name; never spawned in play.
 - type: entity
   id: WGKeptHarnessDisplay
@@ -113,6 +162,21 @@
 - type: entity
   parent: WGKeptHarnessDisplay
   id: WGKeptHarnessDisplayRogue
+  categories: [ HideSpawnMenu ]
+
+- type: entity
+  parent: WGKeptHarnessDisplay
+  id: WGKeptHarnessDisplayMercenary
+  categories: [ HideSpawnMenu ]
+
+- type: entity
+  parent: WGKeptHarnessDisplay
+  id: WGKeptHarnessDisplayAsfField
+  categories: [ HideSpawnMenu ]
+
+- type: entity
+  parent: WGKeptHarnessDisplay
+  id: WGKeptHarnessDisplayAsfAegis
   categories: [ HideSpawnMenu ]
 
 - type: entity

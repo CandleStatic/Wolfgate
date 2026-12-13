@@ -19,6 +19,10 @@ public sealed partial class WGOwnsKeptSuitLoadoutEffect : LoadoutEffect
     [DataField]
     public ProtoId<ModPatternPrototype>? Plate;
 
+    /// <summary>Faction roles that share a contractor's back group, and so can't bring it in without a faction plate.</summary>
+    [DataField]
+    public List<ProtoId<RoleLoadoutPrototype>> FactionRoles = new();
+
     public override bool Validate(HumanoidCharacterProfile profile, RoleLoadout loadout, ICommonSession? session,
         IDependencyCollection collection, [NotNullWhen(false)] out FormattedMessage? reason)
     {
@@ -28,6 +32,12 @@ public sealed partial class WGOwnsKeptSuitLoadoutEffect : LoadoutEffect
         if (!WGKeptSuitRules.CanOwn(profile.Species))
         {
             reason = FormattedMessage.FromUnformatted(Loc.GetString("wg-kept-suit-loadout-protean"));
+            return false;
+        }
+
+        if (FactionRoles.Contains(loadout.Role))
+        {
+            reason = FormattedMessage.FromUnformatted(Loc.GetString("wg-kept-suit-loadout-contractor"));
             return false;
         }
 

@@ -33,7 +33,8 @@ namespace Content.Server._WG.Proteans;
 /// The kept Protean: a stapled Protean in a harness (<see cref="WGProteanKeptHarnessComponent"/>) that works as a
 /// plain modsuit for whoever wears it. It eats, runs thin and collapses like any Protean, is fed only by its wearer,
 /// and never acts. A player Protean can pull the staple from a collapsed one nobody wears, which makes it a ghost role
-/// and ends the purchase (<see cref="WGProteanKeptFreedEvent"/>). Its sounds and barks are in the Voice partial.
+/// and ends the purchase (<see cref="WGProteanKeptFreedEvent"/>). Its sounds and barks are in the Voice partial, and
+/// reaching for it in the Reach one.
 /// </summary>
 public sealed partial class WGProteanKeptSystem : EntitySystem
 {
@@ -43,6 +44,7 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
     [Dependency] private ISharedAdminLogManager _adminLog = default!;
     [Dependency] private AtmosphereSystem _atmos = default!;
     [Dependency] private ChatSystem _chat = default!;
+    [Dependency] private InventorySystem _inventory = default!;
     [Dependency] private MetaDataSystem _meta = default!;
     [Dependency] private ModSuitSystem _modSuit = default!;
     [Dependency] private SharedContainerSystem _container = default!;
@@ -68,7 +70,9 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
         SubscribeLocalEvent<WGProteanKeptHarnessComponent, ExaminedEvent>(OnExamined);
         SubscribeLocalEvent<WGProteanKeptHarnessComponent, GetVerbsEvent<Verb>>(OnVerbs);
         SubscribeLocalEvent<WGProteanKeptHarnessComponent, WGProteanKeptFreeDoAfterEvent>(OnFreeDoAfter);
+        SubscribeLocalEvent<WGProteanKeptHarnessComponent, WGProteanKeptReachDoAfterEvent>(OnReachDoAfter);
         SubscribeLocalEvent<WGProteanKeptHarnessComponent, InventoryRelayedEvent<DamageModifyEvent>>(OnWearerHurt);
+        SubscribeLocalEvent<WGProteanComponent, GetVerbsEvent<InnateVerb>>(OnProteanVerbs);
         SubscribeLocalEvent<WGProteanKeptComponent, MapInitEvent>(OnKeptMapInit);
         SubscribeLocalEvent<WGProteanKeptComponent, WGProteanSlackEvent>(OnSlack);
         SubscribeLocalEvent<WGProteanKeptComponent, WGProteanCollapsingEvent>(OnCollapsing);
@@ -215,7 +219,12 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
             React((mob.Owner, kept), WGProteanKeptReaction.Hungry);
         }
 
-        kept.Hungry = hungry;
+        if (kept.Hungry != hungry)
+        {
+            kept.Hungry = hungry;
+            Dirty(mob.Owner, kept);
+        }
+
         if (mob.Comp2.Thin && !kept.Thin)
             React((mob.Owner, kept), WGProteanKeptReaction.Thin);
         kept.Thin = mob.Comp2.Thin;
@@ -320,11 +329,17 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
             args.PushMarkup(Loc.GetString(CanFree(ent, out _) ? "wg-protean-kept-examine-protean-free" : "wg-protean-kept-examine-protean"));
     }
 
-    /// <summary>A player Protean's way to pull the staple out of a collapsed kept Protean that nobody wears.</summary>
+    /// <summary>
+    /// Reaching for the kept Protean, and a player Protean's way to pull the staple out of a collapsed one that nobody
+    /// wears.
+    /// </summary>
     private void OnVerbs(Entity<WGProteanKeptHarnessComponent> ent, ref GetVerbsEvent<Verb> args)
     {
-        if (!args.CanAccess || !args.CanInteract || args.Hands == null
-            || !HasComp<WGProteanWearableComponent>(args.User)
+        if (!args.CanAccess || !args.CanInteract || args.Hands == null)
+            return;
+
+        AddReachVerb(ent, ref args);
+        if (!HasComp<WGProteanWearableComponent>(args.User)
             || HasComp<WGProteanDormantComponent>(args.User)
             || !CanFree(ent, out _))
             return;
@@ -443,12 +458,26 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
         return true;
     }
 
-    /// <summary>The plate pattern of a kept harness, for loadouts. The suit must be off with its plates in.</summary>
-    public bool TrySetPattern(EntityUid harness, ProtoId<ModPatternPrototype> pattern)
+    /// <summary>
+    /// Sets the plate pattern of a kept harness, for loadouts and its buyer's swaps. The suit must be off with its
+    /// plates in. Modules that don't fit the new plates are added to <paramref name="dropped"/>.
+    /// </summary>
+    public bool TrySetPattern(EntityUid harness, ProtoId<ModPatternPrototype> pattern, List<EntityUid>? dropped = null)
     {
         return HasComp<WGProteanKeptHarnessComponent>(harness)
                && TryComp(harness, out ModSuitComponent? suit)
-               && _modSuit.TryReplate((harness, suit), pattern, out _);
+               && _modSuit.TryReplate((harness, suit), pattern, out _, dropped);
+    }
+
+    /// <summary>Whether a harness's kept Protean is fed: neither thin nor collapsed.</summary>
+    public bool IsFed(EntityUid harness)
+    {
+        return TryComp(harness, out WGProteanHarnessComponent? comp)
+               && comp.Protean is { } mob
+               && !HasComp<WGProteanDormantComponent>(mob)
+               && TryComp(mob, out WGNanomassComponent? nanomass)
+               && !nanomass.Thin
+               && _nanomass.GetMass(mob) > StarvedMass;
     }
 
     /// <summary>The removable modules installed in a kept harness, for saving them between rounds.</summary>

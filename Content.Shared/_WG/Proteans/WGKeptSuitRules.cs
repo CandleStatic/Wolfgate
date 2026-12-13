@@ -2,12 +2,34 @@ using System.Linq;
 using Content.Shared._WG.Augments;
 using Content.Shared._WG.Modsuits;
 using Content.Shared.Humanoid.Prototypes;
+using Content.Shared.Preferences;
+using Content.Shared.Preferences.Loadouts;
+using Robust.Shared.Player;
 using Robust.Shared.Prototypes;
 
 namespace Content.Shared._WG.Proteans;
 
 /// <summary>What settling a kept suit left: the suit, the balance, and what was bought and sold.</summary>
 public readonly record struct WGKeptSuitSettlement(WGKeptSuit Suit, int Balance, int Spent, int Refunded, bool Changed);
+
+/// <summary>
+/// What confirming a profile in the creator costs and pays back on both its paid tabs, which one save settles.
+/// </summary>
+public readonly record struct WGCreatorBill(int AugmentDue, int AugmentRefund, int SuitDue, int SuitRefund)
+{
+    /// <summary>What the Augments tab's picks come to, less than zero when they pay back.</summary>
+    public int AugmentNet => AugmentDue - AugmentRefund;
+
+    /// <summary>What the Kept suit tab's picks come to, less than zero when they pay back.</summary>
+    public int SuitNet => SuitDue - SuitRefund;
+
+    public int Net => AugmentNet + SuitNet;
+
+    /// <summary>
+    /// Whether the server would buy all of it. Augments settle first, so a suit sold in the same save can't pay for them.
+    /// </summary>
+    public bool Covered(int balance) => AugmentNet <= balance && Net <= balance;
+}
 
 /// <summary>Validation, prices and settling for the kept suit a character buys in the creator.</summary>
 public static class WGKeptSuitRules
@@ -70,13 +92,19 @@ public static class WGKeptSuitRules
     /// <summary>
     /// Settles a suit a client saved against the stored one. Plates and the suit no longer asked for are sold back
     /// first; then the suit, and each plate asked for, is bought from the balance if it covers it, else dropped. The
-    /// owned state, modules and neglect come from <paramref name="stored"/>, never the client.
+    /// owned state, modules and neglect come from <paramref name="stored"/>, never the client. While the character is
+    /// <paramref name="inRound"/> nothing is sold: it keeps all it owns, and may still buy.
     /// </summary>
     public static WGKeptSuitSettlement Settle(WGKeptSuit sent,
         WGKeptSuit? stored,
         int balance,
-        WGKeptSuitShopPrototype shop)
+        WGKeptSuitShopPrototype shop,
+        bool inRound = false)
     {
+        var asked = sent;
+        if (inRound && stored != null)
+            sent = Unsold(sent, stored);
+
         var owned = stored?.Owned ?? false;
         var plates = owned ? stored!.OwnedPlates.Where(p => shop.Offer(p) != null).Distinct().ToList() : new List<ProtoId<ModPatternPrototype>>();
         var modules = owned ? new List<EntProtoId>(stored!.Modules) : new List<EntProtoId>();
@@ -145,7 +173,19 @@ public static class WGKeptSuitRules
             Neglect = neglect,
         };
 
-        return new WGKeptSuitSettlement(suit, balance, spent, refunded, changed || !suit.Equals(sent));
+        return new WGKeptSuitSettlement(suit, balance, spent, refunded, changed || !suit.Equals(asked));
+    }
+
+    /// <summary>The suit asking again for everything in <paramref name="owned"/>, so settling it sells nothing.</summary>
+    public static WGKeptSuit Unsold(WGKeptSuit suit, WGKeptSuit owned)
+    {
+        if (!owned.Owned)
+            return suit;
+
+        var unsold = suit.Clone();
+        unsold.Plates = suit.Wanted ? owned.OwnedPlates.Union(suit.Plates).ToList() : owned.OwnedPlates.ToList();
+        unsold.Wanted = true;
+        return unsold;
     }
 
     /// <summary>What saving a suit as it is would cost and pay back, as the creator's bill shows it.</summary>
@@ -160,6 +200,92 @@ public static class WGKeptSuitRules
         var owned = suit.Owned ? suit.OwnedPlates : new List<ProtoId<ModPatternPrototype>>();
         due += suit.Plates.Where(p => !owned.Contains(p)).Sum(p => shop.Offer(p)?.Price ?? 0);
         return (due, owned.Where(p => !suit.Plates.Contains(p)).Sum(PlateRefund));
+    }
+
+    /// <summary>
+    /// What saving a profile would cost and pay back on both paid tabs. A species that can't own a suit sells it.
+    /// </summary>
+    public static WGCreatorBill CreatorBill(HumanoidCharacterProfile profile, IPrototypeManager proto, bool inRound)
+    {
+        var augmentRefund = WGAugmentRules.Sold(profile, proto).Sum(sold => sold.Refund);
+        var bill = new WGCreatorBill(WGAugmentRules.Due(profile, proto), augmentRefund, 0, 0);
+        if (!proto.TryIndex(Shop, out var shop))
+            return bill;
+
+        var suit = profile.KeptSuit;
+        if (!CanOwn(profile.Species))
+        {
+            suit = suit.Clone();
+            suit.Wanted = false;
+        }
+
+        var (due, refund) = Bill(inRound ? Unsold(suit, suit) : suit, shop);
+        return bill with { SuitDue = due, SuitRefund = refund };
+    }
+
+    /// <summary>
+    /// The plates a character could bring its suit in on a role, in the shop's order: those of the kept loadouts the
+    /// role lists that the character may pick, where one without a plate of its own brings Standard or a civilian one.
+    /// </summary>
+    public static List<ProtoId<ModPatternPrototype>> RolePlates(HumanoidCharacterProfile profile,
+        ProtoId<RoleLoadoutPrototype> role,
+        ICommonSession? session,
+        WGKeptSuitShopPrototype shop,
+        IDependencyCollection collection)
+    {
+        var plates = new List<ProtoId<ModPatternPrototype>>();
+        var proto = collection.Resolve<IPrototypeManager>();
+        if (!proto.TryIndex(role, out var roleProto))
+            return plates;
+
+        var loadout = new RoleLoadout(role);
+        var civilian = false;
+        var faction = new HashSet<ProtoId<ModPatternPrototype>>();
+        foreach (var id in Listed(roleProto, proto))
+        {
+            if (!proto.TryIndex(id, out var entry)
+                || entry.Effects.OfType<WGOwnsKeptSuitLoadoutEffect>().FirstOrDefault() is not { } effect
+                || !loadout.IsValid(profile, session, id, collection, out _))
+                continue;
+
+            if (effect.Plate is { } plate)
+                faction.Add(plate);
+            else
+                civilian = true;
+        }
+
+        if (civilian)
+            plates.Add(shop.Standard);
+        plates.AddRange(shop.Plates
+            .Where(offer => offer.Faction == null ? civilian : faction.Contains(offer.Pattern))
+            .Select(offer => offer.Pattern));
+        return plates.Where(plate => Owns(profile.KeptSuit, plate, shop)).ToList();
+    }
+
+    /// <summary>Every loadout a role's groups list, with the groups' one level of subgroups.</summary>
+    public static IEnumerable<ProtoId<LoadoutPrototype>> Listed(RoleLoadoutPrototype role, IPrototypeManager proto)
+    {
+        foreach (var groupId in role.Groups)
+        {
+            if (!proto.TryIndex(groupId, out var group))
+                continue;
+
+            foreach (var id in group.Loadouts)
+            {
+                yield return id;
+            }
+
+            foreach (var subId in group.Subgroups)
+            {
+                if (!proto.TryIndex(subId, out var sub))
+                    continue;
+
+                foreach (var id in sub.Loadouts)
+                {
+                    yield return id;
+                }
+            }
+        }
     }
 
     /// <summary>Whether an owned suit has a plate: Standard, or one bought for it.</summary>

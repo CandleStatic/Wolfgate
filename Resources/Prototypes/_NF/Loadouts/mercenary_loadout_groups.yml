@@ -189,6 +189,7 @@
   - SecurityBackpack
   - SecuritySatchel
   - SecurityDuffel
+  - WGLoadoutKeptHarnessMercenary # WOLFGATE(Proteans): the kept suit in the mercenary plate, for a contractor or mercenary who bought both
   subgroups:
   - MonoMercenaryBackpack # Mono
   # - MonoUSSPBackpack # Mono

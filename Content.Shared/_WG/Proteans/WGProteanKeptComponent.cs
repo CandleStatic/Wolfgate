@@ -1,3 +1,4 @@
+using Content.Shared._WG.Modsuits;
 using Content.Shared.Chat.Prototypes;
 using Content.Shared.DoAfter;
 using Robust.Shared.GameStates;
@@ -90,7 +91,8 @@ public sealed partial class WGProteanKeptComponent : Component
     [ViewVariables]
     public List<WGProteanKeptReaction> Recent = new();
 
-    [ViewVariables]
+    /// <summary>Below <see cref="HungryMass"/>; networked, as its harness's seams flicker while it is.</summary>
+    [DataField, AutoNetworkedField]
     public bool Hungry;
 
     [ViewVariables]
@@ -126,6 +128,14 @@ public sealed partial class WGProteanKeptHarnessComponent : Component
     [DataField]
     public TimeSpan FreeTime = TimeSpan.FromSeconds(6);
 
+    /// <summary>How long reaching for the kept Protean takes.</summary>
+    [DataField]
+    public TimeSpan ReachTime = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long the wearer takes to change its plates for others they own.</summary>
+    [DataField]
+    public TimeSpan SwapTime = TimeSpan.FromSeconds(5);
+
     /// <summary>Components a freed Protean is given, taken from this prototype where it lacks them.</summary>
     [DataField]
     public EntProtoId FreedLayer = "MobWGProtean";
@@ -154,11 +164,44 @@ public enum WGProteanKeptReaction : byte
     WearerHurt,
     Vacuum,
     Idle,
+    Reached,
 }
 
 /// <summary>A player Protean finished pulling the staple out of a kept Protean.</summary>
 [Serializable, NetSerializable]
 public sealed partial class WGProteanKeptFreeDoAfterEvent : SimpleDoAfterEvent;
+
+/// <summary>Someone finished reaching for a kept Protean.</summary>
+[Serializable, NetSerializable]
+public sealed partial class WGProteanKeptReachDoAfterEvent : SimpleDoAfterEvent;
+
+/// <summary>A kept harness's buyer finished changing its plates.</summary>
+[Serializable, NetSerializable]
+public sealed partial class WGKeptSuitSwapDoAfterEvent : DoAfterEvent
+{
+    [DataField(required: true)]
+    public ProtoId<ModPatternPrototype> Pattern;
+
+    private WGKeptSuitSwapDoAfterEvent()
+    {
+    }
+
+    public WGKeptSuitSwapDoAfterEvent(ProtoId<ModPatternPrototype> pattern)
+    {
+        Pattern = pattern;
+    }
+
+    public override DoAfterEvent Clone() => new WGKeptSuitSwapDoAfterEvent(Pattern);
+}
+
+/// <summary>
+/// Sent to a player with the character slots of theirs that are in the round, whose kept suit can't be sold.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed class WGKeptSuitInRoundEvent(List<int> slots) : EntityEventArgs
+{
+    public readonly List<int> Slots = slots;
+}
 
 /// <summary>
 /// Raised on the harness, and broadcast, once a kept Protean is freed: the staple is out, the Protean is a ghost role

@@ -15,9 +15,11 @@ namespace Content.Client._WG.Proteans.UI;
 /// <summary>
 /// The creator's Kept suit tab: buy the harness, buy plates for it and pick the plate it starts in, each a card with
 /// its price, with what confirming costs or pays back beside them. Proteans grow their own, so they see why instead.
+/// While the character is in the round, what it owns is locked: nothing can be sold.
 /// </summary>
 public sealed class WGKeptSuitEditor : BoxContainer
 {
+    [Dependency] private IEntityManager _entities = default!;
     [Dependency] private IPrototypeManager _proto = default!;
 
     /// <summary>Raised with the suit the player now asks for.</summary>
@@ -26,6 +28,9 @@ public sealed class WGKeptSuitEditor : BoxContainer
     /// <summary>Raised when the player confirms the purchase, which saves the profile.</summary>
     public event Action? OnConfirm;
 
+    /// <summary>Raised when the server says which characters are in the round.</summary>
+    public event Action? OnInRoundChanged;
+
     private static readonly EntProtoId HarnessIcon = "WGKeptHarnessDisplay";
     private static readonly EntProtoId PlateIcon = "WGKeptPlateDisplay";
     private const float SideWidth = 310;
@@ -33,6 +38,9 @@ public sealed class WGKeptSuitEditor : BoxContainer
     private readonly WGAugmentTheme _theme = new();
     private readonly WGAugmentIcons _icons = new();
     private HumanoidCharacterProfile? _profile;
+    private WGCreatorBill _bill;
+    private bool _inRound;
+    private WGKeptSuitInRoundSystem? _rounds;
 
     public WGKeptSuitEditor()
     {
@@ -41,11 +49,36 @@ public sealed class WGKeptSuitEditor : BoxContainer
         SeparationOverride = 8;
     }
 
-    /// <summary>Shows a profile's suit, plates and bill.</summary>
-    public void SetProfile(HumanoidCharacterProfile profile)
+    /// <summary>Shows a profile's suit, plates and bill, with its sales locked while it is in the round.</summary>
+    public void SetProfile(HumanoidCharacterProfile profile, WGCreatorBill bill, bool inRound)
     {
         _profile = profile;
+        _bill = bill;
+        _inRound = inRound;
         Rebuild();
+    }
+
+    protected override void EnteredTree()
+    {
+        base.EnteredTree();
+        if (_entities.TrySystem(out _rounds))
+            _rounds.Changed += InRoundChanged;
+
+        // It may have changed while the creator was closed.
+        InRoundChanged();
+    }
+
+    protected override void ExitedTree()
+    {
+        base.ExitedTree();
+        if (_rounds != null)
+            _rounds.Changed -= InRoundChanged;
+        _rounds = null;
+    }
+
+    private void InRoundChanged()
+    {
+        OnInRoundChanged?.Invoke();
     }
 
     private void Rebuild()
@@ -63,7 +96,8 @@ public sealed class WGKeptSuitEditor : BoxContainer
         if (!_proto.TryIndex(WGKeptSuitRules.Shop, out var shop))
             return;
 
-        var suit = _profile.KeptSuit;
+        // A sale asked for before the character spawned is off again.
+        var suit = _inRound ? WGKeptSuitRules.Unsold(_profile.KeptSuit, _profile.KeptSuit) : _profile.KeptSuit;
         AddChild(_theme.Wrapped(Loc.GetString("wg-kept-suit-intro", ("percent", WGAugmentRules.RefundPercent)), _theme.Muted));
 
         var columns = new BoxContainer { Orientation = LayoutOrientation.Horizontal, SeparationOverride = 10, VerticalExpand = true };
@@ -81,13 +115,15 @@ public sealed class WGKeptSuitEditor : BoxContainer
         columns.AddChild(billPanel);
 
         BuildChoices(choices, suit, shop);
-        BuildBill(bill, suit, shop);
+        BuildBill(bill);
     }
 
     private void BuildChoices(BoxContainer choices, WGKeptSuit suit, WGKeptSuitShopPrototype shop)
     {
         choices.AddChild(Title(Loc.GetString("wg-kept-suit-title")));
         choices.AddChild(_theme.Rule());
+        if (_inRound && suit.Owned)
+            choices.AddChild(_theme.Wrapped(Loc.GetString("wg-kept-suit-in-round"), _theme.Price));
 
         var harness = new WGAugmentCardInfo(_icons.Of(HarnessIcon),
             Loc.GetString("wg-kept-suit-harness"),
@@ -95,7 +131,7 @@ public sealed class WGKeptSuitEditor : BoxContainer
             null,
             suit.Owned ? Loc.GetString("wg-kept-suit-owned") : BankSystemExtensions.ToSpesoString(shop.Price),
             suit.Owned ? _theme.Good : _theme.Price);
-        choices.AddChild(WGAugmentCard.Create(_theme, harness, suit.Wanted, false, () =>
+        choices.AddChild(WGAugmentCard.Create(_theme, harness, suit.Wanted, _inRound && suit.Owned, () =>
         {
             var changed = suit.Clone();
             changed.Wanted = !suit.Wanted;
@@ -117,8 +153,8 @@ public sealed class WGKeptSuitEditor : BoxContainer
         if (!suit.Wanted)
             choices.AddChild(_theme.Wrapped(Loc.GetString("wg-kept-suit-plates-need-suit"), _theme.Faint));
 
-        AddPlates(choices, suit, shop, "wg-kept-suit-plates-civilian", shop.Plates.Where(p => p.Faction == null));
-        AddPlates(choices, suit, shop, "wg-kept-suit-plates-faction", shop.Plates.Where(p => p.Faction != null));
+        AddPlates(choices, suit, shop, "wg-kept-suit-plates-civilian", "wg-kept-suit-plates-civilian-hint", shop.Plates.Where(p => p.Faction == null));
+        AddPlates(choices, suit, shop, "wg-kept-suit-plates-faction", "wg-kept-suit-plates-faction-hint", shop.Plates.Where(p => p.Faction != null));
 
         if (!suit.Wanted)
             return;
@@ -143,11 +179,12 @@ public sealed class WGKeptSuitEditor : BoxContainer
         choices.AddChild(start);
     }
 
-    /// <summary>A section of plate cards; a faction plate says who may bring it in.</summary>
+    /// <summary>A section of plate cards, under which roles they are for; a faction plate says who may bring it in.</summary>
     private void AddPlates(BoxContainer choices,
         WGKeptSuit suit,
         WGKeptSuitShopPrototype shop,
         string heading,
+        string hint,
         IEnumerable<WGKeptPlateOffer> offers)
     {
         var listed = offers.ToList();
@@ -155,6 +192,7 @@ public sealed class WGKeptSuitEditor : BoxContainer
             return;
 
         choices.AddChild(_theme.Section(Loc.GetString(heading)));
+        choices.AddChild(_theme.Wrapped(Loc.GetString(hint), _theme.Muted));
         foreach (var offer in listed)
         {
             var owned = suit.Owned && suit.OwnedPlates.Contains(offer.Pattern);
@@ -168,7 +206,7 @@ public sealed class WGKeptSuitEditor : BoxContainer
                 owned ? Loc.GetString("wg-kept-suit-owned") : BankSystemExtensions.ToSpesoString(offer.Price),
                 owned ? _theme.Good : _theme.Price);
             var pattern = offer.Pattern;
-            choices.AddChild(WGAugmentCard.Create(_theme, info, suit.Wanted && suit.Plates.Contains(pattern), !suit.Wanted, () =>
+            choices.AddChild(WGAugmentCard.Create(_theme, info, suit.Wanted && suit.Plates.Contains(pattern), !suit.Wanted || _inRound && owned, () =>
             {
                 var changed = suit.Clone();
                 if (!changed.Plates.Remove(pattern))
@@ -179,21 +217,24 @@ public sealed class WGKeptSuitEditor : BoxContainer
         }
     }
 
-    private void BuildBill(BoxContainer bill, WGKeptSuit suit, WGKeptSuitShopPrototype shop)
+    private void BuildBill(BoxContainer bill)
     {
-        var (due, refund) = WGKeptSuitRules.Bill(suit, shop);
-        var net = due - refund;
+        var due = _bill.SuitDue;
+        var refund = _bill.SuitRefund;
+        var net = _bill.Net;
         var balance = _profile!.BankBalance;
         var after = balance - net;
 
         bill.AddChild(BillRow("wg-augments-bill-buying", BankSystemExtensions.ToSpesoString(due), _theme.Price));
         if (refund > 0)
             bill.AddChild(BillRow("wg-augments-bill-refund", Negative(refund), _theme.Good));
+        if (_bill.AugmentNet != 0)
+            bill.AddChild(BillRow("wg-kept-suit-bill-augments", Signed(_bill.AugmentNet), _bill.AugmentNet > 0 ? _theme.Price : _theme.Good));
         bill.AddChild(_theme.Rule());
         bill.AddChild(BillRow("wg-augments-bill-total", Signed(net), net > 0 ? _theme.Price : net < 0 ? _theme.Good : _theme.Text, true));
         bill.AddChild(BillRow("wg-augments-bill-balance", BankSystemExtensions.ToSpesoString(balance), _theme.Muted));
         bill.AddChild(BillRow("wg-augments-bill-after", Signed(after), after < 0 ? _theme.Bad : _theme.Muted));
-        if (net > balance)
+        if (!_bill.Covered(balance))
             bill.AddChild(_theme.Wrapped(Loc.GetString("wg-augments-short"), _theme.Bad));
 
         var confirm = new Button
@@ -202,7 +243,7 @@ public sealed class WGKeptSuitEditor : BoxContainer
             Margin = new Thickness(0, 6, 0, 0),
             MinHeight = 36,
             StyleClasses = { StyleWolfgate.StyleClassCreatorPrimary },
-            Disabled = due == 0 && refund == 0,
+            Disabled = due == 0 && refund == 0 && _bill.AugmentDue == 0 && _bill.AugmentRefund == 0,
         };
         confirm.OnPressed += _ => OnConfirm?.Invoke();
         bill.AddChild(confirm);
