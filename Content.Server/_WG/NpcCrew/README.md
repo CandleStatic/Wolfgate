@@ -692,6 +692,7 @@ crew never turns on what it carries, such as the Remade aboard a flesh ship.
 ### Unit tests
 
 - [`Content.Tests/_WG/NpcCrew/WGTurbineTrimTest.cs`](../../../Content.Tests/_WG/NpcCrew/WGTurbineTrimTest.cs)
+- [`Content.Tests/_WG/NpcCrew/WGWarningShotTest.cs`](../../../Content.Tests/_WG/NpcCrew/WGWarningShotTest.cs)
 
 ### Prototypes
 

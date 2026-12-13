@@ -17,4 +17,10 @@ public sealed partial class ClaimableGridComponent : Component
     /// </summary>
     [ViewVariables]
     public bool Claimed { get => ClaimedBy.Count != 0; }
+
+    // WOLFGATE(AsteroidMining) START: the chunk that owned the grid before it was claimed, to hand it back to
+    /// <summary>The worldgen chunk this grid was taken from when it was claimed, if any.</summary>
+    [ViewVariables]
+    public EntityUid? WGDebrisOwner;
+    // WOLFGATE END
 }

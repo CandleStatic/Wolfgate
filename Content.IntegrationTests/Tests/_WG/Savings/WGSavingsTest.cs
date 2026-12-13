@@ -63,6 +63,8 @@ public sealed class WGSavingsTest
                 Assert.That(entMan.GetComponent<BankAccountComponent>(bench.Body).Balance, Is.EqualTo(bankAfter),
                     "The bank component shows the wrong balance.");
                 Assert.That(bench.Savings(), Is.EqualTo(savingsAfter), "Savings hold the wrong amount.");
+                Assert.That(entMan.System<WGSavingsSystem>().NetMoved(bench.Body), Is.EqualTo(bank - bankAfter),
+                    "The round-end summary would count the move as profit or loss.");
             });
         });
 
