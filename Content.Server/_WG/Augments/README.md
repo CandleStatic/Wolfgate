@@ -161,7 +161,7 @@ Four combat implants:
   guard pays (`WGMeleeCombatSystem.TryShieldTake`), so in melee it tires its holder and not only its charge; a holder
   who can't pay is broken through and exposed, and the blow lands. Stamina-only hits it soaks from the charge alone,
   except a raised guard's own costs, which a guarding holder pays from stamina. Like a held shield (`BlockingSystem`), a raised
-  one refuses any carried gun without `CanShootWithShield`, so only sidearms and the Hotaru arm laser fire beside it.
+  one refuses any carried gun without `CanShootWithShield`, so only one-handed guns and the Hotaru arm laser fire beside it.
 - **KG-9 "Kasumi" optical camouflage** (`WGOpticalCamoSystem`). An action that puts the implant's `Stealth` and
   `StealthOnMove` on the body for 20 seconds: gone at once and while still, fading back in on the move, like the MOD
   cloaking module but settling faster and giving less away per step. Attacking, shooting, firing the cannon, being hurt by someone else or an

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Content.IntegrationTests.Tests._WG.Wolfmed;
+using Content.Server._WG.Wolfmed.Body;
 using Content.Server._WG.Wolfmed.Stasis;
 using Content.Server.Body.Components;
 using Content.Server.EntityEffects.Effects;
@@ -9,6 +10,7 @@ using Content.Server.Shuttles.Components;
 using Content.Server.Temperature.Components;
 using Content.Shared._Goobstation.MantisBlades;
 using Content.Shared._Onyx.Wounds;
+using Content.Shared._WG.RMCCore.Deafness;
 using Content.Shared._WG.Wolfmed.Compat;
 using Content.Shared.Actions;
 using Content.Shared.Body.Organ;
@@ -176,6 +178,61 @@ public sealed class WGFeedbackBatch1213BodiesTest : WolfmedGameTest
             Assert.That(bodies.RemoveOrgan(tongue), "The tongue didn't come out.");
             var slot = SEntMan.GetComponent<OrganComponent>(tongue).SlotId;
             Assert.That(bodies.InsertOrgan(head, tongue, slot), $"The tongue didn't go back into slot '{slot}'.");
+        });
+    }
+
+    /// <summary>#2115: a body is deaf without its ears and garbles without its tongue, until they are back; one that never had them is fine.</summary>
+    [Test]
+    public async Task EarsAndTongueMatterTest()
+    {
+        var map = await CreateTestMap();
+        EntityUid synth = default, human = default, head = default, ears = default, tongue = default;
+
+        bool Deaf(EntityUid body) => SEntMan.HasComponent<DeafComponent>(body);
+        bool Tongueless(EntityUid body) => SEntMan.HasComponent<WolfmedMissingTongueComponent>(body);
+
+        await Server.WaitAssertion(() =>
+        {
+            synth = SEntMan.SpawnEntity("MobSynth", map.GridCoords);
+            human = SEntMan.SpawnEntity("MobHuman", map.GridCoords);
+            var bodies = SEntMan.System<SharedBodySystem>();
+            head = bodies.GetBodyChildrenOfType(synth, BodyPartType.Head).Single().Id;
+            ears = bodies.GetPartOrgans(head).Single(organ => organ.Component.SlotId == WolfmedSenseOrganSystem.EarsSlot).Id;
+            tongue = bodies.GetPartOrgans(head).Single(organ => organ.Component.SlotId == WolfmedSenseOrganSystem.TongueSlot).Id;
+        });
+        await RunTicksSync(5);
+
+        await Server.WaitAssertion(() =>
+        {
+            foreach (var body in new[] { synth, human })
+            {
+                Assert.That(Deaf(body), Is.False, $"{SEntMan.ToPrettyString(body)} spawned deaf.");
+                Assert.That(Tongueless(body), Is.False, $"{SEntMan.ToPrettyString(body)} spawned without speech.");
+            }
+
+            var bodies = SEntMan.System<SharedBodySystem>();
+            Assert.That(bodies.RemoveOrgan(ears));
+            Assert.That(bodies.RemoveOrgan(tongue));
+        });
+        // Long enough for the upkeep that puts the deafness back after a knockout.
+        await RunSeconds(1.5f);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(Deaf(synth), "A synth without its audio pack still hears.");
+            Assert.That(Tongueless(synth), "A synth without its tongue still speaks clearly.");
+            Assert.That(WolfmedSenseOrganSystem.Garble("Hello there"), Is.EqualTo("Hehho hhehe"));
+
+            var bodies = SEntMan.System<SharedBodySystem>();
+            Assert.That(bodies.InsertOrgan(head, ears, WolfmedSenseOrganSystem.EarsSlot));
+            Assert.That(bodies.InsertOrgan(head, tongue, WolfmedSenseOrganSystem.TongueSlot));
+        });
+        await RunSeconds(1.5f);
+
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(Deaf(synth), Is.False, "The audio pack didn't bring the synth's hearing back.");
+            Assert.That(Tongueless(synth), Is.False, "The tongue didn't bring the synth's speech back.");
         });
     }
 

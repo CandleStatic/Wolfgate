@@ -64,12 +64,15 @@ Skipped ("dirty-disposed").
 - [`Content.Server/_WG/Wolfmed/Autodoc/AutodocSystem.Undress.cs`](Autodoc/AutodocSystem.Undress.cs)
 - [`Content.Server/_WG/Wolfmed/Autodoc/AutodocSystem.Voice.cs`](Autodoc/AutodocSystem.Voice.cs)
 - [`Content.Server/_WG/Wolfmed/Body/MetabolizerSystem.Breath.cs`](Body/MetabolizerSystem.Breath.cs)
+- [`Content.Server/_WG/Wolfmed/Body/WolfmedMissingEarsComponent.cs`](Body/WolfmedMissingEarsComponent.cs)
+- [`Content.Server/_WG/Wolfmed/Body/WolfmedMissingTongueComponent.cs`](Body/WolfmedMissingTongueComponent.cs)
 - [`Content.Server/_WG/Wolfmed/Body/WolfmedOpticsSystem.cs`](Body/WolfmedOpticsSystem.cs)
 - [`Content.Server/_WG/Wolfmed/Body/WolfmedOrganConsequenceSystem.cs`](Body/WolfmedOrganConsequenceSystem.cs)
 - [`Content.Server/_WG/Wolfmed/Body/WolfmedOrganFailureSystem.cs`](Body/WolfmedOrganFailureSystem.cs)
 - [`Content.Server/_WG/Wolfmed/Body/WolfmedOrganRecoverySystem.cs`](Body/WolfmedOrganRecoverySystem.cs)
 - [`Content.Server/_WG/Wolfmed/Body/WolfmedOrganThresholdSystem.cs`](Body/WolfmedOrganThresholdSystem.cs)
 - [`Content.Server/_WG/Wolfmed/Body/WolfmedPartCeilingSystem.cs`](Body/WolfmedPartCeilingSystem.cs)
+- [`Content.Server/_WG/Wolfmed/Body/WolfmedSenseOrganSystem.cs`](Body/WolfmedSenseOrganSystem.cs)
 - [`Content.Server/_WG/Wolfmed/Commands/DamageCommand.Wolfmed.cs`](Commands/DamageCommand.Wolfmed.cs)
 - [`Content.Server/_WG/Wolfmed/Compat/WolfmedBedHealMarkerSystem.cs`](Compat/WolfmedBedHealMarkerSystem.cs)
 - [`Content.Server/_WG/Wolfmed/Consciousness/WolfmedCallForHelpSystem.cs`](Consciousness/WolfmedCallForHelpSystem.cs)
@@ -82,6 +85,7 @@ Skipped ("dirty-disposed").
 - [`Content.Server/_WG/Wolfmed/Damage/WolfmedHealCheck.cs`](Damage/WolfmedHealCheck.cs)
 - [`Content.Server/_WG/Wolfmed/Damage/WolfmedTreatmentVisualsSystem.cs`](Damage/WolfmedTreatmentVisualsSystem.cs)
 - [`Content.Server/_WG/Wolfmed/Damage/WolfmedWoundOverlaySystem.cs`](Damage/WolfmedWoundOverlaySystem.cs)
+- [`Content.Server/_WG/Wolfmed/Emp/WolfmedEmpRecoveryComponent.cs`](Emp/WolfmedEmpRecoveryComponent.cs)
 - [`Content.Server/_WG/Wolfmed/Emp/WolfmedEmpSystem.cs`](Emp/WolfmedEmpSystem.cs)
 - [`Content.Server/_WG/Wolfmed/Explosion/WolfmedExplosionSystem.cs`](Explosion/WolfmedExplosionSystem.cs)
 - [`Content.Server/_WG/Wolfmed/Gore/WolfmedBleedSpurtSystem.cs`](Gore/WolfmedBleedSpurtSystem.cs)
@@ -2067,6 +2071,7 @@ Skipped ("dirty-disposed").
 - [`Resources/Prototypes/Body/Organs/human.yml`](../../../Resources/Prototypes/Body/Organs/human.yml)
   - WP11-2, D8: Wolfmed organ health + organ-damage policy
   - WP11-2, D8
+  - names its slot, so a removed tongue can go back in
 - [`Resources/Prototypes/Body/Organs/slime.yml`](../../../Resources/Prototypes/Body/Organs/slime.yml)
   - M4: OD16 parity, the core is the brain clock (plan 9.2 group C)
   - the core sits in the torso, so it takes a smaller share of torso hits than a head's brain
