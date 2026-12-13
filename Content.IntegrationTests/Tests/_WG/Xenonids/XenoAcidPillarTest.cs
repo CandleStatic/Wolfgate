@@ -13,7 +13,7 @@ using Robust.Shared.Maths;
 
 namespace Content.IntegrationTests.Tests._WG.Xenonids;
 
-/// <summary>A hive's acid pillar sprays and hurts hostile mobs in range, humanoid or not.</summary>
+/// <summary>A hive's acid pillar sprays and hurts hostile mobs in range, humanoid or not, and leaves wild xenos alone.</summary>
 [TestFixture]
 public sealed class XenoAcidPillarTest
 {
@@ -65,6 +65,41 @@ public sealed class XenoAcidPillarTest
             var path = ((SoundPathSpecifier) sound!).Path;
             Assert.That(server.ResolveDependency<IResourceManager>().ContentFileExists(path), $"{path} should exist.");
         });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>A wild xeno is in no hive, but the pillar doesn't take it for an enemy.</summary>
+    [Test]
+    public async Task PillarSparesWildXeno()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var map = await pair.CreateTestMap();
+
+        await server.WaitPost(() =>
+        {
+            var maps = entities.System<SharedMapSystem>();
+            for (var x = -1; x <= 5; x++)
+            for (var y = -1; y <= 1; y++)
+                maps.SetTile(map.Grid, new Vector2i(x, y), map.Tile.Tile);
+
+            var hives = entities.System<SharedXenoHiveSystem>();
+            var hive = entities.SpawnEntity("CMXenoHive", MapCoordinates.Nullspace);
+            var weeds = entities.SpawnEntity("XenoHiveWeeds", new EntityCoordinates(map.Grid, 0.5f, 0.5f));
+            hives.SetHive(weeds, hive);
+            var pillar = entities.SpawnEntity("HiveAcidPillarXeno", new EntityCoordinates(map.Grid, 0.5f, 0.5f));
+            hives.SetHive(pillar, hive);
+            entities.SpawnEntity("WGXenoDroneWild", new EntityCoordinates(map.Grid, 3.5f, 0.5f));
+        });
+
+        for (var i = 0; i < 30; i++)
+        {
+            await pair.RunSeconds(0.1f);
+            await server.WaitAssertion(() =>
+                Assert.That(entities.EntityQuery<XenoAcidSplatterComponent>(), Is.Empty, "The pillar sprayed a wild xeno."));
+        }
 
         await pair.CleanReturnAsync();
     }
