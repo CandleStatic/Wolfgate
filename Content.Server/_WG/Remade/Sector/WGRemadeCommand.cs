@@ -258,7 +258,7 @@ public sealed partial class WGRemadeCommand : LocalizedEntityCommands
                 ? Loc.GetString("cmd-wg_remade-status-yes")
                 : reason)));
 
-        var query = EntityManager.EntityQueryEnumerator<WGMonolithComponent, TransformComponent>();
+        var query = EntityManager.AllEntityQueryEnumerator<WGMonolithComponent, TransformComponent>();
         while (query.MoveNext(out var uid, out var monolith, out var xform))
         {
             var signal = EntityManager.GetComponentOrNull<WGScionSignalComponent>(uid);

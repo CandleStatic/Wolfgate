@@ -474,9 +474,13 @@ public sealed partial class WGGridStasisSystem : EntitySystem
             if (xform.MapUid is not { } map || _metaQuery.GetComponent(map).EntityPaused)
                 continue;
 
+            // All of it is awake already; what is left is the record and the time away, which keep to the budget.
             if (rec.MapResumed)
             {
-                WakeWhole(rec, "map_resumed");
+                rec.MapResumed = false;
+                if (rec.State != WGGridStasisState.Waking)
+                    BeginWaking(rec, false, "map_resumed");
+
                 continue;
             }
 
@@ -670,10 +674,11 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         foreach (var rec in _work)
         {
             _tickWork += $" wake {rec.Grid};";
-            if (HoldWork && !rec.Urgent)
+            // Nothing on a paused map may wake; the rest of it waits for the map.
+            if (HoldWork && !rec.Urgent || OnPausedMap(rec))
                 continue;
 
-            if (!OnPausedMap(rec) && !WakeSlices(rec, rec.Urgent ? Math.Max(UrgentCeilingMs, _budget) : _budget))
+            if (!WakeSlices(rec, rec.Urgent ? Math.Max(UrgentCeilingMs, _budget) : _budget))
                 return;
 
             FinishWaking(rec);

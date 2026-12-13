@@ -1,6 +1,7 @@
 using System.Linq;
 using Content.Server._WG.Administration.Systems;
 using Content.Server._WG.BattleLoad;
+using Content.Server._WG.ColdStorage;
 using Content.Server._WG.Drydock;
 using Content.Server._WG.Encounters.Components;
 using Content.Server._WG.NpcCrew;
@@ -62,6 +63,7 @@ public sealed partial class WGEncounterSystem : EntitySystem
     [Dependency] private MetaDataSystem _meta = default!;
     [Dependency] private MobStateSystem _mobs = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
+    [Dependency] private WGGridStasisSystem _stasis = default!;
     [Dependency] private SharedMapSystem _mapSystem = default!;
     [Dependency] private NPCRetaliationSystem _retaliation = default!;
     [Dependency] private NpcFactionSystem _factions = default!;
@@ -1305,7 +1307,8 @@ public sealed partial class WGEncounterSystem : EntitySystem
         {
             sides.Add(ship.Side);
             // The crew hand the helm on when a pilot falls; a ship none can fly, or whose helm none reaches, ages out.
-            if (ship.HasOrders && !TerminatingOrDeleted(ship.Grid)
+            // One in stasis doesn't: nobody aboard can move, so the pilot may have been on the way to it.
+            if (ship.HasOrders && !TerminatingOrDeleted(ship.Grid) && !_stasis.IsAsleep(ship.Grid)
                 && Unpiloted(_objectives.QueueStatus(ship.Grid, ship.Group)))
                 ship.NoPilotSince ??= _timing.CurTime;
             else

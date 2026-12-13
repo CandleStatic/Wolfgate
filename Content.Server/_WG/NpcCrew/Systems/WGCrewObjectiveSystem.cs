@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Numerics;
+using Content.Server._WG.ColdStorage;
 using Content.Server._WG.NpcCrew.Components;
 using Content.Server.NPC.HTN;
 using Content.Shared._WG.NpcCrew;
@@ -20,6 +21,7 @@ public sealed partial class WGCrewObjectiveSystem : EntitySystem
     [Dependency] private WGCrewWorkSystem _work = default!;
     [Dependency] private WGCaptainSystem _captains = default!;
     [Dependency] private WGCrewSystem _crew = default!;
+    [Dependency] private WGGridStasisSystem _stasis = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
 
     /// <summary>Seconds a travel order may take beyond twice the straight flight at cruise speed.</summary>
@@ -207,6 +209,9 @@ public sealed partial class WGCrewObjectiveSystem : EntitySystem
                 continue;
             }
             if (state.Paused || state.Items.Count == 0)
+                continue;
+            // In stasis its pilot is paused, not gone: the orders wait with him.
+            if (_stasis.IsAsleep(grid))
                 continue;
             // A ship that cloaks is lost to the crew sent after it, pilot at the helm or not. While the captain is
             // evading, the course he means to restore is left alone and the attack ends once he hands back.

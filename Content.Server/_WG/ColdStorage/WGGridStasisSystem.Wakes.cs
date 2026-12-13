@@ -123,10 +123,7 @@ public sealed partial class WGGridStasisSystem
         WakeSoon(args.Other, AttackHold, "attack");
     }
 
-    /// <summary>
-    /// Keeps a grid awake for a while, and starts waking one that isn't: urgently, but within
-    /// <see cref="UrgentCeilingMs"/> a tick, so a shot at a sleeping station is no stall.
-    /// </summary>
+    /// <summary>Keeps a grid awake for a while; one that isn't starts waking at once, but over ticks, so a shot at a station is no stall.</summary>
     private void WakeSoon(EntityUid grid, TimeSpan hold, string reason)
     {
         if (!_enabled)

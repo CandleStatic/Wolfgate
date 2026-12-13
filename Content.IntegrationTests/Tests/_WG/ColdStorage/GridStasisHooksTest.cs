@@ -376,10 +376,7 @@ public sealed class GridStasisHooksTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>
-    /// An anchor of the Lattice, a ship being flown and one that was just hit all stay awake with nobody near, and a
-    /// point of interest sleeps only with the stations.
-    /// </summary>
+    /// <summary>A Lattice anchor, a ship being flown and one just hit stay awake with nobody near; a point of interest sleeps only with the stations.</summary>
     [Test]
     public async Task WhatTheSectorNeedsOrFightsStaysAwake()
     {

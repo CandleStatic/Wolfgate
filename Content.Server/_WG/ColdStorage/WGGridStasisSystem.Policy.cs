@@ -74,10 +74,7 @@ public sealed partial class WGGridStasisSystem
         return IsStation(grid) ? WGStasisPolicy.Station : WGStasisPolicy.Ownerless;
     }
 
-    /// <summary>
-    /// A station's grid, or a point of interest's, most of which are no station. A bought ship may be its own station for
-    /// late joins, but its deed makes it a ship.
-    /// </summary>
+    /// <summary>A station's grid or a point of interest's; a bought ship may be its own station for late joins, but its deed makes it a ship.</summary>
     private bool IsStation(EntityUid grid)
     {
         return (HasComp<StationMemberComponent>(grid) || HasComp<WGTradeStationComponent>(grid)) && !HasComp<ShuttleDeedComponent>(grid);
