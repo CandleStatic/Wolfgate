@@ -183,7 +183,8 @@ public sealed class WGFeedbackBatch1213BodiesTest : WolfmedGameTest
             foreach (var body in new[] { inside, outside })
             {
                 var torso = SEntMan.System<SharedBodySystem>().GetBodyChildrenOfType(body, BodyPartType.Torso).Single().Id;
-                Assert.That(wounds.CreateOrMergeWound(torso, "InternalBleedingWound", FixedPoint2.New(20)), Is.Not.Null);
+                // 2 u a second, well past the third of a unit a healthy body makes back.
+                Assert.That(wounds.CreateOrMergeWound(torso, "InternalBleedingWound", FixedPoint2.New(200)), Is.Not.Null);
                 Assert.That(Blood(body), Is.EqualTo(1f).Within(0.001f), "The patient starts short of blood.");
             }
 
@@ -193,7 +194,7 @@ public sealed class WGFeedbackBatch1213BodiesTest : WolfmedGameTest
 
         await Server.WaitAssertion(() =>
         {
-            Assert.That(Blood(outside), Is.LessThan(0.999f), "The internal bleed drains nothing.");
+            Assert.That(Blood(outside), Is.LessThan(0.97f), "The internal bleed drains nothing.");
             Assert.That(Blood(inside), Is.EqualTo(1f).Within(0.001f), "The patient bleeds internally inside the pod.");
         });
     }
