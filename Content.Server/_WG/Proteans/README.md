@@ -373,6 +373,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Resources/Prototypes/_Mono/Loadouts/TSFMC/bags.yml`](../../../Resources/Prototypes/_Mono/Loadouts/TSFMC/bags.yml): modsuits come only from Proteans, so a Protean takes the plating instead
 - [`Resources/Prototypes/_Mono/Loadouts/TSFMC/role_loadouts_tsfmc.yml`](../../../Resources/Prototypes/_Mono/Loadouts/TSFMC/role_loadouts_tsfmc.yml): the TSF outer group plus the engineering hardsuit, now the engineer modsuits are Protean-only
 - [`Resources/Prototypes/_Mono/Loadouts/USSP/bags.yml`](../../../Resources/Prototypes/_Mono/Loadouts/USSP/bags.yml): modsuits come only from Proteans, so a Protean takes the plating instead
+- [`Resources/Prototypes/_Mono/Loadouts/USSP/universal_groups.yml`](../../../Resources/Prototypes/_Mono/Loadouts/USSP/universal_groups.yml): the UF-16 stands in for the Zastavnik modsuit
 - [`Resources/Prototypes/_Mono/Recipes/Lathes/Packs/Factions/ussp.yml`](../../../Resources/Prototypes/_Mono/Recipes/Lathes/Packs/Factions/ussp.yml): the UF-16 for whoever can't wear the platings
 - [`Resources/Prototypes/_Mono/Research/USSP/ussp_suits.yml`](../../../Resources/Prototypes/_Mono/Research/USSP/ussp_suits.yml): the UF-16 for whoever can't wear the platings
 - [`Resources/Prototypes/_NF/Entities/Mobs/Corpses/medical_corpse.yml`](../../../Resources/Prototypes/_NF/Entities/Mobs/Corpses/medical_corpse.yml): a hurt Protean collapses to its seed, so it can't be a patient
