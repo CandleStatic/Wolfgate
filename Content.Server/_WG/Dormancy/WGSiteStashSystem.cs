@@ -107,7 +107,7 @@ public sealed partial class WGSiteStashSystem : EntitySystem
         {
             foreach (var uid in region.Paused)
             {
-                Wake(uid);
+                WakeEntity(uid);
             }
         }
 
@@ -213,7 +213,7 @@ public sealed partial class WGSiteStashSystem : EntitySystem
                 var end = Math.Min(region.Paused.Count, region.Cursor + Slice);
                 for (; region.Cursor < end; region.Cursor++)
                 {
-                    Wake(region.Paused[region.Cursor]);
+                    WakeEntity(region.Paused[region.Cursor]);
                 }
             }
 
@@ -289,8 +289,15 @@ public sealed partial class WGSiteStashSystem : EntitySystem
     /// <summary>Pauses one entity and remembers it; one paused already, by its map or anyone else, is left to them.</summary>
     internal void Pause(WGStashRegion region, EntityUid uid)
     {
+        if (PauseEntity(uid))
+            region.Paused.Add(uid);
+    }
+
+    /// <summary>Puts one entity's body to sleep and pauses it; false if it is going or paused already, by its map or anyone else.</summary>
+    public bool PauseEntity(EntityUid uid)
+    {
         if (!_metaQuery.TryComp(uid, out var meta) || meta.EntityLifeStage >= EntityLifeStage.Terminating || meta.EntityPaused)
-            return;
+            return false;
 
         // A proximity trigger's times can sit at the end of time (the trigger parks them there, and the offset serializer
         // caps them there), and the pause is added to them on waking: that addition overflowed and threw out of the wake.
@@ -311,11 +318,11 @@ public sealed partial class WGSiteStashSystem : EntitySystem
         }
 
         _meta.SetEntityPaused(uid, true, meta);
-        region.Paused.Add(uid);
+        return true;
     }
 
     /// <summary>Unpauses one entity unless it is going.</summary>
-    internal void Wake(EntityUid uid)
+    public void WakeEntity(EntityUid uid)
     {
         if (_metaQuery.TryComp(uid, out var meta) && meta.EntityLifeStage < EntityLifeStage.Terminating)
             _meta.SetEntityPaused(uid, false, meta);
@@ -420,7 +427,7 @@ public sealed partial class WGSiteStashSystem : EntitySystem
     }
 
     /// <summary>Whether an entity keeps the whole thing it is part of awake.</summary>
-    private bool Blocks(EntityUid uid)
+    public bool Blocks(EntityUid uid)
     {
         return HasComp<ActorComponent>(uid)
                || TryComp<MindContainerComponent>(uid, out var mind) && mind.HasMind
@@ -429,7 +436,7 @@ public sealed partial class WGSiteStashSystem : EntitySystem
     }
 
     /// <summary>An anchored wall, window, door or cable: nothing to pause, as it does nothing a tick.</summary>
-    private bool IsInert(EntityUid uid, TransformComponent xform)
+    public bool IsInert(EntityUid uid, TransformComponent xform)
     {
         return xform.Anchored && (HasComp<AirtightComponent>(uid) || HasComp<CableComponent>(uid));
     }
