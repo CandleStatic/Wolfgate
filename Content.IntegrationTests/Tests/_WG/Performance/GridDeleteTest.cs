@@ -2,7 +2,9 @@
 using System.Collections.Generic;
 using System.Numerics;
 using Content.Server._WG.Performance;
+using Content.Server.GameTicking;
 using Content.Shared._WG.CCVar;
+using Content.Shared.Mind;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
@@ -73,6 +75,149 @@ public sealed class GridDeleteTest
         });
 
         await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// A ghost aboard is left where it was, and one whose body goes with the hull is not put back on it. Either used to
+    /// respawn on the hull each time it was deleted, so the hull and every one queued behind it stayed for good.
+    /// </summary>
+    [Test]
+    public async Task GhostsAboardDontHoldUpTheQueue()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var maps = server.System<SharedMapSystem>();
+        var deleter = server.System<WGGridDeleteSystem>();
+        var minds = server.System<SharedMindSystem>();
+        var testMap = await pair.CreateTestMap();
+
+        var first = EntityUid.Invalid;
+        var second = EntityUid.Invalid;
+        var ghost = EntityUid.Invalid;
+        var body = EntityUid.Invalid;
+        var bodyMind = EntityUid.Invalid;
+        var ghostMind = EntityUid.Invalid;
+        await server.WaitPost(() =>
+        {
+            server.CfgMan.SetCVar(PerformanceCVars.GridDeleteBudgetMs, 2f);
+            first = MakeHull(new Vector2(200f, 200f));
+            second = MakeHull(new Vector2(400f, 400f));
+
+            // Neither mind has a player connected, as when someone leaves while aboard.
+            ghost = entMan.SpawnEntity(GameTicker.ObserverPrototypeName, new EntityCoordinates(first, new Vector2(1.5f, 1.5f)));
+            ghostMind = minds.CreateMind(null, "Ghost aboard");
+            minds.TransferTo(ghostMind, ghost);
+
+            body = entMan.SpawnEntity("MobHuman", new EntityCoordinates(first, new Vector2(2.5f, 2.5f)));
+            bodyMind = minds.CreateMind(null, "Body aboard");
+            minds.TransferTo(bodyMind, body);
+
+            deleter.QueueDel(first);
+            deleter.QueueDel(second);
+
+            Assert.That(entMan.GetComponent<TransformComponent>(ghost).MapUid, Is.EqualTo(testMap.MapUid),
+                "the ghost should stay behind when the hull leaves");
+        });
+
+        await server.WaitRunTicks(20);
+        await server.WaitAssertion(() =>
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(entMan.EntityExists(first), Is.False, "the hull with a ghost aboard was never emptied");
+                Assert.That(entMan.EntityExists(second), Is.False, "the hull behind it was held up");
+                Assert.That(entMan.EntityExists(body), Is.False, "the body goes with its hull");
+                Assert.That(entMan.EntityExists(ghost), "the ghost should outlive the hull");
+                Assert.That(deleter.Pending, Is.EqualTo(0));
+            });
+
+            if (entMan.GetComponent<MindComponent>(bodyMind).OwnedEntity is { } respawned
+                && entMan.GetComponent<TransformComponent>(respawned).MapUid is { } map)
+            {
+                Assert.That(deleter.IsGraveyard(map), Is.False, "the body's ghost was put on a doomed hull");
+            }
+
+            // Minds go first, so deleting their ghosts makes no new ones for the next test.
+            var bodyGhost = entMan.GetComponent<MindComponent>(bodyMind).OwnedEntity;
+            entMan.DeleteEntity(ghostMind);
+            entMan.DeleteEntity(bodyMind);
+            entMan.DeleteEntity(ghost);
+            if (bodyGhost is { } left)
+                entMan.DeleteEntity(left);
+
+            server.CfgMan.SetCVar(PerformanceCVars.GridDeleteBudgetMs, PerformanceCVars.GridDeleteBudgetMs.DefaultValue);
+        });
+
+        await pair.CleanReturnAsync();
+        return;
+
+        EntityUid MakeHull(Vector2 at)
+        {
+            var hull = maps.CreateGridEntity(testMap.MapId);
+            server.System<SharedTransformSystem>().SetWorldPosition(hull.Owner, at);
+            for (var x = 0; x < 4; x++)
+            {
+                for (var y = 0; y < 4; y++)
+                {
+                    maps.SetTile(hull.Owner, hull.Comp, new Vector2i(x, y), new Tile(1));
+                    entMan.SpawnEntity(null, new EntityCoordinates(hull.Owner, x + 0.5f, y + 0.5f));
+                }
+            }
+
+            return hull.Owner;
+        }
+    }
+
+    /// <summary>A grid something keeps spawning on is deleted whole instead of blocking the queue.</summary>
+    [Test]
+    public async Task GridThatStopsShrinkingIsDeletedWhole()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var maps = server.System<SharedMapSystem>();
+        var deleter = server.System<WGGridDeleteSystem>();
+        var testMap = await pair.CreateTestMap();
+
+        var grid = EntityUid.Invalid;
+        await server.WaitPost(() =>
+        {
+            server.CfgMan.SetCVar(PerformanceCVars.GridDeleteBudgetMs, 0.001f);
+            var gridEnt = maps.CreateGridEntity(testMap.MapId);
+            grid = gridEnt.Owner;
+            maps.SetTile(grid, gridEnt.Comp, Vector2i.Zero, new Tile(1));
+            Refill();
+            deleter.QueueDel(grid);
+        });
+
+        // Each tick takes one batch of 32 off, and 40 more arrive.
+        for (var i = 0; i < 60 && deleter.Pending > 0; i++)
+        {
+            await server.WaitPost(Refill);
+            await server.WaitRunTicks(1);
+        }
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entMan.EntityExists(grid), Is.False, "a grid that never shrinks should be deleted whole");
+            Assert.That(deleter.Pending, Is.EqualTo(0));
+            server.CfgMan.SetCVar(PerformanceCVars.GridDeleteBudgetMs, PerformanceCVars.GridDeleteBudgetMs.DefaultValue);
+        });
+
+        await pair.CleanReturnAsync();
+        return;
+
+        void Refill()
+        {
+            if (!entMan.EntityExists(grid))
+                return;
+
+            for (var i = 0; i < 40; i++)
+            {
+                entMan.SpawnEntity(null, new EntityCoordinates(grid, new Vector2(0.5f, 0.5f)));
+            }
+        }
     }
 
     [Test]
