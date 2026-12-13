@@ -120,6 +120,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
 
     private string _tickWork = string.Empty;
 
+    /// <summary>Reads the settings, kept to values that can't stall a wake or a sweep, and subscribes to what attends or wakes a grid.</summary>
     public override void Initialize()
     {
         base.Initialize();
@@ -638,7 +639,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         RaiseLocalEvent(grid, ref ev);
     }
 
-    /// <summary>Wakes grids, urgent (up to <see cref="UrgentCeilingMs"/>) and nearest first, then pauses and, if asked, sweeps, within the tick's budget.</summary>
+    /// <summary>Wakes grids, urgent and nearest first, then pauses and, if asked, sweeps, within the tick's budget; urgent wakes may take the higher of it and <see cref="UrgentCeilingMs"/>.</summary>
     private void DoWork(bool sweep)
     {
         _work.Clear();
