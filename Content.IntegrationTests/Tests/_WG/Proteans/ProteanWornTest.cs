@@ -348,6 +348,8 @@ public sealed class ProteanWornTest
         var hosts = new[] { "MobHuman", "MobHuman", "MobHuman", Protean, Protean };
         var riders = new EntityUid[hosts.Length];
         var bodies = new EntityUid[hosts.Length];
+        var before = new Dictionary<EntityUid, float>();
+        float Damage(EntityUid uid) => entities.GetComponent<DamageableComponent>(uid).TotalDamage.Float();
 
         await server.WaitPost(() =>
         {
@@ -386,12 +388,16 @@ public sealed class ProteanWornTest
             var air = new GasMixture(Atmospherics.CellVolume) { Temperature = 20f };
             air.AdjustMoles(Gas.Nitrogen, 20f);
             entities.System<AtmosphereSystem>().SetMapAtmosphere(map.MapUid, false, air);
+
+            // The vacuum they spawned in may have hurt them once already, before anyone was dressed.
+            foreach (var uid in riders.Concat(bodies))
+                before[uid] = Damage(uid);
         });
 
         await pair.RunSeconds(10f);
         await server.WaitAssertion(() =>
         {
-            float Hurt(EntityUid uid) => entities.GetComponent<DamageableComponent>(uid).TotalDamage.Float();
+            float Hurt(EntityUid uid) => Damage(uid) - before[uid];
             float Heat(EntityUid uid) => entities.GetComponent<TemperatureComponent>(uid).CurrentTemperature;
             var state = string.Join("; ", riders.Select((r, i) => $"{i}: rider {Hurt(r):F1} at {Heat(r):F0} K, host {Hurt(bodies[i]):F1} at {Heat(bodies[i]):F0} K"));
             Assert.Multiple(() =>
