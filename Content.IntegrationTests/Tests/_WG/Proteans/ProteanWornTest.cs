@@ -1,8 +1,11 @@
 using System.Linq;
 using Content.Server._WG.Proteans;
+using Content.Server.Atmos.EntitySystems;
+using Content.Server.Temperature.Components;
 using Content.Shared._Common.Consent;
 using Content.Shared._WG.Modsuits.Systems;
 using Content.Shared._WG.Proteans;
+using Content.Shared.Atmos;
 using Content.Shared.Damage;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.Damage.Systems;
@@ -322,6 +325,84 @@ public sealed class ProteanWornTest
             consent.ConsentSettings.Toggles["WGProteanBinding"] = "on";
             Assert.That(entities.System<SharedVerbSystem>().GetLocalVerbs(harness, host, typeof(Verb))
                 .Any(v => v.Text == tear), Is.False, "with the toggle on, there is no tearing free");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// In a cold vacuum a worn Protean is as safe as its host: unhurt while the host is sealed in its plates or in a
+    /// hardsuit, hurt on a bare one. A rider on a Protean host fares as that host does.
+    /// </summary>
+    [Test]
+    public async Task SharedProtectionTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var worn = entities.System<WGProteanWornSystem>();
+        var harnesses = entities.System<WGProteanHarnessSystem>();
+        var modSuit = entities.System<ModSuitSystem>();
+        var inventory = entities.System<InventorySystem>();
+        var map = await pair.CreateTestMap();
+        var hosts = new[] { "MobHuman", "MobHuman", "MobHuman", Protean, Protean };
+        var riders = new EntityUid[hosts.Length];
+        var bodies = new EntityUid[hosts.Length];
+
+        await server.WaitPost(() =>
+        {
+            for (var i = 0; i < hosts.Length; i++)
+            {
+                riders[i] = entities.SpawnEntity(Protean, map.GridCoords);
+                bodies[i] = entities.SpawnEntity(hosts[i], map.GridCoords);
+            }
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            for (var i = 0; i < hosts.Length; i++)
+            {
+                entities.System<WGNanomassSystem>().SetMass(riders[i], 100f);
+                Assert.That(worn.TryWear(riders[i], bodies[i]), $"rider {i} should go on");
+            }
+
+            void Seal(EntityUid protean)
+            {
+                var harness = harnesses.GetHarness(protean)!.Value;
+                foreach (var slot in harness.Comp2.PartEntities.Keys.ToArray())
+                    Assert.That(modSuit.TryDeployPart((harness.Owner, harness.Comp2), slot, null, true), $"the {slot} plate should deploy");
+                modSuit.ForceActivate((harness.Owner, harness.Comp2));
+            }
+
+            // Sealed in the Protean's own plates, bare, in a hardsuit, a Protean in its own plates, a bare Protean.
+            Seal(riders[0]);
+            Assert.That(inventory.SpawnItemInSlot(bodies[2], "outerClothing", "ClothingOuterHardsuitEVA", force: true));
+            Assert.That(inventory.SpawnItemInSlot(bodies[2], "head", "ClothingHeadHelmetEVA", force: true));
+            entities.System<WGNanomassSystem>().SetMass(bodies[3], 100f);
+            Seal(bodies[3]);
+
+            // A trace of gas at 20 K, so the cold has something to travel through.
+            var air = new GasMixture(Atmospherics.CellVolume) { Temperature = 20f };
+            air.AdjustMoles(Gas.Nitrogen, 20f);
+            entities.System<AtmosphereSystem>().SetMapAtmosphere(map.MapUid, false, air);
+        });
+
+        await pair.RunSeconds(10f);
+        await server.WaitAssertion(() =>
+        {
+            float Hurt(EntityUid uid) => entities.GetComponent<DamageableComponent>(uid).TotalDamage.Float();
+            float Heat(EntityUid uid) => entities.GetComponent<TemperatureComponent>(uid).CurrentTemperature;
+            var state = string.Join("; ", riders.Select((r, i) => $"{i}: rider {Hurt(r):F1} at {Heat(r):F0} K, host {Hurt(bodies[i]):F1} at {Heat(bodies[i]):F0} K"));
+            Assert.Multiple(() =>
+            {
+                Assert.That(Hurt(riders[0]), Is.Zero, $"sealed in its plates, host and Protean are both safe ({state})");
+                Assert.That(Hurt(riders[1]), Is.GreaterThan(0f), $"a bare host shares nothing ({state})");
+                Assert.That(Hurt(riders[2]), Is.Zero, $"a host's hardsuit covers the Protean too ({state})");
+                Assert.That(Hurt(riders[3]), Is.Zero, $"a sealed Protean host covers its rider ({state})");
+                Assert.That(Hurt(riders[4]), Is.GreaterThan(0f), $"a bare Protean host doesn't ({state})");
+                Assert.That(Heat(riders[0]), Is.GreaterThan(Heat(riders[1]) + 5f), $"sealed keeps the heat in ({state})");
+            });
         });
 
         await pair.CleanReturnAsync();

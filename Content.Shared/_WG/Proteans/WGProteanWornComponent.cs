@@ -1,4 +1,5 @@
 using Content.Shared._Common.Consent;
+using Content.Shared._Starlight.CollectiveMind;
 using Content.Shared.Actions;
 using Content.Shared.DoAfter;
 using Content.Shared.Eui;
@@ -146,6 +147,18 @@ public sealed partial class WGProteanWearableComponent : Component
     /// <summary>What the host's own player is moved into while the Protean drives.</summary>
     [DataField]
     public EntProtoId ControlPassenger = "WGProteanPassenger";
+
+    /// <summary>The private line between a host's player waiting inside and the Protean driving them.</summary>
+    [DataField]
+    public ProtoId<CollectiveMindPrototype> InsideLine = "WGProteanInside";
+
+    /// <summary>What a critical body is given to end or leave itself with; hidden from the Protean while it drives.</summary>
+    [DataField]
+    public HashSet<EntProtoId> ControlHiddenActions = new()
+    {
+        "ActionCritSuccumb", "ActionCritFakeDeath", "ActionCritLastWords",
+        "WGActionWolfmedSuccumb", "WGActionWolfmedLastWords", "WGActionWolfmedWaitAsGhost",
+    };
 
     [DataField]
     public List<EntProtoId> WornActions = new()

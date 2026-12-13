@@ -8,6 +8,7 @@ using Content.Shared._WG.Proteans;
 using Content.Shared.Actions;
 using Content.Shared.Damage.Systems;
 using Content.Shared.Inventory;
+using Content.Shared.Storage;
 using Content.Shared.Verbs;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
@@ -199,6 +200,55 @@ public sealed class ProteanStackTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>The host opens its rider's storage from its own harness and keeps it open; nobody else can, nor once the rider is off.</summary>
+    [Test]
+    public async Task RiderStorageTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var worn = entities.System<WGProteanWornSystem>();
+        var ui = entities.System<SharedUserInterfaceSystem>();
+        var verbs = entities.System<SharedVerbSystem>();
+        var containers = entities.System<SharedContainerSystem>();
+        var (rider, host, map) = await Spawn(pair);
+        var text = server.ResolveDependency<Robust.Shared.Localization.ILocalizationManager>().GetString("wg-protean-rider-storage-verb");
+        EntityUid riderHarness = default, hostHarness = default;
+        Verb? open = null;
+
+        Verb? Find(EntityUid user) => verbs.GetLocalVerbs(hostHarness, user, typeof(ActivationVerb)).FirstOrDefault(v => v.Text == text);
+        bool IsOpen() => ui.IsUiOpen(riderHarness, StorageComponent.StorageUiKey.Key, host);
+
+        await server.WaitAssertion(() =>
+        {
+            riderHarness = Harness(entities, rider);
+            hostHarness = Harness(entities, host);
+            Assert.That(Find(host), Is.Null, "there is no rider yet");
+            Assert.That(worn.TryWear(rider, host));
+
+            var human = entities.SpawnEntity("MobHuman", map.GridCoords);
+            Assert.That(Find(human), Is.Null, "someone who can't open the host's storage can't open its rider's");
+            open = Find(host);
+            Assert.That(open, Is.Not.Null, "the host should be offered its rider's storage");
+            open!.Act!.Invoke();
+            Assert.That(IsOpen(), "the rider's storage should open");
+            Assert.That(containers.TryGetContainingContainer(riderHarness, out var holder) && containers.Remove(riderHarness, holder), Is.False,
+                "the host can't pull the rider's harness out by it");
+        });
+
+        await pair.RunTicksSync(30);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(IsOpen(), "it should stay open");
+            worn.Leave((rider, entities.GetComponent<WGProteanWornComponent>(rider)));
+            Assert.That(IsOpen(), Is.False, "the rider takes its storage with it");
+            open!.Act!.Invoke();
+            Assert.That(IsOpen(), Is.False, "a menu left open from before opens nothing");
+            Assert.That(Find(host), Is.Null);
+        });
+
+        await pair.CleanReturnAsync();
+    }
     /// <summary>A host that collapses puts its rider down first, standing in its own harness.</summary>
     [Test]
     public async Task HostCollapseTest()

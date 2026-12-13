@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Server.Atmos.EntitySystems;
 using Content.Server.EUI;
 using Content.Server.Mind;
 using Content.Shared._Common.Consent;
@@ -21,6 +22,8 @@ using Content.Shared.Mobs;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.Movement.Systems;
 using Content.Shared.Popups;
+using Content.Shared.Storage;
+using Content.Shared.Storage.EntitySystems;
 using Content.Shared.Verbs;
 using Robust.Shared.Containers;
 using Robust.Shared.Player;
@@ -37,6 +40,7 @@ namespace Content.Server._WG.Proteans;
 /// </summary>
 public sealed partial class WGProteanWornSystem : EntitySystem
 {
+    [Dependency] private AtmosphereSystem _atmos = default!;
     [Dependency] private IGameTiming _timing = default!;
     [Dependency] private ISharedAdminLogManager _adminLog = default!;
     [Dependency] private ISharedPlayerManager _players = default!;
@@ -51,10 +55,12 @@ public sealed partial class WGProteanWornSystem : EntitySystem
     [Dependency] private SharedDoAfterSystem _doAfter = default!;
     [Dependency] private SharedInteractionSystem _interaction = default!;
     [Dependency] private SharedPopupSystem _popup = default!;
+    [Dependency] private SharedStorageSystem _storage = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private SharedUserInterfaceSystem _ui = default!;
     [Dependency] private StatusEffectsSystem _status = default!;
     [Dependency] private WGNanomassSystem _nanomass = default!;
+    [Dependency] private WGProteanControlledSystem _controlled = default!;
     [Dependency] private WGProteanHarnessSystem _harness = default!;
 
     private static readonly TimeSpan ContactInterval = TimeSpan.FromSeconds(1);
@@ -90,6 +96,8 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         SubscribeLocalEvent<WGProteanHostComponent, IsUnequippingAttemptEvent>(OnHostUnequipAttempt);
         SubscribeLocalEvent<WGProteanHostComponent, DidUnequipEvent>(OnHostUnequipped);
         SubscribeLocalEvent<WGProteanHarnessComponent, GetVerbsEvent<Verb>>(OnHarnessVerbs);
+        SubscribeLocalEvent<WGProteanHarnessComponent, GetVerbsEvent<ActivationVerb>>(OnRiderStorageVerb);
+        SubscribeLocalEvent<WGProteanWornComponent, AtmosExposedGetAirEvent>(OnWornAir);
         SubscribeLocalEvent<WGProteanHarnessComponent, InteractUsingEvent>(OnHostFeeds);
         SubscribeLocalEvent<WGProteanHarnessComponent, ModSuitOperatorEvent>(OnOperator);
         SubscribeLocalEvent<WGProteanHostComponent, WGProteanTearDoAfterEvent>(OnTorn);
@@ -362,6 +370,10 @@ public sealed partial class WGProteanWornSystem : EntitySystem
             if (suit.State != ModSuitState.Inactive)
                 _modSuit.ForceDeactivate((harnessUid, suit), true);
             _modSuit.RetractAll((harnessUid, suit));
+
+            // A Protean host may be looking through it.
+            if (StackHolder(ent.Comp) != null)
+                _ui.CloseUi(harnessUid, StorageComponent.StorageUiKey.Key);
 
             harness.Moving = true;
             if (_inventory.TryGetSlotEntity(host, WGProteanHarnessSystem.BackSlot, out var back) && back == harnessUid)
@@ -668,6 +680,39 @@ public sealed partial class WGProteanWornSystem : EntitySystem
                 });
             },
         });
+    }
+
+    /// <summary>
+    /// A Protean host's harness opens its rider's storage too, for whoever could open its own. The rider's harness is
+    /// looked for again on the click, since it may have left while the menu was open.
+    /// </summary>
+    private void OnRiderStorageVerb(Entity<WGProteanHarnessComponent> ent, ref GetVerbsEvent<ActivationVerb> args)
+    {
+        if (!args.CanAccess || !args.CanInteract || ent.Comp.Protean is not { } host
+            || _controlled.RiderHarness(host) is not { } ridden)
+            return;
+
+        var user = args.User;
+        args.Verbs.Add(new ActivationVerb
+        {
+            Text = Loc.GetString("wg-protean-rider-storage-verb"),
+            Icon = new SpriteSpecifier.Texture(new ResPath("/Textures/Interface/VerbIcons/open.svg.192dpi.png")),
+            Act = () =>
+            {
+                if (_controlled.RiderHarness(host) == ridden)
+                    _storage.OpenStorageUI(ridden, user, silent: false);
+            },
+        });
+    }
+
+    /// <summary>A worn Protean is wherever its host is, so it is in the host's air: a mech's, a cryo pod's, a locker's.</summary>
+    private void OnWornAir(Entity<WGProteanWornComponent> ent, ref AtmosExposedGetAirEvent args)
+    {
+        if (args.Handled || TerminatingOrDeleted(ent.Comp.Host))
+            return;
+
+        args.Gas = _atmos.GetContainingMixture(ent.Comp.Host, excite: args.Excite);
+        args.Handled = true;
     }
 
     private void OnTorn(Entity<WGProteanHostComponent> ent, ref WGProteanTearDoAfterEvent args)
