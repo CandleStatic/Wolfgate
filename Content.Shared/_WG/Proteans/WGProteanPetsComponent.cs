@@ -1,4 +1,5 @@
 using Content.Shared.Actions;
+using Robust.Shared.GameStates;
 using Robust.Shared.Prototypes;
 
 namespace Content.Shared._WG.Proteans;
@@ -46,17 +47,33 @@ public sealed partial class WGProteanPetsComponent : Component
     [DataField]
     public EntProtoId ReturnAction = "ActionWGProteanPetReturn";
 
+    /// <summary>The action on the pet that switches between humming and plain speech.</summary>
+    [DataField]
+    public EntProtoId SpeechAction = "ActionWGProteanPetSpeech";
+
     /// <summary>The pet that is out, if any.</summary>
     [DataField]
     public EntityUid? Pet;
 }
 
 /// <summary>On a Protean's sludge pet.</summary>
-[RegisterComponent]
+[RegisterComponent, NetworkedComponent, AutoGenerateComponentState(true)]
 public sealed partial class WGProteanPetComponent : Component
 {
     [DataField]
     public EntityUid Protean;
+
+    /// <summary>The Protean's accent colour, which tints the pet.</summary>
+    [DataField, AutoNetworkedField]
+    public Color Accent = Color.White;
+
+    /// <summary>The accent everything it says comes out in while it hums.</summary>
+    [DataField]
+    public string Hum = "WGProteanHum";
+
+    /// <summary>It speaks plainly instead of humming; every pet starts out humming.</summary>
+    [DataField]
+    public bool Plain;
 
     /// <summary>Mass the pet carries, returned when it rejoins and spilled as slurry if it's destroyed.</summary>
     [DataField]
@@ -79,7 +96,23 @@ public sealed partial class WGProteanPetComponent : Component
 
     [DataField]
     public EntityUid? ReturnActionEntity;
+
+    [DataField]
+    public EntityUid? SpeechActionEntity;
 }
+
+/// <summary>The sprite layer of a sludge pet that takes its Protean's accent.</summary>
+public enum WGProteanPetLayers : byte
+{
+    Body,
+}
+
+/// <summary>
+/// On a Protean whose connected player is focused on its sludge pet. The body has nobody in it, so it counts as empty
+/// everywhere, but it shows as awake with its attention elsewhere rather than as SSD.
+/// </summary>
+[RegisterComponent, NetworkedComponent]
+public sealed partial class WGProteanAwayComponent : Component;
 
 public sealed partial class WGProteanPetSplitActionEvent : InstantActionEvent;
 
@@ -88,3 +121,5 @@ public sealed partial class WGProteanPetRecallActionEvent : InstantActionEvent;
 public sealed partial class WGProteanPetFocusActionEvent : InstantActionEvent;
 
 public sealed partial class WGProteanPetReturnActionEvent : InstantActionEvent;
+
+public sealed partial class WGProteanPetSpeechActionEvent : InstantActionEvent;

@@ -45,13 +45,16 @@ public sealed partial class WGProteanWornSystem
         SubscribeNetworkEvent<GhostReturnToBodyRequest>(OnControlGhostReturn, before: new[] { typeof(GhostSystem) });
     }
 
-    /// <summary>Upkeep for driving, and the end of it once the Protean runs thin.</summary>
+    /// <summary>
+    /// Keeps what the host's state brings on off the driver, and ends control once a host who didn't lend it wakes.
+    /// Upkeep is charged every <see cref="ControlInterval"/>, and running thin ends it too.
+    /// </summary>
     private void UpdateControl(TimeSpan now)
     {
-        if (now < _nextControl)
-            return;
+        var charge = now >= _nextControl;
+        if (charge)
+            _nextControl = now + ControlInterval;
 
-        _nextControl = now + ControlInterval;
         var seconds = (float) ControlInterval.TotalSeconds;
         var ended = new List<(EntityUid Host, LocId? Line)>();
         var query = EntityQueryEnumerator<WGProteanControlledComponent>();
@@ -64,7 +67,23 @@ public sealed partial class WGProteanWornSystem
                 continue;
             }
 
-            var upkeep = _mobState.IsAlive(host) ? wearable.ControlConsentedUpkeep : wearable.ControlDownedUpkeep;
+            if (!controlled.Consented && !IsDown(host))
+            {
+                ended.Add((host, "wg-protean-control-woke"));
+                continue;
+            }
+
+            HideHostActions((host, controlled), wearable);
+            if (LiftSleep(host))
+            {
+                _standing.Stand(host, force: true);
+                _blocker.UpdateCanMove(host);
+            }
+
+            if (!charge)
+                continue;
+
+            var upkeep = IsDown(host) ? wearable.ControlDownedUpkeep : wearable.ControlConsentedUpkeep;
             _nanomass.SpendMass((controlled.Protean, nanomass), upkeep * seconds);
             if (nanomass.Thin)
                 ended.Add((host, "wg-protean-control-thin"));
@@ -103,7 +122,7 @@ public sealed partial class WGProteanWornSystem
         }
 
         args.Handled = true;
-        if (!_mobState.IsAlive(host))
+        if (IsDown(host))
         {
             TryStartControl(ent, false);
             return;
@@ -167,7 +186,7 @@ public sealed partial class WGProteanWornSystem
             return;
         }
 
-        if (!TryComp(protean, out WGProteanWornComponent? worn) || worn.Host != host || !_mobState.IsAlive(host))
+        if (!TryComp(protean, out WGProteanWornComponent? worn) || worn.Host != host || IsDown(host))
             return;
 
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"Control {how} between {ToPrettyString(protean):player} and {ToPrettyString(host):host} was accepted");
@@ -231,20 +250,28 @@ public sealed partial class WGProteanWornSystem
             controlled.HostMind = hostMind;
             _mind.Visit(hostMind, passenger, hostMindComp);
             _popup.PopupEntity(Loc.GetString("wg-protean-control-passenger"), passenger, passenger, PopupType.MediumCaution);
+            OpenInsideLine((host, controlled), wearable);
         }
 
+        HideHostActions((host, controlled), wearable);
         _mind.Visit(proteanMind, host, proteanMindComp);
         _actions.AddAction(host, ref controlled.ReleaseAction, wearable.ControlReleaseAction);
 
-        if (!_mobState.IsAlive(host))
+        LiftSleep(host);
+        if (IsDown(host))
             _standing.Stand(host, force: true);
+        _blindable.UpdateIsBlind(host);
         _blocker.UpdateCanMove(host);
         _speed.RefreshMovementSpeedModifiers(host);
         Dirty(host, controlled);
+        TellInsideLine((host, controlled));
 
         _popup.PopupEntity(Loc.GetString("wg-protean-control-taken", ("host", Identity.Entity(host, EntityManager))), host, host);
         _popup.PopupEntity(Loc.GetString("wg-protean-control-taken-others", ("host", Identity.Entity(host, EntityManager))), host, Filter.PvsExcept(host), true);
-        var how = consented ? "with their consent" : _mobState.IsDead(host) ? "while dead" : "while down";
+        var how = consented ? "with their consent"
+            : _mobState.IsDead(host) ? "while dead"
+            : _mobState.IsAlive(host) ? "while asleep or knocked out"
+            : "while down";
         _adminLog.Add(LogType.WGProtean, LogImpact.High, $"{ToPrettyString(ent.Owner):player} took control of {ToPrettyString(host):host} {how}");
         return true;
     }
@@ -284,12 +311,20 @@ public sealed partial class WGProteanWornSystem
             QueueDel(passenger);
 
         _actions.RemoveAction(host, controlled.ReleaseAction);
+        if (!TerminatingOrDeleted(host))
+        {
+            CloseInsideLine((host, controlled));
+            ReturnHostActions((host, controlled));
+        }
+
         RemComp<WGProteanControlledComponent>(host);
 
         if (!TerminatingOrDeleted(host))
         {
-            if (!_mobState.IsAlive(host))
+            RestoreSleep(host);
+            if (IsDown(host))
                 _standing.Down(host);
+            _blindable.UpdateIsBlind(host);
             _blocker.UpdateCanMove(host);
             _speed.RefreshMovementSpeedModifiers(host);
         }
@@ -312,10 +347,13 @@ public sealed partial class WGProteanWornSystem
         EndControl(ent.Comp.Host, "wg-protean-control-taken-back");
     }
 
-    /// <summary>A downed host who wakes takes their body back unless they lent it; a body still down stays standing.</summary>
+    /// <summary>
+    /// A downed host who comes round takes their body back unless they lent it or are still asleep; a body still down
+    /// stays standing. One who was only asleep is caught by <see cref="UpdateControl"/>.
+    /// </summary>
     private void OnControlledState(Entity<WGProteanControlledComponent> ent, ref MobStateChangedEvent args)
     {
-        if (args.NewMobState == MobState.Alive && !ent.Comp.Consented)
+        if (args.NewMobState == MobState.Alive && !ent.Comp.Consented && !IsOut(ent))
         {
             EndControl(ent, "wg-protean-control-woke");
             return;
@@ -359,6 +397,7 @@ public sealed partial class WGProteanWornSystem
 
         controlled.Passenger = null;
         controlled.HostMind = null;
+        CloseInsideLine((ent.Comp.Host, controlled));
         QueueDel(ent);
     }
 

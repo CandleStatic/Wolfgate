@@ -1,17 +1,29 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Content.Server._WG.Proteans;
 using Content.Server.Atmos.EntitySystems;
+using Content.Server.Speech;
 using Content.Shared._WG.Proteans;
 using Content.Shared.Atmos;
+using Content.Shared.Clumsy;
 using Content.Shared.Damage;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.Damage.Systems;
+using Content.Shared.Examine;
 using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Interaction;
 using Content.Shared.Inventory;
 using Content.Shared.Maps;
 using Content.Shared.Mind;
+using Content.Shared.SSDIndicator;
+using Content.Shared.StatusIcon;
+using Content.Shared.StatusIcon.Components;
+using Content.Shared.Verbs;
+using Robust.Client.GameObjects;
+using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Localization;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
@@ -245,6 +257,180 @@ public sealed class ProteanPetTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>
+    /// A player focused on the pet picks things up with its one clumsy hand, the ordinary way, and can't get at the
+    /// Protean's harness with it.
+    /// </summary>
+    [Test]
+    public async Task HandTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var hands = entities.System<SharedHandsSystem>();
+        var interaction = entities.System<SharedInteractionSystem>();
+        var (mob, _) = await Spawn(pair);
+
+        await server.WaitAssertion(() =>
+        {
+            var pet = Split(entities, mob);
+            var coords = entities.GetComponent<TransformComponent>(pet).Coordinates;
+            var wrench = entities.SpawnEntity("Wrench", coords);
+            var crowbar = entities.SpawnEntity("Crowbar", coords);
+            Assert.That(hands.EnumerateHands(pet).Count(), Is.EqualTo(1), "the pet has one hand");
+            Assert.That(entities.HasComponent<ClumsyComponent>(pet), "and it is clumsy");
+
+            interaction.UserInteraction(pet, coords, wrench);
+            Assert.That(hands.IsHolding(pet, wrench), "clicking an item should pick it up");
+            Assert.That(hands.TryPickupAnyHand(pet, crowbar), Is.False, "there is no second hand");
+
+            var harness = entities.System<WGProteanHarnessSystem>().GetHarness(mob)!.Value.Owner;
+            Assert.Multiple(() =>
+            {
+                Assert.That(interaction.InRangeAndAccessible(pet, harness), Is.False, "the harness is as far out of its reach as anyone's");
+                Assert.That(entities.System<SharedVerbSystem>().GetLocalVerbs(harness, pet, typeof(ActivationVerb)), Is.Empty,
+                    "the pet can't open the harness's storage");
+                Assert.That(hands.TryPickupAnyHand(pet, harness), Is.False, "nor take it");
+            });
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>However the pet ends, what it holds and wears is left where it was.</summary>
+    [Test]
+    public async Task DropsItsThingsTest([Values] bool recalled)
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var containers = entities.System<SharedContainerSystem>();
+        var (mob, _) = await Spawn(pair);
+        EntityUid pet = default, wrench = default, hat = default;
+
+        await server.WaitAssertion(() =>
+        {
+            pet = Split(entities, mob);
+            var coords = entities.GetComponent<TransformComponent>(pet).Coordinates;
+            wrench = entities.SpawnEntity("Wrench", coords);
+            hat = entities.SpawnEntity("ClothingHeadHatBeret", coords);
+            Assert.That(entities.System<SharedHandsSystem>().TryPickupAnyHand(pet, wrench));
+            Assert.That(entities.System<InventorySystem>().TryEquip(pet, hat, "head", silent: true, force: true));
+            if (recalled)
+                Assert.That(entities.System<WGProteanPetSystem>().Recall((mob, entities.GetComponent<WGProteanPetsComponent>(mob))));
+            else
+                Hit(entities, server.ProtoMan, pet, 20f);
+        });
+
+        await pair.RunSeconds(2f);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.Deleted(pet), "the pet should be gone");
+            foreach (var item in new[] { wrench, hat })
+            {
+                Assert.That(entities.Deleted(item), Is.False, "nothing it carried goes with it");
+                Assert.That(containers.IsEntityInContainer(item), Is.False, "it should be on the floor");
+            }
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>The pet wears the Protean's accent colour; it starts out humming, and its action lets it speak plainly and hum again.</summary>
+    [Test]
+    public async Task AccentAndSpeechTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var (mob, _) = await Spawn(pair);
+
+        await server.WaitAssertion(() =>
+        {
+            entities.GetComponent<WGProteanComponent>(mob).Accent = Color.Crimson;
+            var pet = Split(entities, mob);
+            Assert.That(entities.GetComponent<WGProteanPetComponent>(pet).Accent, Is.EqualTo(Color.Crimson));
+
+            string Say()
+            {
+                var ev = new AccentGetEvent(pet, "Open the door");
+                entities.EventBus.RaiseLocalEvent(pet, ev);
+                return ev.Message;
+            }
+
+            Assert.That(Say(), Is.Not.EqualTo("Open the door"), "a new pet hums");
+            entities.EventBus.RaiseLocalEvent(pet, new WGProteanPetSpeechActionEvent { Performer = pet });
+            Assert.That(Say(), Is.EqualTo("Open the door"), "the action lets it speak");
+            entities.EventBus.RaiseLocalEvent(pet, new WGProteanPetSpeechActionEvent { Performer = pet });
+            Assert.That(Say(), Is.Not.EqualTo("Open the door"), "and hum again");
+
+            entities.System<WGProteanPetSystem>().SetPlain((pet, entities.GetComponent<WGProteanPetComponent>(pet)), true);
+            entities.System<WGProteanPetSystem>().Dissolve((pet, entities.GetComponent<WGProteanPetComponent>(pet)), true);
+            pet = Split(entities, mob);
+            Assert.That(Say(), Is.Not.EqualTo("Open the door"), "the next pet hums, whatever the last one did");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// A body whose player is focused on the pet shows no SSD icon and says on examine that its attention is elsewhere;
+    /// the pet is tinted on the client.
+    /// </summary>
+    [Test]
+    public async Task AwakeWhileFocusedTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
+        var server = pair.Server;
+        var client = pair.Client;
+        var entities = server.EntMan;
+        var minds = entities.System<SharedMindSystem>();
+        var (mob, _) = await Spawn(pair);
+        var line = server.ResolveDependency<ILocalizationManager>().GetString("wg-protean-pet-away-examine");
+        EntityUid mindId = default, pet = default, human = default;
+
+        bool Examined() => entities.System<ExamineSystemShared>().GetExamineText(mob, human).ToMarkup().Contains(line);
+
+        await server.WaitAssertion(() =>
+        {
+            human = entities.SpawnEntity("MobHuman", entities.GetComponent<TransformComponent>(mob).Coordinates);
+            mindId = minds.GetOrCreateMind(pair.Player!.UserId);
+            minds.TransferTo(mindId, mob);
+            entities.GetComponent<WGProteanComponent>(mob).Accent = Color.Crimson;
+            pet = Split(entities, mob);
+            Assert.That(entities.System<WGProteanPetSystem>().TryFocus((mob, entities.GetComponent<WGProteanPetsComponent>(mob))));
+            Assert.That(Examined(), "an examine should say its attention is elsewhere");
+        });
+
+        await pair.RunTicksSync(10);
+        await client.WaitAssertion(() =>
+        {
+            var body = client.EntMan.GetEntity(entities.GetNetEntity(mob));
+            var icon = client.EntMan.GetComponent<SSDIndicatorComponent>(body).Icon;
+            bool ShowsSsd()
+            {
+                var ev = new GetStatusIconsEvent(new List<StatusIconData>());
+                client.EntMan.EventBus.RaiseLocalEvent(body, ref ev);
+                return ev.StatusIcons.Any(i => i is SsdIconPrototype proto && proto.ID == icon);
+            }
+
+            Assert.That(ShowsSsd(), Is.False, "the body should look awake");
+            client.EntMan.RemoveComponent<WGProteanAwayComponent>(body);
+            Assert.That(ShowsSsd(), "without the marker the same body shows as SSD");
+
+            var sprite = client.EntMan.GetComponent<SpriteComponent>(client.EntMan.GetEntity(entities.GetNetEntity(pet)));
+            Assert.That(sprite[WGProteanPetLayers.Body].Color, Is.EqualTo(Color.Crimson), "the pet should be tinted");
+        });
+
+        await server.WaitAssertion(() =>
+        {
+            entities.System<WGProteanPetSystem>().Unfocus((pet, entities.GetComponent<WGProteanPetComponent>(pet)));
+            Assert.That(Examined(), Is.False, "back in the body, its attention is here");
+            minds.TransferTo(mindId, null, createGhost: false);
+        });
+
+        await pair.CleanReturnAsync();
+    }
     /// <summary>Someone can put a hat on the pet.</summary>
     [Test]
     public async Task HatTest()

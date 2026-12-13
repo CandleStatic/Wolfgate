@@ -1,23 +1,40 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
+using Content.Client._WG.Wolfmed.Overlays;
+using Content.Client.UserInterface.Systems.Chat;
 using Content.Server._WG.Proteans;
 using Content.Server.Atmos.EntitySystems;
+using Content.Server.Chat.Systems;
+using Content.Shared._Starlight.CollectiveMind;
 using Content.Shared._WG.Proteans;
+using Content.Shared._WG.RMCCore.Stun;
 using Content.Shared.ActionBlocker;
+using Content.Shared.Actions;
 using Content.Shared.Atmos;
+using Content.Shared.Bed.Sleep;
+using Content.Shared.Buckle;
+using Content.Shared.Chat;
 using Content.Shared.Damage;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.Damage.Systems;
+using Content.Shared.Eye.Blinding.Components;
 using Content.Shared.Maps;
 using Content.Shared.Mind;
 using Content.Shared.Mobs;
+using Content.Shared.Mobs.Components;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.Movement.Components;
 using Content.Shared.Players;
+using Content.Shared.Speech.Muting;
 using Content.Shared.Standing;
+using Content.Shared.Stunnable;
+using Robust.Client.UserInterface;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
+using ClientChatManager = Content.Client.Chat.Managers.IChatManager;
 
 namespace Content.IntegrationTests.Tests._WG.Proteans;
 
@@ -374,6 +391,334 @@ public sealed class ProteanControlTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>
+    /// A host asleep in bed is taken at once, and the Protean walks, uses hands, sees and talks with the body without
+    /// waking them: not by getting up, nor by the body's own hand or Wake action. Waking ends it.
+    /// </summary>
+    [Test]
+    public async Task SleepingHostTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var blocker = entities.System<ActionBlockerSystem>();
+        var sleep = entities.System<SleepingSystem>();
+        var worn = entities.System<WGProteanWornSystem>();
+        var (mob, host, proteanMind, hostMind) = await Spawn(pair);
+
+        await server.WaitAssertion(() =>
+        {
+            entities.EnsureComponent<StunnedComponent>(host);
+            entities.EnsureComponent<KnockedDownComponent>(host);
+            Assert.That(worn.IsDown(host), Is.False, "a trip or a stun doesn't count as down");
+            entities.RemoveComponent<StunnedComponent>(host);
+            entities.RemoveComponent<KnockedDownComponent>(host);
+
+            var bed = entities.SpawnEntity("Bed", entities.GetComponent<TransformComponent>(host).Coordinates);
+            Assert.That(entities.System<SharedBuckleSystem>().TryBuckle(host, host, bed), "the host should get into bed");
+            Assert.That(sleep.TrySleeping(host), "the host should fall asleep");
+        });
+
+        // A body can't leave a bed in the moment after getting in.
+        await pair.RunSeconds(1f);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(worn.IsDown(host), "a sleeper counts as down");
+            Assert.That(blocker.CanMove(host), Is.False, "a sleeper can't move");
+
+            TakeControl(entities, mob);
+            var wrench = entities.SpawnEntity("Wrench", entities.GetComponent<TransformComponent>(host).Coordinates);
+            var sleeping = entities.GetComponent<SleepingComponent>(host);
+            Assert.Multiple(() =>
+            {
+                Assert.That(entities.GetComponent<WGProteanControlledComponent>(host).Consented, Is.False, "nobody asked them");
+                Assert.That(Visiting(entities, proteanMind), Is.EqualTo(host));
+                Assert.That(blocker.CanMove(host), "the driven sleeper should move");
+                Assert.That(blocker.CanInteract(host, null), "the driven sleeper should use its hands");
+                Assert.That(blocker.CanPickup(host, wrench), "the driven sleeper should pick things up");
+                Assert.That(blocker.CanSpeak(host), "the Protean should talk with a sleeper's mouth");
+                Assert.That(entities.GetComponent<BlindableComponent>(host).IsBlind, Is.False, "the Protean should see");
+                Assert.That(entities.System<StandingStateSystem>().IsDown(host), Is.False, "the driven body should be on its feet");
+                Assert.That(sleep.TryWaking((host, sleeping), user: host), Is.False, "the body can't shake itself awake");
+                Assert.That(entities.System<SharedActionsSystem>().TryGetActionData(sleeping.WakeAction, out var wake) && !wake.Enabled,
+                    "the Wake action isn't the Protean's to use");
+            });
+        });
+
+        await pair.RunTicksSync(10);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.HasComponent<SleepingComponent>(host), "driving the body shouldn't wake the host");
+            Assert.That(entities.HasComponent<WGProteanControlledComponent>(host), "the Protean keeps hold while they sleep");
+            Assert.That(sleep.TryWaking(host), "the host should wake");
+        });
+
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(entities.HasComponent<WGProteanControlledComponent>(host), Is.False, "waking should end control");
+                Assert.That(Visiting(entities, proteanMind), Is.Null);
+                Assert.That(Visiting(entities, hostMind), Is.Null, "the host should be back in their body");
+                Assert.That(blocker.CanMove(host), "the host should be able to move again");
+            });
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Letting go of a knocked-out host puts every hold of the knockout back; a real stun holds the driver too.</summary>
+    [Test]
+    public async Task KnockedOutHostTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var blocker = entities.System<ActionBlockerSystem>();
+        var (mob, host, _, _) = await Spawn(pair, hurtHost: true);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.System<RMCSizeStunSystem>().TryKnockOut(host, TimeSpan.FromMinutes(5)), "the host should be knocked out");
+            TakeControl(entities, mob);
+            Assert.Multiple(() =>
+            {
+                Assert.That(entities.HasComponent<ForcedSleepingComponent>(host), "the host stays knocked out");
+                Assert.That(blocker.CanMove(host), "the knocked-out body should move");
+                Assert.That(blocker.CanInteract(host, null), "the knocked-out body should use its hands");
+                Assert.That(entities.GetComponent<BlindableComponent>(host).IsBlind, Is.False, "the Protean should see");
+            });
+        });
+
+        await pair.RunTicksSync(5);
+        await server.WaitAssertion(() =>
+        {
+            entities.System<SharedStunSystem>().TryStun(host, TimeSpan.FromSeconds(30), true);
+            Assert.That(blocker.CanMove(host), Is.False, "a stun lands on a driven body");
+        });
+
+        await pair.RunTicksSync(5);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(blocker.CanMove(host), Is.False, "and stays until it runs out");
+            entities.System<WGProteanWornSystem>().EndControl(host);
+            Assert.Multiple(() =>
+            {
+                Assert.That(entities.HasComponent<StunnedComponent>(host));
+                Assert.That(entities.HasComponent<KnockedDownComponent>(host));
+                Assert.That(entities.HasComponent<MutedComponent>(host));
+                Assert.That(entities.GetComponent<BlindableComponent>(host).IsBlind, "the host is out cold again");
+                Assert.That(entities.System<StandingStateSystem>().IsDown(host), "the host lies back down");
+            });
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>A lent body that falls asleep stays lent and keeps moving, asleep and awake.</summary>
+    [Test]
+    public async Task LentBodySleepsTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var blocker = entities.System<ActionBlockerSystem>();
+        var sleep = entities.System<SleepingSystem>();
+        var (mob, host, _, _) = await Spawn(pair);
+
+        await server.WaitAssertion(() =>
+        {
+            var worn = entities.GetComponent<WGProteanWornComponent>(mob);
+            Assert.That(entities.System<WGProteanWornSystem>().TryStartControl((mob, worn), true));
+            Assert.That(sleep.TrySleeping(host));
+        });
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.HasComponent<SleepingComponent>(host));
+            Assert.That(blocker.CanMove(host), "the Protean keeps the sleeping body moving");
+            Assert.That(sleep.TryWaking(host));
+        });
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.HasComponent<WGProteanControlledComponent>(host), "a lent body stays lent when its owner wakes");
+            Assert.That(blocker.CanMove(host));
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Succumb, Last words and their Wolfmed counterparts are kept from the driver and given back to the host.</summary>
+    [Test]
+    public async Task CriticalActionsTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var (mob, host, _, _) = await Spawn(pair);
+        EntityUid? late = null;
+
+        string[] Critical() => entities.System<SharedActionsSystem>().GetActions(host)
+            .Select(a => entities.GetComponent<MetaDataComponent>(a.Id).EntityPrototype?.ID)
+            .Where(id => id is "ActionCritSuccumb" or "ActionCritLastWords" or "WGActionWolfmedSuccumb")
+            .ToArray();
+
+        await server.WaitAssertion(() =>
+        {
+            // A wound host has these taken off its list; other bodies keep them.
+            entities.EnsureComponent<MobStateActionsComponent>(host).Actions = new Dictionary<MobState, List<string>>
+            {
+                [MobState.Critical] = new() { "ActionCritSuccumb", "ActionCritLastWords" },
+            };
+            entities.System<MobStateSystem>().ChangeMobState(host, MobState.Critical);
+            Assert.That(Critical(), Has.Length.EqualTo(2), "a critical body is given its actions");
+
+            TakeControl(entities, mob);
+            Assert.That(Critical(), Is.Empty, "the Protean shouldn't see them");
+            Assert.That(entities.System<SharedActionsSystem>().AddAction(host, ref late, "WGActionWolfmedSuccumb"));
+        });
+
+        await pair.RunTicksSync(3);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(Critical(), Is.Empty, "nor one the body is given while driven");
+            entities.System<WGProteanWornSystem>().EndControl(host);
+            Assert.That(Critical(), Is.EquivalentTo(new[] { "ActionCritSuccumb", "ActionCritLastWords", "WGActionWolfmedSuccumb" }),
+                "a host still critical should have them back");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>The Protean's own client isn't shown its critical or dead host's dying screen.</summary>
+    [Test]
+    public async Task DownedViewHiddenTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true });
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var client = pair.Client;
+        var (mob, host, _, _) = await Spawn(pair, Player.Protean);
+
+        async Task Drives(MobState state)
+        {
+            await pair.RunTicksSync(10);
+            await client.WaitAssertion(() =>
+            {
+                var local = client.AttachedEntity!.Value;
+                Assert.Multiple(() =>
+                {
+                    Assert.That(client.EntMan.GetComponent<MobStateComponent>(local).CurrentState, Is.EqualTo(state));
+                    Assert.That(client.EntMan.System<WGProteanControlledSystem>().HidesDownedView(local), "the dying view should be hidden");
+                    Assert.That(client.EntMan.System<WolfmedExplanationCardSystem>().ShowsCard(local), Is.False);
+                    Assert.That(client.EntMan.System<WolfmedDyingEffectsSystem>().OwnsDeadScreen, Is.False);
+                });
+            });
+        }
+
+        await server.WaitAssertion(() =>
+        {
+            entities.System<MobStateSystem>().ChangeMobState(host, MobState.Critical);
+            TakeControl(entities, mob);
+        });
+        await Drives(MobState.Critical);
+
+        await server.WaitPost(() => entities.System<MobStateSystem>().ChangeMobState(host, MobState.Dead));
+        await Drives(MobState.Dead);
+
+        await server.WaitPost(() => entities.System<WGProteanWornSystem>().EndControl(host));
+        await pair.RunTicksSync(10);
+        await client.WaitAssertion(() =>
+        {
+            Assert.That(client.EntMan.System<WGProteanControlledSystem>().HidesDownedView(client.EntMan.GetEntity(entities.GetNetEntity(host))), Is.False,
+                "the host's own view comes back with their body");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Which end of the private line the test client is on.</summary>
+    public enum Ear
+    {
+        Host,
+        Protean,
+        Bystander,
+    }
+
+    /// <summary>The host inside and the Protean driving hear each other and themselves; someone beside them hears nothing.</summary>
+    [Test]
+    public async Task InsideLineTest([Values] Ear ear)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var minds = entities.System<SharedMindSystem>();
+        var chat = entities.System<ChatSystem>();
+        var dummies = await server.AddDummySessions(2);
+        var (mob, host, proteanMind, hostMind) = await Spawn(pair);
+
+        await server.WaitPost(() =>
+        {
+            minds.WipeMind(pair.Player!.ContentData()?.Mind);
+            var bystander = entities.SpawnEntity("MobHuman", entities.GetComponent<TransformComponent>(host).Coordinates);
+            var bystanderMind = minds.CreateMind(null, "Bystander").Owner;
+            minds.TransferTo(bystanderMind, bystander);
+
+            var user = pair.Player!.UserId;
+            minds.SetUserId(proteanMind, ear == Ear.Protean ? user : dummies[0].UserId);
+            minds.SetUserId(hostMind!.Value, ear == Ear.Host ? user : dummies[1].UserId);
+            if (ear == Ear.Bystander)
+                minds.SetUserId(bystanderMind, user);
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            entities.System<MobStateSystem>().ChangeMobState(host, MobState.Critical);
+            TakeControl(entities, mob);
+            Assert.That(entities.HasComponent<CollectiveMindComponent>(host), "the driven body should be given the line");
+        });
+        await pair.RunTicksSync(10);
+
+        // Plain speech from the passenger, the + channel from the driver; then the same typed by the test client.
+        await server.WaitPost(() =>
+        {
+            chat.TrySendInGameICMessage(Visiting(entities, hostMind)!.Value, "lanterns", InGameICChatType.Speak, ChatTransmitRange.Normal);
+            chat.TrySendInGameICMessage(host, "+ harbour", InGameICChatType.CollectiveMind, ChatTransmitRange.Normal);
+        });
+        await pair.RunTicksSync(10);
+        if (ear != Ear.Bystander)
+        {
+            var channel = ear == Ear.Host ? ChatSelectChannel.Local : ChatSelectChannel.CollectiveMind;
+            await pair.Client.WaitPost(() => pair.Client.ResolveDependency<ClientChatManager>().SendMessage("kettle", channel));
+            await pair.RunTicksSync(10);
+        }
+
+        await pair.Client.WaitAssertion(() =>
+        {
+            var history = pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<ChatUIController>().History;
+            bool Heard(string word) => history.Any(h => h.Msg.Message.Contains(word, StringComparison.OrdinalIgnoreCase));
+            Assert.Multiple(() =>
+            {
+                Assert.That(Heard("lanterns"), Is.EqualTo(ear != Ear.Bystander), "the host inside");
+                Assert.That(Heard("harbour"), Is.EqualTo(ear != Ear.Bystander), "the Protean driving");
+                Assert.That(Heard("kettle"), Is.EqualTo(ear != Ear.Bystander), "the client's own message");
+                Assert.That(history.Where(h => h.Msg.Message.Contains("lanterns", StringComparison.OrdinalIgnoreCase)
+                    || h.Msg.Message.Contains("kettle", StringComparison.OrdinalIgnoreCase)).All(h => h.Msg.Channel == ChatChannel.CollectiveMind),
+                    "all of it goes down the line, none of it aloud");
+            });
+        });
+
+        await server.WaitAssertion(() =>
+        {
+            entities.System<WGProteanWornSystem>().EndControl(host);
+            Assert.That(entities.HasComponent<CollectiveMindComponent>(host), Is.False, "the line should close with control");
+        });
+
+        await pair.CleanReturnAsync();
+    }
     /// <summary>Leaving the host, or the host being deleted, ends control and keeps each mind with its own body.</summary>
     [Test]
     public async Task LeaveEndsControlTest()

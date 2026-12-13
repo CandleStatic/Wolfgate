@@ -171,6 +171,11 @@ namespace Content.Server.Atmos.EntitySystems
         /// </summary>
         public float GetFeltLowPressure(EntityUid uid, BarotraumaComponent barotrauma, float environmentPressure)
         {
+            // WOLFGATE(Proteans) START: a worn Protean feels low pressure as its host does
+            if (WgProteanHostFeels(uid, environmentPressure, GetFeltLowPressure) is { } wgFelt)
+                return wgFelt;
+            // WOLFGATE END
+
             if (barotrauma.HasImmunity)
             {
                 return Atmospherics.OneAtmosphere;
@@ -185,6 +190,11 @@ namespace Content.Server.Atmos.EntitySystems
         /// </summary>
         public float GetFeltHighPressure(EntityUid uid, BarotraumaComponent barotrauma, float environmentPressure)
         {
+            // WOLFGATE(Proteans) START: a worn Protean feels high pressure as its host does
+            if (WgProteanHostFeels(uid, environmentPressure, GetFeltHighPressure) is { } wgFelt)
+                return wgFelt;
+            // WOLFGATE END
+
             if (barotrauma.HasImmunity)
             {
                 return Atmospherics.OneAtmosphere;

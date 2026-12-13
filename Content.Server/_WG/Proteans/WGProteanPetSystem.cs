@@ -1,15 +1,20 @@
+using System.Linq;
 using System.Numerics;
 using Content.Server._EinsteinEngines.Language;
 using Content.Server.Mind;
 using Content.Server.NPC;
 using Content.Server.NPC.Systems;
+using Content.Server.Speech.Components;
 using Content.Shared._WG.Proteans;
 using Content.Shared.Actions;
 using Content.Shared.Administration.Logs;
 using Content.Shared.Database;
+using Content.Shared.Hands.EntitySystems;
 using Content.Shared.IdentityManagement;
+using Content.Shared.Inventory;
 using Content.Shared.Mind.Components;
 using Content.Shared.Popups;
+using Robust.Shared.Containers;
 using Robust.Shared.Map;
 using Robust.Shared.Player;
 using Robust.Shared.Timing;
@@ -20,7 +25,7 @@ namespace Content.Server._WG.Proteans;
 /// A Protean's sludge pet (<see cref="WGProteanPetsComponent"/>): a share of its mass split off as a small mob that
 /// follows it, worn or not, and costs upkeep while it is out. Recalled, it rolls back and rejoins, or dissolves where it
 /// is after a delay; running thin, collapsing or being deleted dissolves it too. Its mass spills as slurry if it is
-/// destroyed or has nowhere to go.
+/// destroyed or has nowhere to go, and whatever it held or wore drops where it was however it ends.
 /// <para>
 /// Focus is <see cref="MindSystem.Visit"/>: the mind stays owned by the Protean's body and the player's session moves
 /// to the pet. A pet that ends for any reason un-visits before the mind system sees it go, so the player always comes
@@ -32,10 +37,13 @@ public sealed class WGProteanPetSystem : EntitySystem
 {
     [Dependency] private IGameTiming _timing = default!;
     [Dependency] private ISharedAdminLogManager _adminLog = default!;
+    [Dependency] private InventorySystem _inventory = default!;
     [Dependency] private LanguageSystem _language = default!;
     [Dependency] private MindSystem _mind = default!;
     [Dependency] private NPCSystem _npc = default!;
     [Dependency] private SharedActionsSystem _actions = default!;
+    [Dependency] private SharedContainerSystem _container = default!;
+    [Dependency] private SharedHandsSystem _hands = default!;
     [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private WGNanomassSystem _nanomass = default!;
@@ -58,6 +66,9 @@ public sealed class WGProteanPetSystem : EntitySystem
         // Before the mind system moves a visiting mind into whatever it is visiting, so the player is not left in the pet.
         SubscribeLocalEvent<WGProteanPetsComponent, EntityTerminatingEvent>(OnProteanTerminating, before: [typeof(MindSystem)]);
         SubscribeLocalEvent<WGProteanPetComponent, WGProteanPetReturnActionEvent>(OnReturn);
+        SubscribeLocalEvent<WGProteanPetComponent, WGProteanPetSpeechActionEvent>(OnSpeech);
+        SubscribeLocalEvent<WGProteanPetComponent, PlayerAttachedEvent>(OnPetAttached);
+        SubscribeLocalEvent<WGProteanPetComponent, PlayerDetachedEvent>(OnPetDetached);
         // Also before the mind system, which would take a mind still visiting the pet out of the Protean's body.
         SubscribeLocalEvent<WGProteanPetComponent, EntityTerminatingEvent>(OnPetTerminating, before: [typeof(MindSystem)]);
     }
@@ -185,13 +196,17 @@ public sealed class WGProteanPetSystem : EntitySystem
         pet.Slurry = nanomass.SlurryPrototype;
         pet.Following = anchor;
         pet.NextUpkeep = _timing.CurTime + ent.Comp.UpkeepInterval;
+        pet.Accent = CompOrNull<WGProteanComponent>(ent)?.Accent ?? WGProteanComponent.DefaultAccent;
+        Dirty(uid, pet);
         ent.Comp.Pet = uid;
 
         _actions.AddAction(uid, ref pet.ReturnActionEntity, ent.Comp.ReturnAction);
-        // The pet understands what the Protean does; it only ever hums back.
+        _actions.AddAction(uid, ref pet.SpeechActionEntity, ent.Comp.SpeechAction);
+        // The pet knows the Protean's languages, for when it speaks plainly.
+        var spoken = _language.GetSpokenLanguages(ent);
         foreach (var language in _language.GetUnderstoodLanguages(ent))
         {
-            _language.AddLanguage(uid, language, addSpoken: false);
+            _language.AddLanguage(uid, language, addSpoken: spoken.Contains(language));
         }
 
         _npc.SetBlackboard(uid, NPCBlackboard.FollowTarget, new EntityCoordinates(anchor, Vector2.Zero));
@@ -253,6 +268,7 @@ public sealed class WGProteanPetSystem : EntitySystem
         if (TryComp(protean, out WGProteanPetsComponent? pets) && pets.Pet == ent.Owner)
             pets.Pet = null;
 
+        DropAll(ent);
         _popup.PopupEntity(Loc.GetString("wg-protean-pet-dissolve"), ent, PopupType.Small);
         QueueDel(ent);
     }
@@ -308,6 +324,60 @@ public sealed class WGProteanPetSystem : EntitySystem
         return true;
     }
 
+    /// <summary>Leaves what the pet holds and wears where it is; none of it goes with the pet.</summary>
+    private void DropAll(EntityUid pet)
+    {
+        var containers = _hands.EnumerateHands(pet).Select(hand => hand.Container).OfType<BaseContainer>().ToList();
+        if (_inventory.TryGetContainerSlotEnumerator(pet, out var slots))
+        {
+            while (slots.MoveNext(out var slot))
+            {
+                containers.Add(slot);
+            }
+        }
+
+        foreach (var container in containers)
+        {
+            _container.EmptyContainer(container, force: true);
+        }
+    }
+
+    private void OnSpeech(Entity<WGProteanPetComponent> ent, ref WGProteanPetSpeechActionEvent args)
+    {
+        if (args.Handled)
+            return;
+
+        args.Handled = true;
+        SetPlain(ent, !ent.Comp.Plain);
+        _popup.PopupEntity(Loc.GetString(ent.Comp.Plain ? "wg-protean-pet-speech-plain" : "wg-protean-pet-speech-hum"), ent, ent);
+    }
+
+    /// <summary>Has the pet speak plainly, or hum whatever it tries to say.</summary>
+    public void SetPlain(Entity<WGProteanPetComponent> ent, bool plain)
+    {
+        ent.Comp.Plain = plain;
+        if (plain)
+            RemComp<ReplacementAccentComponent>(ent);
+        else
+            EnsureComp<ReplacementAccentComponent>(ent).Accent = ent.Comp.Hum;
+
+        _actions.SetToggled(ent.Comp.SpeechActionEntity, plain);
+    }
+
+    /// <summary>The Protean's player is in the pet, so the body they left is awake with its attention here.</summary>
+    private void OnPetAttached(Entity<WGProteanPetComponent> ent, ref PlayerAttachedEvent args)
+    {
+        if (!TerminatingOrDeleted(ent.Comp.Protean) && _mind.TryGetMind(args.Player, out _, out var mind)
+            && mind.OwnedEntity == ent.Comp.Protean)
+            EnsureComp<WGProteanAwayComponent>(ent.Comp.Protean);
+    }
+
+    /// <summary>Back in the body, or disconnected, in which case the body shows as SSD like any other.</summary>
+    private void OnPetDetached(Entity<WGProteanPetComponent> ent, ref PlayerDetachedEvent args)
+    {
+        RemComp<WGProteanAwayComponent>(ent.Comp.Protean);
+    }
+
     /// <summary>A collapsing Protean has no room for the pet: the player comes home first, and the pet spills.</summary>
     private void OnCollapsing(Entity<WGProteanPetsComponent> ent, ref WGProteanCollapsingEvent args)
     {
@@ -329,7 +399,11 @@ public sealed class WGProteanPetSystem : EntitySystem
             pets.Pet = null;
 
         var coords = _transform.GetMoverCoordinates(ent);
-        if (ent.Comp.Mass <= 0f || TerminatingOrDeleted(coords.EntityId))
+        if (TerminatingOrDeleted(coords.EntityId))
+            return;
+
+        DropAll(ent);
+        if (ent.Comp.Mass <= 0f)
             return;
 
         _nanomass.SpillSlurry(coords, ent.Comp.Slurry, ent.Comp.Mass);

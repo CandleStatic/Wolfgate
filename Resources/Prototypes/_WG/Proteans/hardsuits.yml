@@ -40,7 +40,7 @@
   subgroups:
   - ContractorOuterClothing
 
-# USSP: the UF-16 "Voenkom" for the Zastavnik. Like USSPModsuitUSSPZastavnik, no group offers it.
+# USSP: the UF-16 "Voenkom" for the Zastavnik, in USSPOuterClothing, so every USSP role can buy it.
 - type: loadout
   id: WGUSSPHardsuitOfficerCombat
   price: 75000
