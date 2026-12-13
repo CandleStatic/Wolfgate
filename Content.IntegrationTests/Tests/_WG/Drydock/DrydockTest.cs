@@ -334,7 +334,7 @@ public sealed class DrydockTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>An original that still exists elsewhere on the ship is not counted as missing.</summary>
+    /// <summary>An original bolted down elsewhere on the ship is not counted as missing.</summary>
     [Test]
     public async Task ExistingOriginalNotCountedMissing()
     {
@@ -352,9 +352,10 @@ public sealed class DrydockTest
             var (thruster, _) = BuildHull(pair, grid);
             ship.GenerateRepairData(grid);
 
-            // Move the thruster three tiles away: it still exists, so it is not missing.
+            // Move the thruster three tiles away and bolt it down: it is in use there, so it is not missing.
             xforms.Unanchor(thruster);
             xforms.SetLocalPosition(thruster, new Vector2(ThrusterTile.X + 3.5f, ThrusterTile.Y + 0.5f));
+            xforms.AnchorEntity(thruster);
 
             var items = drydock.BuildRepairItems(grid, console);
             Assert.That(items.Count(i => i.Kind == WGDrydockWorkKind.Entity), Is.EqualTo(0), "A moved original was counted as missing.");
