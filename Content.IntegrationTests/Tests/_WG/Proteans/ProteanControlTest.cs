@@ -241,7 +241,7 @@ public sealed class ProteanControlTest
             ask!.HandleMessage(new WGProteanAskEuiMessage(true));
             Assert.Multiple(() =>
             {
-                Assert.That(entities.TryGetComponent(host, out WGProteanControlledComponent? controlled) && controlled.Consented,
+                Assert.That(entities.TryGetComponent(host, out WGProteanControlledComponent controlled) && controlled.Consented,
                     "a yes should hand over the body");
                 Assert.That(Visiting(entities, proteanMind), Is.EqualTo(host));
                 Assert.That(session.AttachedEntity is { } seat && entities.HasComponent<WGProteanPassengerComponent>(seat),
