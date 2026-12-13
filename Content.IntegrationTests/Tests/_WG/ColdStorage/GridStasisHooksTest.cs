@@ -12,10 +12,13 @@ using Content.Server._WG.NpcCrew;
 using Content.Server._WG.Tether;
 using Content.Server._WG.TradeGoods.Components;
 using Content.Server.Ghost.Roles.Components;
+using Content.Server.Power.Components;
+using Content.Server.Power.EntitySystems;
 using Content.Shared._NF.Shipyard.Components;
 using Content.Shared._WG.Explosion;
 using Content.Shared._WG.Lattice;
 using Content.Shared.CCVar;
+using Content.Shared.Power.Components;
 using Content.Shared.Shuttles.Components;
 using Content.Shared.Timing;
 using Robust.Server.Physics;
@@ -218,6 +221,97 @@ public sealed class GridStasisHooksTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>A battery is charged for the time it was paused, not for what it has run since its map was resumed.</summary>
+    [Test]
+    public async Task TimeAwayEndsWhenTheMapResumes()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Dirty = true });
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var stasis = server.System<WGGridStasisSystem>();
+        var timing = server.ResolveDependency<IGameTiming>();
+        var map = await pair.CreateTestMap();
+        Wreck wreck = default!;
+
+        await Enable(pair);
+        await server.WaitPost(() =>
+        {
+            wreck = BuildWreck(pair, map.MapId, new Vector2(0f, 1000f));
+            var battery = entMan.EnsureComponent<BatteryComponent>(wreck.Item);
+            var batteries = entMan.System<BatterySystem>();
+            batteries.SetMaxCharge(wreck.Item, 1000f, battery);
+            batteries.SetCharge(wreck.Item, 0f, battery);
+        });
+
+        try
+        {
+            await Look(pair);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(Paused(entMan, wreck.Item), Is.True, "Precondition: the battery is paused.");
+                var recharger = entMan.EnsureComponent<BatterySelfRechargerComponent>(wreck.Item);
+                recharger.AutoRecharge = true;
+                recharger.AutoRechargeRate = 1f;
+
+                // Paused 150 s ago, and its map resumed 50 s ago.
+                var rec = stasis.Grids[wreck.Grid];
+                rec.PausedAt[rec.Paused.IndexOf(wreck.Item)] = timing.CurTime - TimeSpan.FromSeconds(150);
+                rec.ResumedAt = timing.CurTime - TimeSpan.FromSeconds(50);
+                stasis.Wake(wreck.Grid);
+                Assert.That(entMan.GetComponent<BatteryComponent>(wreck.Item).CurrentCharge, Is.EqualTo(100f).Within(0.5f));
+            });
+        }
+        finally
+        {
+            await server.WaitPost(() => server.CfgMan.SetCVar(WGStasisCVars.Enabled, false));
+        }
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>An item moved from a grid in stasis to a paused map stays paused when the grid wakes, until the map resumes.</summary>
+    [Test]
+    public async Task WakingAGridLeavesWhatIsOnAPausedMap()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Dirty = true });
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var stasis = server.System<WGGridStasisSystem>();
+        var maps = server.System<SharedMapSystem>();
+        var map = await pair.CreateTestMap();
+        Wreck wreck = default!;
+
+        await Enable(pair);
+        await server.WaitPost(() => wreck = BuildWreck(pair, map.MapId, new Vector2(0f, 1000f)));
+
+        try
+        {
+            await Look(pair);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(Paused(entMan, wreck.Item), Is.True, "Precondition: the wreck sleeps.");
+                var other = maps.CreateMap(out var otherId);
+                maps.SetPaused(otherId, true);
+                entMan.System<SharedTransformSystem>().SetCoordinates(wreck.Item, new EntityCoordinates(other, Vector2.Zero));
+                Assert.That(Paused(entMan, wreck.Item), Is.True, "Precondition: the other map keeps it paused.");
+
+                stasis.Wake(wreck.Grid);
+                Assert.That(Paused(entMan, wreck.Goat), Is.False, "The grid didn't wake.");
+                Assert.That(Paused(entMan, wreck.Item), Is.True, "An item was unpaused on a paused map.");
+
+                maps.SetPaused(otherId, false);
+                Assert.That(Paused(entMan, wreck.Item), Is.False, "The item stayed paused once its map resumed.");
+                maps.DeleteMap(otherId);
+            });
+        }
+        finally
+        {
+            await server.WaitPost(() => server.CfgMan.SetCVar(WGStasisCVars.Enabled, false));
+        }
+
+        await pair.CleanReturnAsync();
+    }
+
     /// <summary>Sweep intervals no clock can hold don't stop a grid from sleeping.</summary>
     [Test]
     public async Task AnOddSweepIntervalIsPutRight()
@@ -342,7 +436,15 @@ public sealed class GridStasisHooksTest
 
             await server.WaitAssertion(() =>
             {
-                EntityUid piece = maps.CreateGridEntity(map.MapId);
+                var hull = maps.CreateGridEntity(map.MapId);
+                EntityUid piece = hull.Owner;
+                var xforms = entMan.System<SharedTransformSystem>();
+                xforms.SetLocalPosition(piece, origin + new Vector2(20f, 0f));
+                maps.SetTile(piece, hull.Comp, Vector2i.Zero, map.Tile.Tile);
+                xforms.SetCoordinates(wreck.Item, new EntityCoordinates(piece, new Vector2(0.5f, 0.5f)));
+                Assert.That(entMan.GetComponent<TransformComponent>(wreck.Item).GridUid, Is.EqualTo(piece), "Precondition: the item went with the piece.");
+                Assert.That(Paused(entMan, wreck.Item), Is.True, "Precondition: the item is still paused.");
+
                 var split = new GridSplitEvent(new[] { piece }, wreck.Grid);
                 entMan.EventBus.RaiseLocalEvent(wreck.Grid, ref split, true);
 

@@ -80,10 +80,7 @@ public sealed partial class WGGridStasisSystem
         return (HasComp<StationMemberComponent>(grid) || HasComp<WGTradeStationComponent>(grid)) && !HasComp<ShuttleDeedComponent>(grid);
     }
 
-    /// <summary>
-    /// Whether a player ship is running: a supplier putting out power, or an APC with its breaker on and charge left.
-    /// Asked only when the ship would enter stasis; a working ship stays awake.
-    /// </summary>
+    /// <summary>Whether a player ship about to enter stasis is running, which keeps it awake: a supplier putting out power, or an APC with its breaker on and charge left.</summary>
     private bool IsWorking(EntityUid grid)
     {
         if (!_gridQuery.TryComp(grid, out var gridComp))

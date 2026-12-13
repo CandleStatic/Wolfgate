@@ -10,10 +10,7 @@ using Robust.Shared.Player;
 
 namespace Content.Server._WG.ColdStorage;
 
-/// <summary>
-/// Who attends which grid: viewers (bodies, ghosts, camera eyes and announced arrivals) found through each map's grid
-/// tree, bodies with a mind aboard, a hull flying or fighting by itself, and the docked grids of an attended one.
-/// </summary>
+/// <summary>Who attends which grid: viewers and announced arrivals near it, minds aboard, a hull flying or fighting by itself, and grids docked to an attended one.</summary>
 public sealed partial class WGGridStasisSystem
 {
     [Dependency] private ISharedPlayerManager _players = default!;
@@ -29,7 +26,8 @@ public sealed partial class WGGridStasisSystem
     /// <summary>Each ship docked to a station, with the station: the ship's attendees are the station's, not the other way.</summary>
     private readonly List<(EntityUid Ship, EntityUid Station)> _berthed = new();
 
-    private readonly List<(MapId Map, Vector2 Position, TimeSpan Until)> _arrivals = new();
+    /// <summary>Spots someone will arrive at; one given relative to a grid moves with it.</summary>
+    private readonly List<(EntityCoordinates At, TimeSpan Until)> _arrivals = new();
     private readonly List<MapCoordinates> _viewers = new();
     private readonly HashSet<EntityUid> _visited = new();
     private readonly List<EntityUid> _group = new();
@@ -45,12 +43,12 @@ public sealed partial class WGGridStasisSystem
     }
 
     /// <summary>Someone will arrive at a spot, such as a jump's exit: a viewer there for the duration.</summary>
-    public void NoteArrival(MapCoordinates at, TimeSpan duration)
+    public void NoteArrival(EntityCoordinates at, TimeSpan duration)
     {
-        if (at.MapId == MapId.Nullspace)
+        if (!at.IsValid(EntityManager))
             return;
 
-        _arrivals.Add((at.MapId, at.Position, _timing.CurTime + duration));
+        _arrivals.Add((at, _timing.CurTime + duration));
         _nextEvaluate = TimeSpan.Zero;
     }
 
@@ -84,11 +82,16 @@ public sealed partial class WGGridStasisSystem
 
         for (var i = _arrivals.Count - 1; i >= 0; i--)
         {
-            var (map, position, until) = _arrivals[i];
-            if (until <= now)
+            var (at, until) = _arrivals[i];
+            if (until <= now || !at.IsValid(EntityManager))
+            {
                 _arrivals.RemoveAt(i);
-            else
-                AddViewerAt(map, position);
+                continue;
+            }
+
+            var spot = _transform.ToMapCoordinates(at);
+            if (spot.MapId != MapId.Nullspace)
+                AddViewerAt(spot.MapId, spot.Position);
         }
 
         // A body with a mind, a player's or a sleeping one's, keeps the grid it is on awake wherever its player is.

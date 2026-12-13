@@ -21,10 +21,7 @@ using Robust.Shared.Maths;
 
 namespace Content.IntegrationTests.Tests._WG.ColdStorage;
 
-/// <summary>
-/// A grid in space nobody attends is paused where it stands, walls and the grid itself excepted, and wakes whole the
-/// tick someone comes near; minds aboard, stations, deeds, pins, holds, arrivals and docks decide who may sleep.
-/// </summary>
+/// <summary>Which grids in space go into stasis, what on them is paused, and what wakes them or keeps them awake.</summary>
 [TestFixture]
 [TestOf(typeof(WGGridStasisSystem))]
 public sealed class GridStasisTest
@@ -32,6 +29,7 @@ public sealed class GridStasisTest
     private const int Size = 5;
     private static readonly Vector2 Far = new(5000f, 5000f);
 
+    /// <summary>A hull with a wall, an item and a goat on it.</summary>
     private sealed record Wreck(EntityUid Grid, EntityUid Wall, EntityUid Item, EntityUid Goat);
 
     /// <summary>A wreck sleeps with nobody near, its atmosphere stops, and a viewer wakes it whole; ranges have hysteresis.</summary>
@@ -298,13 +296,30 @@ public sealed class GridStasisTest
             Assert.That(stasis.IsInStasis(wreck.Grid), Is.True, "The grid stayed awake past its hold.");
 
             // Someone announced to arrive beside it wakes it.
-            await server.WaitPost(() => stasis.NoteArrival(new MapCoordinates(origin, map.MapId), TimeSpan.FromSeconds(10)));
+            await server.WaitPost(() => stasis.NoteArrival(new EntityCoordinates(map.MapUid, origin), TimeSpan.FromSeconds(10)));
             await server.WaitRunTicks(1);
             await server.WaitAssertion(() =>
             {
                 Assert.That(stasis.IsInStasis(wreck.Grid), Is.False, "An arrival didn't wake the grid.");
                 Assert.That(Paused(entMan, wreck.Item), Is.False, "An arrival left things paused.");
             });
+
+            // A jump to something that moves is expected where that has got to.
+            var other = default(Wreck)!;
+            var goal = EntityUid.Invalid;
+            await server.WaitPost(() =>
+            {
+                other = BuildWreck(pair, map.MapId, origin + new Vector2(0f, 2000f));
+                goal = entMan.SpawnEntity(null, new EntityCoordinates(map.MapUid, Far));
+            });
+            await Look(pair);
+            Assert.That(stasis.IsInStasis(other.Grid), Is.True, "Precondition: the other wreck sleeps.");
+            await server.WaitPost(() => stasis.NoteArrival(new EntityCoordinates(goal, Vector2.Zero), TimeSpan.FromSeconds(10)));
+            await Look(pair, 1);
+            Assert.That(stasis.IsInStasis(other.Grid), Is.True, "An arrival far off woke the wreck.");
+            await Move(pair, goal, map.MapUid, origin + new Vector2(0f, 2000f));
+            await Look(pair, 1);
+            Assert.That(stasis.IsInStasis(other.Grid), Is.False, "The arrival stayed where its goal had been.");
         }
         finally
         {
@@ -315,10 +330,7 @@ public sealed class GridStasisTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>
-    /// A grid deleted after it began going into stasis is dropped without breaking the tick, and a grid whose map is
-    /// paused while it wakes over several ticks has nothing unpaused on that map.
-    /// </summary>
+    /// <summary>A grid deleted on its way into stasis is dropped, and nothing is unpaused on a map paused while one of its grids wakes.</summary>
     [Test]
     public async Task DeletedGridsAndPausedMapsAreLeftAlone()
     {
@@ -391,7 +403,6 @@ public sealed class GridStasisTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>Turns stasis on with no idle wait, no budget limit and a one-second sweep; NPCs stay put.</summary>
     /// <summary>With the budget set to nothing, a wreck woken from afar still finishes waking, a slice a tick.</summary>
     [Test]
     public async Task ANothingBudgetStillWakesAWreckFromAfar()
@@ -470,6 +481,7 @@ public sealed class GridStasisTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>Turns stasis on with no idle wait, no budget limit and a one-second sweep; NPCs stay put.</summary>
     private static async Task Enable(TestPair pair)
     {
         await pair.Server.WaitPost(() =>

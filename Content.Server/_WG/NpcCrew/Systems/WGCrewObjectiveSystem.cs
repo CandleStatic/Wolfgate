@@ -471,7 +471,8 @@ public sealed partial class WGCrewObjectiveSystem : EntitySystem
         var result = new Dictionary<(EntityUid Grid, string Group), WGCrewSetupCrew>();
         var living = new HashSet<(string Group, string Battlegroup)>();
         var members = new List<(EntityUid Uid, WGCrewComponent Crew, EntityUid Grid, bool Alive)>();
-        var query = EntityQueryEnumerator<WGCrewComponent, TransformComponent>();
+        // Paused crew count: a ship in stasis still has its crew and its orders.
+        var query = AllEntityQuery<WGCrewComponent, TransformComponent>();
         while (query.MoveNext(out var member, out var memberCrew, out var transform))
         {
             if ((_work.HomeGrid(member) ?? transform.GridUid) is not { } home)

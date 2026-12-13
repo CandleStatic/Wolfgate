@@ -21,6 +21,7 @@ public sealed partial class WGGridStasisSystem
     /// <summary>How long a jump's exit counts as attended at the least.</summary>
     private static readonly TimeSpan ArrivalNotice = TimeSpan.FromSeconds(90);
 
+    /// <summary>Subscribes to what wakes a grid besides its viewers: jumps, splits, resumed maps, players taking bodies and attacks.</summary>
     private void InitializeWakes()
     {
         SubscribeLocalEvent<GridSplitEvent>(OnGridSplit);
@@ -40,7 +41,7 @@ public sealed partial class WGGridStasisSystem
         if (!_enabled)
             return;
 
-        NoteArrival(_transform.ToMapCoordinates(args.TargetCoordinates), NoticeOf(args.Entity));
+        NoteArrival(args.TargetCoordinates, NoticeOf(args.Entity));
     }
 
     /// <summary>How long the exit of a jump just begun counts as attended: the trip, its arrival phase and a while after.</summary>
@@ -59,14 +60,14 @@ public sealed partial class WGGridStasisSystem
         foreach (var rec in _grids.Values)
         {
             if (rec.State != WGGridStasisState.Awake && rec.Map == ent.Owner)
-                rec.MapResumed = true;
+                rec.ResumedAt ??= _timing.CurTime;
         }
     }
 
     private void OnHopStarted(ref WGPlanetHopStartedEvent args)
     {
         if (_enabled)
-            NoteArrival(_transform.ToMapCoordinates(args.Target), ArrivalNotice);
+            NoteArrival(args.Target, ArrivalNotice);
     }
 
     /// <summary>The pieces of a split grid take the children it paused, which only its own record can wake.</summary>
@@ -77,6 +78,7 @@ public sealed partial class WGGridStasisSystem
             Wake(args.Grid);
     }
 
+    /// <summary>Wakes a body its player takes at once, and queues the rest of its grid ahead of the budget.</summary>
     private void OnPlayerAttached(PlayerAttachedEvent args)
     {
         if (!_enabled || !_xformQuery.TryComp(args.Entity, out var xform) || xform.GridUid is not { } grid)

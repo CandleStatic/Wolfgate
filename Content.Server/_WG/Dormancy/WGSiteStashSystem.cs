@@ -97,6 +97,13 @@ public sealed partial class WGSiteStashSystem : EntitySystem
         Subs.CVar(_cfg, CVars.NetMaxUpdateRange, value => _pvsRange = value, true);
 
         InitializeRegions();
+        SubscribeLocalEvent<EntityTerminatingEvent>(OnTerminating);
+    }
+
+    /// <summary>Forgets a paused body that is deleted before it is woken, as with a wreck cleaned up in stasis.</summary>
+    private void OnTerminating(ref EntityTerminatingEvent args)
+    {
+        _slept.Remove(args.Entity.Owner);
     }
 
     /// <summary>Turned off, everything paused wakes at once and nothing is watched any more.</summary>
@@ -328,12 +335,15 @@ public sealed partial class WGSiteStashSystem : EntitySystem
         return true;
     }
 
-    /// <summary>Unpauses one entity unless it is going.</summary>
-    public void WakeEntity(EntityUid uid)
+    /// <summary>Unpauses one entity; false if it is going, or on a paused map, which unpauses it when it resumes.</summary>
+    public bool WakeEntity(EntityUid uid)
     {
         var slept = _slept.Remove(uid);
         if (!_metaQuery.TryComp(uid, out var meta) || meta.EntityLifeStage >= EntityLifeStage.Terminating)
-            return;
+            return false;
+
+        if (_xformQuery.TryComp(uid, out var xform) && xform.MapUid is { } map && map != uid && _metaQuery.TryComp(map, out var mapMeta) && mapMeta.EntityPaused)
+            return false;
 
         _meta.SetEntityPaused(uid, false, meta);
 
@@ -341,6 +351,8 @@ public sealed partial class WGSiteStashSystem : EntitySystem
         // so, it would lie still on a running belt.
         if (slept && _physicsQuery.TryComp(uid, out var body) && !body.Awake)
             _physics.WakeBody(uid, body: body);
+
+        return true;
     }
 
     /// <summary>

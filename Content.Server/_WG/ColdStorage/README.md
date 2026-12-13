@@ -26,7 +26,7 @@ within 128 m of for five minutes.
   attack keeps it awake for two minutes, whether or not it was asleep.
 - A system that acts on a grid from afar calls `Wake`, or holds it with `Pin` and `Unpin`: ropes, tractor beams, the
   drydock, the hack harpoon, autopilot docking and orbits, hailing, armed warheads and nukes, salvage magnets, ship sales, deeds
-  and the ship admin panel do.
+  and the ship admin and Crew Setup panels do.
 - On waking, rot, plants and self-charging batteries move on by the time away (`WGCatchUpSystem`,
   `wg.stasis.catch_up`).
 

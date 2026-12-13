@@ -1125,11 +1125,13 @@ public sealed partial class WGEncounterSystem : EntitySystem
 
             // A persistent ship outlives its first stores: its engineer's crate is topped up, and with no engineer left,
             // or a plant he let burn dry, the plant is kept running as a fighter's is.
+            // In stasis the crate and plant are paused and not found, so a restock that falls due waits for it to wake.
             var persistent = encounter.Comp.Lifetime == WGEncounterLifetime.Persistent;
-            if ((ship.AutoRefuel || persistent && (!HasLivingEngineer(ship) || _work.PlantDry(ship.Grid)))
+            var awake = !_stasis.IsAsleep(ship.Grid);
+            if (awake && (ship.AutoRefuel || persistent && (!HasLivingEngineer(ship) || _work.PlantDry(ship.Grid)))
                 && !IsStranded(ship) && HasLivingCrew(ship))
                 _work.Refuel(ship.Grid);
-            else if (persistent && now >= ship.NextStock && !IsStranded(ship) && HasLivingCrew(ship))
+            else if (awake && persistent && now >= ship.NextStock && !IsStranded(ship) && HasLivingCrew(ship))
             {
                 ship.NextStock = now + StockInterval;
                 _work.RestockFuel(ship.Grid);

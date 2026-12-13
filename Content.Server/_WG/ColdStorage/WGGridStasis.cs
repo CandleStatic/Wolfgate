@@ -16,10 +16,7 @@ public enum WGStasisPolicy : byte
     /// <summary>A deeded ship: only with <see cref="WGStasisCVars.PlayerShips"/>, and only while its power is off.</summary>
     PlayerShip,
 
-    /// <summary>
-    /// A station or point of interest: only with <see cref="WGStasisCVars.Stations"/>. Most of them stand empty for
-    /// most of a round.
-    /// </summary>
+    /// <summary>A station or point of interest, most of them empty for most of a round: only with <see cref="WGStasisCVars.Stations"/>.</summary>
     Station,
 
     /// <summary>An encounter or crewed NPC ship: only with <see cref="WGStasisCVars.NpcShips"/>, off by default.</summary>
@@ -71,8 +68,8 @@ public sealed class WGStasisGrid
     /// <summary>The map the grid was on when it began going into stasis.</summary>
     public EntityUid? Map;
 
-    /// <summary>That map was paused and has been resumed since, which unpaused everything on it.</summary>
-    public bool MapResumed;
+    /// <summary>When that map was resumed after a pause, which unpaused everything on it; null if it wasn't.</summary>
+    public TimeSpan? ResumedAt;
 
     /// <summary>The plant last woken, and how many cycles it has still to grow for its time away.</summary>
     public (EntityUid Plant, int Cycles) Growing;

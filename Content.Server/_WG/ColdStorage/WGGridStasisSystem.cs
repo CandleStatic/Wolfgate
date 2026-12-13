@@ -9,11 +9,7 @@ using Robust.Shared.Timing;
 
 namespace Content.Server._WG.ColdStorage;
 
-/// <summary>
-/// Puts grids in space nobody is aboard or near into stasis: everything on them but walls and cables is paused where it
-/// stands, keeping all its state at no cost a tick, and wakes within a tick or a few when someone comes. The grid entity itself
-/// stays awake, so a hull keeps drifting, colliding and answering to its deed and IFF.
-/// </summary>
+/// <summary>Pauses everything but walls and cables on grids in space nobody is aboard or near, and wakes it when someone comes; the grid itself stays awake.</summary>
 public sealed partial class WGGridStasisSystem : EntitySystem
 {
     [Dependency] private IConfigurationManager _cfg = default!;
@@ -58,10 +54,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         "wg_stasis_max_cycles",
         "Most times one grid has gone into stasis since stasis was turned on");
 
-    /// <summary>
-    /// Milliseconds a tick may give work someone is waiting on (a grid about to be seen, a restore about to be
-    /// reached, a world someone is on), or the budget if that is set higher; what is left goes on next tick.
-    /// </summary>
+    /// <summary>Milliseconds a tick may give to waking a grid someone is about to see, or the budget if that is higher; the rest goes on next tick.</summary>
     public const double UrgentCeilingMs = 20;
 
     private readonly Dictionary<EntityUid, WGStasisGrid> _grids = new();
@@ -122,10 +115,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
     /// <summary>What the worst tick was doing.</summary>
     public string WorstTickWork = string.Empty;
 
-    /// <summary>
-    /// For tests: grids going into stasis, or waking out of it with nobody about to see them, stay part-way there.
-    /// Urgent wakes, <see cref="Wake"/> and <see cref="Pin"/> still happen.
-    /// </summary>
+    /// <summary>For tests: grids going into stasis or waking unhurried stay part-way; urgent wakes, <see cref="Wake"/> and <see cref="Pin"/> still happen.</summary>
     public bool HoldWork;
 
     private string _tickWork = string.Empty;
@@ -170,10 +160,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         return _grids.TryGetValue(grid, out var rec) && rec.State != WGGridStasisState.Awake;
     }
 
-    /// <summary>
-    /// Wakes everything on a grid this tick and keeps it awake for at least <paramref name="hold"/> (60 s by default).
-    /// False if stasis is off, when nothing is done.
-    /// </summary>
+    /// <summary>Wakes everything on a grid this tick and keeps it awake for at least <paramref name="hold"/> (60 s by default); false if stasis is off.</summary>
     public bool Wake(EntityUid grid, TimeSpan? hold = null)
     {
         if (!_enabled)
@@ -262,10 +249,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         return woken;
     }
 
-    /// <summary>
-    /// Drops a grid's record without unpausing anything, for a grid about to change map: the move sets every
-    /// descendant's paused flag to the new map's. Pins and holds stay.
-    /// </summary>
+    /// <summary>Drops a grid's record, but not its pins and holds, without unpausing anything: for one about to change map, which resets every paused flag.</summary>
     public void Forget(EntityUid grid)
     {
         if (!_grids.Remove(grid, out var rec))
@@ -284,10 +268,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         _nextDocks = TimeSpan.Zero;
     }
 
-    /// <summary>
-    /// Turned off, nothing is watched any more and every grid in stasis starts waking, <c>wg.stasis.drain_ms</c> a
-    /// tick, so a kill switch is no stall of its own. Turned back on, what is still waking goes on as usual.
-    /// </summary>
+    /// <summary>Turned off, every grid in stasis starts waking, <c>wg.stasis.drain_ms</c> a tick, and none is watched; turned back on, what is still waking goes on as usual.</summary>
     private void OnEnabled(bool enabled)
     {
         _enabled = enabled;
@@ -347,6 +328,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         FinishDrain();
     }
 
+    /// <summary>Ends the drain after stasis is turned off: everything is awake, so every record goes.</summary>
     private void FinishDrain()
     {
         _draining = false;
@@ -381,14 +363,14 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         return true;
     }
 
-    /// <summary>Wakes the next entity a grid paused and applies the time it was paused for, leaving a plant's growth to be done in parts.</summary>
+    /// <summary>Wakes the next entity a grid paused and applies the time it was paused for, up to when its map was resumed if that woke it, leaving a plant's growth to be done in parts.</summary>
     private void WakeNext(WGStasisGrid rec)
     {
         var index = rec.Cursor++;
         var uid = rec.Paused[index];
-        var away = _timing.CurTime - rec.PausedAt[index];
-        _stash.WakeEntity(uid);
-        rec.Growing = (uid, _catchUp.CatchUp(uid, away));
+        var until = rec.ResumedAt ?? _timing.CurTime;
+        // One moved to a paused map since stays paused and is the map's to wake.
+        rec.Growing = _stash.WakeEntity(uid) ? (uid, _catchUp.CatchUp(uid, until - rec.PausedAt[index], until)) : default;
     }
 
     /// <summary>Records this tick's time against the worst tick.</summary>
@@ -397,6 +379,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         Note(_watch.Elapsed.TotalMilliseconds, _tickWork);
     }
 
+    /// <summary>Records some time spent waking or pausing, and what it went on, against the worst tick.</summary>
     private void Note(double ms, string work)
     {
         _sampleWorst = Math.Max(_sampleWorst, ms);
@@ -407,6 +390,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         }
     }
 
+    /// <summary>Looks at who attends each grid four times a second and pauses or wakes within the budget every tick; with stasis off, only drains.</summary>
     public override void Update(float frameTime)
     {
         base.Update(frameTime);
@@ -475,12 +459,9 @@ public sealed partial class WGGridStasisSystem : EntitySystem
                 continue;
 
             // All of it is awake already; what is left is the record and the time away, which keep to the budget.
-            if (rec.MapResumed)
+            if (rec.ResumedAt != null && (rec.State is WGGridStasisState.Pausing or WGGridStasisState.Paused))
             {
-                rec.MapResumed = false;
-                if (rec.State != WGGridStasisState.Waking)
-                    BeginWaking(rec, false, "map_resumed");
-
+                BeginWaking(rec, false, "map_resumed");
                 continue;
             }
 
@@ -568,6 +549,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         _holds.Remove(grid);
     }
 
+    /// <summary>Marks a grid as going into stasis; the work is done over the next ticks.</summary>
     private void BeginPausing(WGStasisGrid rec)
     {
         rec.State = WGGridStasisState.Pausing;
@@ -583,6 +565,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         RaiseChanged(rec.Grid, true);
     }
 
+    /// <summary>Queues a grid to wake over the next ticks, ahead of the budget if urgent; <paramref name="reason"/> labels the wake count.</summary>
     private void BeginWaking(WGStasisGrid rec, bool urgent, string reason)
     {
         WakesCounter.WithLabels(reason).Inc();
@@ -593,10 +576,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         _inFlight.Add(rec);
     }
 
-    /// <summary>
-    /// Wakes all a grid paused at once and marks it awake, for a caller that needs it awake this tick (a pin, a
-    /// wake call, a map change); <paramref name="reason"/> labels the wake count.
-    /// </summary>
+    /// <summary>Wakes all a grid paused in this call, for a caller that needs it awake this tick; <paramref name="reason"/> labels the wake count.</summary>
     private void WakeWhole(WGStasisGrid rec, string reason)
     {
         if (rec.State == WGGridStasisState.Awake)
@@ -621,6 +601,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         Note(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, $" wake {rec.Grid} whole ({reason});");
     }
 
+    /// <summary>Marks a grid whose contents are all awake as awake, clears its record and tells whoever listens.</summary>
     private void FinishWaking(WGStasisGrid rec)
     {
         if (rec.State == WGGridStasisState.Awake)
@@ -632,7 +613,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         rec.Tops.Clear();
         rec.Cursor = 0;
         rec.Urgent = false;
-        rec.MapResumed = false;
+        rec.ResumedAt = null;
         rec.Growing = default;
         rec.IdleSince = null;
         _inFlight.Remove(rec);
@@ -657,10 +638,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         RaiseLocalEvent(grid, ref ev);
     }
 
-    /// <summary>
-    /// Wakes grids, urgent and nearest first, then pauses, within the tick's budget; urgent grids may run on to
-    /// <see cref="UrgentCeilingMs"/>. On a tick that looked at the grids, sweeps those in stasis too.
-    /// </summary>
+    /// <summary>Wakes grids, urgent (up to <see cref="UrgentCeilingMs"/>) and nearest first, then pauses and, if asked, sweeps, within the tick's budget.</summary>
     private void DoWork(bool sweep)
     {
         _work.Clear();
@@ -792,10 +770,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         _mobs.Clear();
     }
 
-    /// <summary>
-    /// Pauses an entity and all it holds, unless someone is in it: a player, a mind or a vehicle with a cabin keeps the
-    /// whole of it awake.
-    /// </summary>
+    /// <summary>Pauses an entity and all it holds, unless a player, a mind or a vehicle with a cabin in it keeps the whole of it awake.</summary>
     private void PauseTree(WGStasisGrid rec, EntityUid root)
     {
         // Gathered a tick or more ago: it may have gone or left the grid since.
@@ -835,6 +810,7 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         }
     }
 
+    /// <summary>Publishes the counts of grids and paused entities, and the worst tick since the last sample.</summary>
     private void SampleGauges()
     {
         Array.Clear(_stateCounts);
