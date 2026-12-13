@@ -263,6 +263,10 @@ public sealed partial class ShipSteeringSystem : EntitySystem
         var avoidanceRes = CalculateAvoidanceVector(ref ctx, config, brakeCtx, navVec);
         var avoidanceVec = avoidanceRes.AvoidVec;
 
+        // WOLFGATE(Shuttles): a helm's autopilot with every way blocked brakes and switches off; NPC pilots fly on
+        if (WgGivesUp(ref ctx, config, avoidanceRes.AllBad))
+            return new ShuttleInput(Vector2.Zero, 0f, 1f);
+
         // use avoidance vector if available or proceed with thrust as normal
         var wasNav = navVec;
         var wishInputVec = avoidanceVec ?? navVec;
