@@ -4,14 +4,20 @@ using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using Content.Server._Corvax.Respawn;
+using Content.Server._NF.BountyContracts;
+using Content.Server._NF.SectorServices;
 using Content.Server._WG.Photography;
 using Content.Server.Construction;
 using Content.Server.Construction.Components;
 using Content.Server.GameTicking;
 using Content.Server.Station.Components;
+using Content.Server.Station.Systems;
 using Content.Server.StationRecords;
+using Content.Server.StationRecords.Systems;
 using Content.Server.Verbs;
 using Content.Server.Weapons.Ranged.Systems;
+using Content.Shared._NF.BountyContracts;
+using Content.Shared.Access.Systems;
 using Content.Shared.Chemistry;
 using Content.Shared.Containers.ItemSlots;
 using Content.Shared.DoAfter;
@@ -19,8 +25,11 @@ using Content.Shared.Exchanger;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Maps;
 using Content.Shared.Movement.Events;
+using Content.Shared.Preferences;
 using Content.Shared.Projectiles;
+using Content.Shared.Roles;
 using Content.Shared.Stacks;
+using Content.Shared.StationRecords;
 using Content.Shared.Storage;
 using Content.Shared.Throwing;
 using Content.Shared.Verbs;
@@ -207,6 +216,74 @@ public sealed class WGFeedbackBatch1213ItemsTest
 
             Assert.That(crewed, Is.GreaterThan(0));
             Assert.That(without, Is.Empty, "These stations spawn crew but keep no crew records.");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>ASF crew get an ID keyed to a record at their own station, and stay off the sector's records and the list of bounty targets.</summary>
+    [Test]
+    public async Task AsfCrewHaveRecordsButAreUnlisted()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Dirty = true });
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var map = await pair.CreateTestMap();
+
+        await server.WaitAssertion(() =>
+        {
+            var records = server.System<StationRecordsSystem>();
+            entMan.EnsureComponent<StationSectorServiceHostComponent>(entMan.SpawnEntity(null, map.GridCoords));
+            var sector = server.System<SectorServiceSystem>().GetServiceEntity();
+            Assert.That(entMan.HasComponent<StationRecordsComponent>(sector), Is.True, "The sector keeps no records to test.");
+
+            var station = entMan.SpawnEntity("MarketFrontierOutpost", MapCoordinates.Nullspace);
+            var ship = entMan.SpawnEntity(null, MapCoordinates.Nullspace);
+            entMan.EnsureComponent<StationRecordsComponent>(ship);
+
+            var create = typeof(StationRecordsSystem).GetMethod("CreateGeneralRecord", BindingFlags.Instance | BindingFlags.NonPublic,
+                new[] { typeof(EntityUid), typeof(EntityUid), typeof(HumanoidCharacterProfile), typeof(string), typeof(StationRecordsComponent) })!;
+            var state = typeof(BountyContractSystem).GetMethod("GetCreateState", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            // Spawns a character and files it at the station, as joining there does. Returns the record its ID is keyed to.
+            StationRecordKey Join(string job, string name)
+            {
+                var profile = HumanoidCharacterProfile.DefaultWithSpecies().WithName(name);
+                var mob = server.System<StationSpawningSystem>().SpawnPlayerMob(map.GridCoords, new ProtoId<JobPrototype>(job), profile, null);
+                create.Invoke(records, new object[] { station, mob, profile, job, entMan.GetComponent<StationRecordsComponent>(station) });
+                Assert.That(server.System<SharedIdCardSystem>().TryFindIdCard(mob, out var card), Is.True, $"{job} has no ID.");
+                var key = entMan.GetComponent<StationRecordKeyStorageComponent>(card).Key;
+                Assert.That(key, Is.Not.Null, $"{job}'s ID has no record.");
+                return key!.Value;
+            }
+
+            List<string> SectorNames() => records.GetRecordsOfType<GeneralStationRecord>(sector).Select(entry => entry.Item2.Name).ToList();
+
+            List<string> Targets()
+            {
+                var args = state.GetParameters().Select(parameter => Activator.CreateInstance(parameter.ParameterType)).ToArray();
+                return ((BountyContractCreateUiState) state.Invoke(server.System<BountyContractSystem>(), args)!).Targets.Select(target => target.Name).ToList();
+            }
+
+            var asf = server.ProtoMan.EnumeratePrototypes<JobPrototype>().Where(job => job.AssignedCompany == "WGAsf").ToList();
+            Assert.That(asf, Is.Not.Empty);
+            foreach (var job in asf)
+            {
+                var name = $"Unlisted {job.ID}";
+                var key = Join(job.ID, name);
+                Assert.That(key.OriginStation, Is.EqualTo(station), $"{job.ID}'s ID is keyed to another station's record.");
+                Assert.That(records.TryGetRecord<GeneralStationRecord>(key, out var record), Is.True, $"{job.ID}'s ID is keyed to no record.");
+                Assert.That(record!.Name, Is.EqualTo(name));
+
+                // Buying a ship copies the buyer's record to it.
+                records.AddRecordEntry(ship, record);
+                Assert.That(SectorNames(), Does.Not.Contain(name), $"{job.ID} is in the sector records.");
+                Assert.That(Targets(), Does.Not.Contain(name), $"{job.ID} can be picked as a bounty target.");
+            }
+
+            Join("TsfCivilian", "Listed Civilian");
+            Assert.That(SectorNames(), Does.Contain("Listed Civilian"), "TSFMC Industry crew are in the sector records.");
+            Assert.That(Targets(), Does.Contain("Listed Civilian"), "TSFMC Industry crew can be bounty targets.");
         });
 
         await pair.CleanReturnAsync();
