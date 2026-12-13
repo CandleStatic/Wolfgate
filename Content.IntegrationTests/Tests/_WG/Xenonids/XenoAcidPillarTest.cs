@@ -1,7 +1,7 @@
 #nullable enable
 using System.Linq;
+using Content.IntegrationTests.Tests._WG.Wolfmed;
 using Content.Server.NPC.HTN;
-using Content.Shared._WG.RMCCore.OnCollide;
 using Content.Shared._WG.Xenonids.Construction.AcidPillar;
 using Content.Shared._WG.Xenonids.Hive;
 using Content.Shared._WG.Xenonids.Spray;
@@ -78,7 +78,8 @@ public sealed class XenoAcidPillarTest
         await using var pair = await PoolManager.GetServerClient();
         var server = pair.Server;
         var entities = server.EntMan;
-        var map = await pair.CreateTestMap();
+        // With air, the acid is the only thing here that hurts anyone.
+        var map = await WolfmedGameTest.CreateTestMap(pair);
 
         EntityUid wild = default, human = default;
         await server.WaitPost(() =>
@@ -100,28 +101,31 @@ public sealed class XenoAcidPillarTest
             human = entities.SpawnEntity("MobHuman", new EntityCoordinates(map.Grid, 3.5f, 0.5f));
         });
 
-        bool burntHuman = false, burntWild = false, reachedWild = false;
+        var reachedWild = false;
+        FixedPoint2 humanDamage = default, wildDamage = default;
         for (var i = 0; i < 40; i++)
         {
             await pair.RunSeconds(0.1f);
             await server.WaitPost(() =>
             {
                 var at = entities.GetComponent<TransformComponent>(wild).LocalPosition;
-                var acids = entities.EntityQueryEnumerator<XenoAcidSplatterComponent, DamageOnCollideComponent, TransformComponent>();
-                while (acids.MoveNext(out _, out _, out var acid, out var xform))
+                var acids = entities.EntityQueryEnumerator<XenoAcidSplatterComponent, TransformComponent>();
+                while (acids.MoveNext(out _, out _, out var xform))
                 {
-                    burntHuman |= acid.Damaged.Contains(human);
-                    burntWild |= acid.Damaged.Contains(wild);
                     reachedWild |= (xform.LocalPosition - at).Length() < 0.5f;
                 }
+
+                // The worst seen: a xeno may heal between looks.
+                humanDamage = FixedPoint2.Max(humanDamage, entities.GetComponent<DamageableComponent>(human).TotalDamage);
+                wildDamage = FixedPoint2.Max(wildDamage, entities.GetComponent<DamageableComponent>(wild).TotalDamage);
             });
         }
 
         Assert.Multiple(() =>
         {
             Assert.That(reachedWild, "No acid landed where the wild xeno stands, so the test shows nothing.");
-            Assert.That(burntHuman, "The pillar's acid never hurt the human.");
-            Assert.That(burntWild, Is.False, "The pillar's acid hurt the wild xeno.");
+            Assert.That(humanDamage, Is.GreaterThan(FixedPoint2.Zero), "The pillar's acid never hurt the human.");
+            Assert.That(wildDamage, Is.EqualTo(FixedPoint2.Zero), "The pillar's acid hurt the wild xeno.");
         });
 
         await pair.CleanReturnAsync();
