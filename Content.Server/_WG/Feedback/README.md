@@ -178,6 +178,7 @@ refresh of everyone.
 - [`Content.IntegrationTests/Tests/_WG/Feedback/WGFeedbackBatch1209Test_Ships.cs`](../../../Content.IntegrationTests/Tests/_WG/Feedback/WGFeedbackBatch1209Test_Ships.cs)
 - [`Content.IntegrationTests/Tests/_WG/Feedback/WGFeedbackBatch1209WorldTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Feedback/WGFeedbackBatch1209WorldTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Feedback/WGFeedbackBatch1213ItemsTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Feedback/WGFeedbackBatch1213ItemsTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Feedback/WGFeedbackBatch1213WorldTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Feedback/WGFeedbackBatch1213WorldTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Feedback/WGGasTankLeakTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Feedback/WGGasTankLeakTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Feedback/WGTsfPayrollAccessTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Feedback/WGTsfPayrollAccessTest.cs)
 
