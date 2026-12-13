@@ -106,14 +106,15 @@ public sealed class AutopilotNoPathTest
         var xforms = server.System<SharedTransformSystem>();
         var physics = server.System<SharedPhysicsSystem>();
         var steering = true;
-        var gaveUpAfter = 0f;
-        for (var seconds = 0f; seconds < 35f && steering; seconds += 0.1f)
+        var start = server.Timing.CurTime;
+        var flown = TimeSpan.Zero;
+        while (steering && flown < TimeSpan.FromSeconds(35))
         {
-            await server.WaitRunTicks(pair.SecondsToTicks(0.1f));
+            await server.WaitRunTicks(3);
             await server.WaitPost(() =>
             {
                 steering = entMan.HasComponent<ShipSteererComponent>(helm);
-                gaveUpAfter = seconds;
+                flown = server.Timing.CurTime - start;
                 physics.SetLinearVelocity(hull, Vector2.Zero);
                 physics.SetAngularVelocity(hull, 0f);
                 xforms.SetWorldPositionRotation(hull, Vector2.Zero, Angle.Zero);
@@ -122,7 +123,7 @@ public sealed class AutopilotNoPathTest
 
         Assert.That(steering, Is.Not.EqualTo(obstacle), obstacle ? "The helm never gave up." : "A slow ship with a clear way was stopped.");
         if (obstacle)
-            Assert.That(gaveUpAfter, Is.GreaterThan(20f), "One thing ahead was taken for every way being blocked.");
+            Assert.That(flown.TotalSeconds, Is.GreaterThan(20), "One thing ahead was taken for every way being blocked.");
 
         await pair.CleanReturnAsync();
     }
