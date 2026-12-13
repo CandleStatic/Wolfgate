@@ -2,10 +2,12 @@
 using System.IO;
 using System.Linq;
 using Content.Server._WG.LazySolutions;
+using Content.Server._WG.WolfChem.Narcotics;
 using Content.Server.Cargo.Systems;
 using Content.Shared.Chemistry.Components.SolutionManager;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.FixedPoint;
+using Content.Shared.Tag;
 using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
@@ -60,10 +62,48 @@ public sealed class LazySolutionsTest
                 entMan.DeleteEntity(lazy);
             }
 
-            // What a beaker holds shows on it, so the client needs the entity.
-            var beaker = entMan.SpawnEntity("Beaker", map.GridCoords);
-            Assert.That(Made(entMan, beaker), Is.GreaterThan(0), "a beaker's solution should be made at once");
-            entMan.DeleteEntity(beaker);
+            // A beaker's fill shows on it, and a pill's is read when it is dropped in a glass, so the client needs them.
+            foreach (var id in new[] { "Beaker", "PillDylovene" })
+            {
+                var shown = entMan.SpawnEntity(id, map.GridCoords);
+                Assert.That(Made(entMan, shown), Is.GreaterThan(0), $"{id} should have its solution at once");
+                entMan.DeleteEntity(shown);
+            }
+
+            // Ambrosia holds a street drug, which marks it as soon as its solution is made.
+            var ambrosia = entMan.SpawnEntity("FoodAmbrosiaVulgaris", map.GridCoords);
+            Assert.That(server.System<TagSystem>().HasTag(ambrosia, WGNarcoticGoodsSystem.Tag), Is.True, "ambrosia is no longer contraband");
+            entMan.DeleteEntity(ambrosia);
+
+            // Filled past its size, it is worth what it keeps.
+            var overfull = entMan.SpawnEntity("FoodPizzaVegetable", map.GridCoords);
+            Assert.That(Made(entMan, overfull), Is.Zero, "precondition: the pizza waits");
+            var unmade = pricing.GetPrice(overfull);
+            solutions.TryGetSolution(overfull, "food", out _);
+            Assert.That(pricing.GetPrice(overfull), Is.EqualTo(unmade).Within(0.5), "an untouched pizza is worth more than one looked into");
+            entMan.DeleteEntity(overfull);
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Appraising a ship for sale, narcotics check included, makes nothing aboard.</summary>
+    [Test]
+    public async Task AppraisingAGridMakesNothing()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var map = await pair.CreateTestMap();
+
+        await server.WaitAssertion(() =>
+        {
+            server.CfgMan.SetCVar(WGLazySolutionsCVars.Enabled, true);
+            var apple = entMan.SpawnEntity("FoodApple", map.GridCoords);
+            var narcotics = server.System<WGNarcoticGoodsSystem>();
+            server.System<PricingSystem>().AppraiseGrid(map.Grid.Owner, uid => narcotics.StreetValue(uid) <= 0);
+            Assert.That(Made(entMan, apple), Is.Zero, "the shipyard's appraisal made the apple's solution");
+            entMan.DeleteEntity(apple);
         });
 
         await pair.CleanReturnAsync();
@@ -100,9 +140,9 @@ public sealed class LazySolutionsTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>An item on a saved grid comes back with what it held, made or not, and not with a second helping.</summary>
+    /// <summary>An item on a saved grid comes back with what it held, made or not, whether the switch is still on or not.</summary>
     [Test]
-    public async Task ASavedGridKeepsWhatWasLeft()
+    public async Task ASavedGridKeepsWhatWasLeft([Values] bool stillOn)
     {
         await using var pair = await PoolManager.GetServerClient();
         var server = pair.Server;
@@ -133,6 +173,7 @@ public sealed class LazySolutionsTest
 
         await server.WaitAssertion(() =>
         {
+            server.CfgMan.SetCVar(WGLazySolutionsCVars.Enabled, stillOn);
             server.System<SharedMapSystem>().CreateMap(out var loadedMap);
             using var reader = new StringReader(yaml);
             Assert.That(loader.TryLoadGrid(loadedMap, reader, "lazy-solutions-test", out var loaded), Is.True);
@@ -149,12 +190,12 @@ public sealed class LazySolutionsTest
             Assert.That(apples.Sum(apple => pricing.GetPrice(apple)), Is.EqualTo(price).Within(0.001), "loading changed what the apples are worth");
             var volumes = apples.Select(apple =>
             {
-                // Ensuring is what would pour a stale copy from the prototype in again.
                 solutions.EnsureSolution(apple, "food", out bool _, out var found);
                 return found!.Volume;
             }).OrderBy(volume => volume).ToArray();
             Assert.That(volumes, Is.EqualTo(new[] { left, whole }), "an apple came back with more or less than it was saved with");
             server.System<SharedMapSystem>().DeleteMap(loadedMap);
+            server.CfgMan.SetCVar(WGLazySolutionsCVars.Enabled, true);
         });
 
         await pair.CleanReturnAsync();

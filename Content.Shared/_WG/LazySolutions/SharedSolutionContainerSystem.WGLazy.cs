@@ -19,10 +19,10 @@ public abstract partial class SharedSolutionContainerSystem
     private static readonly HashSet<string> WGLazyNames = new() { "food", "organ", "limb" };
 
     /// <summary>
-    /// Whether a solution can wait. One shown on its owner's sprite or examine text, or poured by hand, can't: the
-    /// client reads those and can't make a solution itself.
+    /// Whether a solution can wait. One shown on its owner's sprite or examine text, or poured, scooped or dropped in a
+    /// glass by hand, can't: the client reads those and can't make a solution itself.
     /// </summary>
-    private bool WGCanWait(EntityUid uid, string name)
+    private bool WGCanWait(EntityUid uid, string name, Solution solution)
     {
         if (!WGLazy)
             return false;
@@ -32,8 +32,14 @@ public abstract partial class SharedSolutionContainerSystem
 
         return !HasComp<SolutionContainerVisualsComponent>(uid)
                && !HasComp<ExaminableSolutionComponent>(uid)
-               && !HasComp<SolutionTransferComponent>(uid);
+               && !HasComp<SolutionTransferComponent>(uid)
+               && !HasComp<SolutionSpikerComponent>(uid)
+               && !HasComp<ScoopableSolutionComponent>(uid)
+               && !WGMarksOwner(solution);
     }
+
+    /// <summary>Whether making this solution changes its owner, as a street drug does, so that it can't be put off.</summary>
+    protected virtual bool WGMarksOwner(Solution solution) => false;
 
     /// <summary>Takes the solutions that can wait out of what a map init is about to make; null when there are none.</summary>
     private Dictionary<string, Solution>? WGTakeWaiting(Entity<SolutionContainerManagerComponent> entity, Dictionary<string, Solution> prototypes)
@@ -42,7 +48,7 @@ public abstract partial class SharedSolutionContainerSystem
         foreach (var (name, solution) in prototypes)
         {
             // Something has already made this one and the prototype is to be poured into it.
-            if (entity.Comp.Containers.Contains(name) || !WGCanWait(entity, name))
+            if (entity.Comp.Containers.Contains(name) || !WGCanWait(entity, name, solution))
                 continue;
 
             waiting ??= new Dictionary<string, Solution>(SolutionContainerManagerComponent.DefaultCapacity);
@@ -61,8 +67,8 @@ public abstract partial class SharedSolutionContainerSystem
     }
 
     /// <summary>
-    /// Whether a solution is still data. An entity loaded from a save has its prototype's solutions in the list again
-    /// beside the ones it was saved with, so one whose container exists has been made, whatever the list says.
+    /// Whether a solution is still data. Something that ensures one on a loaded entity before its life stage is set lists
+    /// it again beside the one it was saved with, so one whose container exists has been made, whatever the list says.
     /// </summary>
     private static bool WGIsUnmade(SolutionContainerManagerComponent comp, string name)
     {

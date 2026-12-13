@@ -268,7 +268,7 @@ public abstract partial class SharedSolutionContainerSystem : EntitySystem
 
         foreach (var (name, solution) in solutions)
         {
-            // WOLFGATE(LazySolutions): made already, and only listed again because it was loaded from a save
+            // WOLFGATE(LazySolutions): made already, whatever the list says
             if (container.Containers.Contains(name))
                 continue;
 
@@ -1095,8 +1095,8 @@ public abstract partial class SharedSolutionContainerSystem : EntitySystem
             return;
 
         // WOLFGATE(LazySolutions) START: solutions seldom touched stay data until something asks for them
-        var wgWaiting = WGTakeWaiting(entity, prototypes);
-        entity.Comp.Solutions = null;
+        // Put back before the rest are made: whatever that sets off may ask for one of them.
+        entity.Comp.Solutions = WGTakeWaiting(entity, prototypes);
         // WOLFGATE END
 
         foreach (var (name, prototype) in prototypes)
@@ -1104,8 +1104,7 @@ public abstract partial class SharedSolutionContainerSystem : EntitySystem
             EnsureSolutionEntity((entity.Owner, entity.Comp), name, out _, out _, prototype.MaxVolume, prototype);
         }
 
-        // WOLFGATE(LazySolutions): was null
-        entity.Comp.Solutions = wgWaiting;
+        // WOLFGATE(LazySolutions): Solutions was set to null here
         Dirty(entity);
     }
 
