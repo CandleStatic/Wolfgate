@@ -117,7 +117,8 @@ public sealed partial class PricingSystem : EntitySystem
 
         var price = 0.0;
 
-        foreach (var (_, soln) in _solutionContainerSystem.EnumerateSolutions((entity.Owner, entity.Comp)))
+        price += GetSolutionPrice(entity.Comp); // WOLFGATE(LazySolutions): solutions still left as data are priced without making them
+        foreach (var (_, soln) in _solutionContainerSystem.EnumerateSolutions((entity.Owner, entity.Comp), wgMake: false)) // WOLFGATE(LazySolutions)
         {
             var solution = soln.Comp.Solution;
             foreach (var (reagent, quantity) in solution.Contents)
