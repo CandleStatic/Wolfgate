@@ -214,9 +214,9 @@ public sealed class ProteanStackTest
         var (rider, host, map) = await Spawn(pair);
         var text = server.ResolveDependency<Robust.Shared.Localization.ILocalizationManager>().GetString("wg-protean-rider-storage-verb");
         EntityUid riderHarness = default, hostHarness = default;
-        Verb? open = null;
+        Verb open = null;
 
-        Verb? Find(EntityUid user) => verbs.GetLocalVerbs(hostHarness, user, typeof(ActivationVerb)).FirstOrDefault(v => v.Text == text);
+        Verb Find(EntityUid user) => verbs.GetLocalVerbs(hostHarness, user, typeof(ActivationVerb)).FirstOrDefault(v => v.Text == text);
         bool IsOpen() => ui.IsUiOpen(riderHarness, StorageComponent.StorageUiKey.Key, host);
 
         await server.WaitAssertion(() =>
