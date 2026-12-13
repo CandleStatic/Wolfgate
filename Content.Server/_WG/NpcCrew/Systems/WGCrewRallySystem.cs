@@ -151,8 +151,10 @@ public sealed partial class WGCrewRallySystem : EntitySystem
 
             if (named is { } target)
             {
-                // Someone he downed earlier and had finished with is fair game again.
-                _intents.Provoked(uid, target);
+                // Someone he downed earlier and had finished with is fair game again, once back on their feet: a
+                // crewman bleeding out must not undo the mercy just shown to the one who shot him.
+                if (!_intents.IsDowned(target))
+                    _intents.Provoked(uid, target);
                 Turn(uid, target);
             }
 

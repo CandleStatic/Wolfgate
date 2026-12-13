@@ -618,6 +618,7 @@ crew never turns on what it carries, such as the Remade aboard a flesh ship.
 
 ### Integration tests
 
+- [`Content.IntegrationTests/Tests/_WG/NpcCrew/WarningShotLayTest.cs`](../../../Content.IntegrationTests/Tests/_WG/NpcCrew/WarningShotLayTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/NpcCrew/WGBodyToolTest.cs`](../../../Content.IntegrationTests/Tests/_WG/NpcCrew/WGBodyToolTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/NpcCrew/WGCrewBartenderTest.cs`](../../../Content.IntegrationTests/Tests/_WG/NpcCrew/WGCrewBartenderTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/NpcCrew/WGCrewLifeTest.cs`](../../../Content.IntegrationTests/Tests/_WG/NpcCrew/WGCrewLifeTest.cs)

@@ -28,20 +28,20 @@ public sealed partial class GridClaimerSystem
         if (TerminatingOrDeleted(ent))
             return false;
 
-        ent.Comp.WGDebrisOwner = _wgDebris.GetDebrisOwner(ent);
-        var debris = RemComp<OwnedDebrisComponent>(ent);
+        var debris = HasComp<OwnedDebrisComponent>(ent);
+        ent.Comp.WGFieldDebris = _wgDebris.GetDebrisOwner(ent) != null;
+        _wgDebris.ReleaseDebris(ent);
         _wgAtmos.WgGiveAtmosphere(ent);
         return debris;
     }
 
-    /// <summary>Hands a grid nobody claims any more back to its world chunk, so it unloads with it again.</summary>
+    /// <summary>Hands a grid nobody claims any more to the world chunk it is in, so it unloads with it again.</summary>
     private void WGReturnGrid(Entity<ClaimableGridComponent> ent)
     {
-        if (ent.Comp.WGDebrisOwner is not { } owner || TerminatingOrDeleted(ent))
+        if (!ent.Comp.WGFieldDebris || TerminatingOrDeleted(ent))
             return;
 
-        ent.Comp.WGDebrisOwner = null;
-        if (!TerminatingOrDeleted(owner))
-            _wgDebris.AdoptDebris(owner, ent);
+        ent.Comp.WGFieldDebris = false;
+        _wgDebris.ReturnDebris(ent);
     }
 }

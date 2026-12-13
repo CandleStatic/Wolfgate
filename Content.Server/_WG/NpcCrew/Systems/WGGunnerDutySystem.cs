@@ -281,7 +281,7 @@ public sealed partial class WGGunnerDutySystem : EntitySystem
     }
 
     /// <summary>Where the guns are laid on a ship, in its own frame: off it by the gunner's error, and well clear for a warning shot.</summary>
-    private Vector2 Lay(EntityUid grid, EntityUid target, WGGunnerDutyComponent duty)
+    internal Vector2 Lay(EntityUid grid, EntityUid target, WGGunnerDutyComponent duty)
     {
         if (!_alerts.IsWarningShot(grid, target))
             return duty.AimError;

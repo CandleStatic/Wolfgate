@@ -75,6 +75,9 @@ asteroids instead: plain rock with no ore, but the same gas deposits, anomaly ro
 - **Sound:** each laser loops a hum while it fires (`mining_laser_heavy.ogg`, `mining_laser_light.ogg`, synthesised by
   `Tools/_WG/AsteroidMining/gen_laser_hum.py`): a deep rumbling drone for the M40, a higher, lighter one for the M12.
   It plays on each client, and its pitch climbs with the rock's heat so the window can be found by ear.
+- **Claiming:** a rock or wreck claimed with a banner (`GridClaimerSystem.Debris`) leaves its world chunk, so it isn't
+  unloaded, and gets an atmosphere that the atmos devices already on it join. Once no banner claims it, it belongs to
+  the chunk it is in then. Grid cleanup (Cleanup module) leaves claimed grids alone too.
 - **Getting one:** cargo sells both as flatpacks under Shuttle (M12 2,500, M40 7,500). Their boards are in the cargo
   board pack and cost real materials; the M12 unlocks with Salvage Equipment, next to the M25, and mounts on a light
   energy hardpoint; the M40 unlocks with Mass Excavation and needs a heavy one.
@@ -213,7 +216,7 @@ and each laser's strength, crack rate, range, fire rate and battery in `mining_b
   - drawn once per grid inside the loop; drawn once after it instead
   - per-grid draws moved out of the loop, so its grids batch into one draw call
   - docks draw over their grid's queued outline
-- [`Content.Server/_Mono/GridClaimer/ClaimableGridComponent.cs`](../../_Mono/GridClaimer/ClaimableGridComponent.cs): the chunk that owned the grid before it was claimed, to hand it back to
+- [`Content.Server/_Mono/GridClaimer/ClaimableGridComponent.cs`](../../_Mono/GridClaimer/ClaimableGridComponent.cs): a grid a world chunk owned goes back to one when nobody claims it any more
 - [`Content.Server/_Mono/GridClaimer/GridClaimerSystem.cs`](../../_Mono/GridClaimer/GridClaimerSystem.cs)
   - a claimed grid is never collected with its chunk
   - adding the banner first made Claimed true, so the rock stayed its chunk's and was unloaded
