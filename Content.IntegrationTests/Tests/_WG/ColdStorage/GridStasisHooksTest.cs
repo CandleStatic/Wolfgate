@@ -37,8 +37,8 @@ public sealed class GridStasisHooksTest
 {
     private const int Size = 5;
 
-    /// <summary>A hull with an item and a mouse on it.</summary>
-    private sealed record Wreck(EntityUid Grid, EntityUid Item, EntityUid Mouse);
+    /// <summary>A hull with an item and a goat on it.</summary>
+    private sealed record Wreck(EntityUid Grid, EntityUid Item, EntityUid Goat);
 
     /// <summary>Spawn points, docks, curtains, cryo pods, a ghost role and a deed holder inside a paused container stay awake on a grid in stasis.</summary>
     [Test]
@@ -88,7 +88,7 @@ public sealed class GridStasisHooksTest
                     Assert.That(Paused(entMan, pod), Is.False, "A cryo pod was paused.");
                     Assert.That(Paused(entMan, unit), Is.False, "A cryo sleep unit was paused.");
                     Assert.That(Paused(entMan, role), Is.False, "A ghost role was paused, which takes it off the list.");
-                    Assert.That(Paused(entMan, wreck.Mouse), Is.True, "An ordinary mob stayed awake.");
+                    Assert.That(Paused(entMan, wreck.Goat), Is.True, "An ordinary mob stayed awake.");
                 });
             });
 
@@ -149,7 +149,7 @@ public sealed class GridStasisHooksTest
                 {
                     Assert.That(rec.State, Is.EqualTo(WGGridStasisState.Awake), "The record outlived the map change.");
                     Assert.That(rec.Paused, Is.Empty, "The record kept a list of paused entities.");
-                    Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "Something stayed paused on the new map.");
+                    Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Goat), Is.False, "Something stayed paused on the new map.");
                 });
             });
         }
@@ -203,7 +203,7 @@ public sealed class GridStasisHooksTest
 
                 await Look(pair, 1);
                 Assert.That(stasis.IsAsleep(wreck.Grid), Is.False, $"The record outlived the map's pause (looked: {looked}).");
-                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "Something stayed paused.");
+                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Goat), Is.False, "Something stayed paused.");
 
                 await Look(pair);
                 Assert.That(stasis.IsInStasis(wreck.Grid), Is.True, "The wreck never slept again.");
@@ -347,7 +347,7 @@ public sealed class GridStasisHooksTest
                 entMan.EventBus.RaiseLocalEvent(wreck.Grid, ref split, true);
 
                 Assert.That(stasis.IsInStasis(wreck.Grid), Is.False, "A split left the grid in stasis.");
-                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "A split left things paused.");
+                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Goat), Is.False, "A split left things paused.");
             });
 
             // The split holds the first wreck awake, so the blast gets one of its own.
@@ -365,7 +365,7 @@ public sealed class GridStasisHooksTest
             });
 
             await Look(pair);
-            Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "A blast left things paused.");
+            Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Goat), Is.False, "A blast left things paused.");
             Assert.That(stasis.IsInStasis(wreck.Grid), Is.False, "The grid slept inside the hold a blast gives it.");
         }
         finally
@@ -393,7 +393,7 @@ public sealed class GridStasisHooksTest
             anchor = BuildWreck(pair, map.MapId, new Vector2(0f, 1000f));
             entMan.EnsureComponent<WGLatticeAnchorComponent>(anchor.Item);
             flown = BuildWreck(pair, map.MapId, new Vector2(400f, 1000f));
-            entMan.EnsureComponent<ShipTargetingComponent>(flown.Mouse);
+            entMan.EnsureComponent<ShipTargetingComponent>(flown.Goat);
             hit = BuildWreck(pair, map.MapId, new Vector2(800f, 1000f));
             poi = BuildWreck(pair, map.MapId, new Vector2(1200f, 1000f));
             entMan.EnsureComponent<WGTradeStationComponent>(poi.Grid);
@@ -419,7 +419,7 @@ public sealed class GridStasisHooksTest
                 });
 
                 // The fight is over.
-                entMan.RemoveComponent<ShipTargetingComponent>(flown.Mouse);
+                entMan.RemoveComponent<ShipTargetingComponent>(flown.Goat);
                 server.CfgMan.SetCVar(WGStasisCVars.Stations, true);
             });
 
@@ -572,7 +572,7 @@ public sealed class GridStasisHooksTest
         }
     }
 
-    /// <summary>A square hull with a loose item and a mouse on it; call on the server thread.</summary>
+    /// <summary>A square hull with a loose item and a goat on it; call on the server thread.</summary>
     private static Wreck BuildWreck(TestPair pair, MapId mapId, Vector2 position)
     {
         var entMan = pair.Server.EntMan;
@@ -586,8 +586,8 @@ public sealed class GridStasisHooksTest
 
         maps.SetTiles(grid.Owner, grid.Comp, tiles);
         var item = entMan.SpawnEntity("SheetSteel1", new EntityCoordinates(grid.Owner, new Vector2(2.5f, 2.5f)));
-        var mouse = entMan.SpawnEntity("MobMouse", new EntityCoordinates(grid.Owner, new Vector2(3.5f, 2.5f)));
-        return new Wreck(grid.Owner, item, mouse);
+        var goat = entMan.SpawnEntity("MobGoat", new EntityCoordinates(grid.Owner, new Vector2(3.5f, 2.5f)));
+        return new Wreck(grid.Owner, item, goat);
     }
 
     private static bool Paused(IEntityManager entMan, EntityUid uid)

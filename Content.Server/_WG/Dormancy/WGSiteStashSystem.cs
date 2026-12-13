@@ -65,8 +65,8 @@ public sealed partial class WGSiteStashSystem : EntitySystem
     /// <summary>Awake bodies put to sleep before being paused, since the round began.</summary>
     public int BodiesSlept;
 
-    /// <summary>Awake bodies put to sleep here and not by the engine's pause, to be woken with their entity.</summary>
-    private readonly HashSet<EntityUid> _sleptHere = new();
+    /// <summary>Entities paused here whose bodies were awake, to be woken with them.</summary>
+    private readonly HashSet<EntityUid> _slept = new();
 
     /// <summary>Every region being watched, for tests and the admin.</summary>
     public IReadOnlyList<WGStashRegion> Regions => _regions;
@@ -313,20 +313,16 @@ public sealed partial class WGSiteStashSystem : EntitySystem
                 proximity.NextVisualUpdate = Farthest;
         }
 
-        // The pause puts an awake body to sleep and has it woken again after, so nothing on a belt is left lying on it.
         var awake = _physicsQuery.TryComp(uid, out var body) && body.Awake && !body.IgnorePaused;
         _meta.SetEntityPaused(uid, true, meta);
         if (awake)
         {
             BodiesSlept++;
+            _slept.Add(uid);
 
-            // With physics.sleep_paused_bodies off it would keep its contacts in the solver for the whole pause, and
-            // the engine won't wake it after.
+            // With physics.sleep_paused_bodies off it would keep its contacts in the solver for the whole pause.
             if (body!.Awake)
-            {
                 _physics.SetAwake((uid, body), false);
-                _sleptHere.Add(uid);
-            }
         }
 
         return true;
@@ -335,13 +331,16 @@ public sealed partial class WGSiteStashSystem : EntitySystem
     /// <summary>Unpauses one entity unless it is going.</summary>
     public void WakeEntity(EntityUid uid)
     {
-        var slept = _sleptHere.Remove(uid);
+        var slept = _slept.Remove(uid);
         if (!_metaQuery.TryComp(uid, out var meta) || meta.EntityLifeStage >= EntityLifeStage.Terminating)
             return;
 
         _meta.SetEntityPaused(uid, false, meta);
-        if (slept && _physicsQuery.TryComp(uid, out var body))
-            _physics.SetAwake((uid, body), true);
+
+        // The engine wakes the bodies it put to sleep, but not an item on a grid, which stops colliding as it sleeps. Left
+        // so, it would lie still on a running belt.
+        if (slept && _physicsQuery.TryComp(uid, out var body) && !body.Awake)
+            _physics.WakeBody(uid, body: body);
     }
 
     /// <summary>

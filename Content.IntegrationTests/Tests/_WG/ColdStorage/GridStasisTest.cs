@@ -32,7 +32,7 @@ public sealed class GridStasisTest
     private const int Size = 5;
     private static readonly Vector2 Far = new(5000f, 5000f);
 
-    private sealed record Wreck(EntityUid Grid, EntityUid Wall, EntityUid Item, EntityUid Mouse);
+    private sealed record Wreck(EntityUid Grid, EntityUid Wall, EntityUid Item, EntityUid Goat);
 
     /// <summary>A wreck sleeps with nobody near, its atmosphere stops, and a viewer wakes it whole; ranges have hysteresis.</summary>
     [Test]
@@ -68,7 +68,7 @@ public sealed class GridStasisTest
                     Assert.That(Paused(entMan, wreck.Grid), Is.False, "The grid entity itself was paused.");
                     Assert.That(Paused(entMan, wreck.Wall), Is.False, "An anchored wall was paused.");
                     Assert.That(Paused(entMan, wreck.Item), Is.True, "A loose item stayed awake.");
-                    Assert.That(Paused(entMan, wreck.Mouse), Is.True, "A mouse stayed awake.");
+                    Assert.That(Paused(entMan, wreck.Goat), Is.True, "A goat stayed awake.");
                 });
             });
 
@@ -92,7 +92,7 @@ public sealed class GridStasisTest
             await server.WaitAssertion(() =>
             {
                 Assert.That(stasis.Grids[wreck.Grid].State, Is.EqualTo(WGGridStasisState.Awake), "The wreck didn't wake whole in one tick.");
-                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "Something stayed paused after waking.");
+                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Goat), Is.False, "Something stayed paused after waking.");
                 counter = entMan.GetComponent<GridAtmosphereComponent>(wreck.Grid).UpdateCounter;
             });
             await server.WaitRunTicks(60);
@@ -130,7 +130,7 @@ public sealed class GridStasisTest
             {
                 Assert.That(stasis.Draining, Is.False, "The drain never finished.");
                 Assert.That(stasis.Grids, Is.Empty, "Grids are still watched with stasis off.");
-                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse) || Paused(entMan, newcomer), Is.False, "Turning stasis off left things paused.");
+                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Goat) || Paused(entMan, newcomer), Is.False, "Turning stasis off left things paused.");
             });
         }
         finally
@@ -289,7 +289,7 @@ public sealed class GridStasisTest
             await server.WaitAssertion(() =>
             {
                 Assert.That(stasis.Wake(wreck.Grid, TimeSpan.FromSeconds(2)), Is.True);
-                Assert.That(Paused(entMan, wreck.Mouse), Is.False, "Wake left things paused.");
+                Assert.That(Paused(entMan, wreck.Goat), Is.False, "Wake left things paused.");
             });
             await Look(pair);
             Assert.That(stasis.IsInStasis(wreck.Grid), Is.False, "The grid slept inside its hold.");
@@ -373,7 +373,7 @@ public sealed class GridStasisTest
             await server.WaitAssertion(() =>
             {
                 Assert.That(Paused(entMan, wreck.Item), Is.True, "Waking unpaused an item on a paused map.");
-                Assert.That(Paused(entMan, wreck.Mouse), Is.True, "Waking unpaused a mouse on a paused map.");
+                Assert.That(Paused(entMan, wreck.Goat), Is.True, "Waking unpaused a goat on a paused map.");
             });
         }
         finally
@@ -426,7 +426,7 @@ public sealed class GridStasisTest
             await server.WaitAssertion(() =>
             {
                 Assert.That(stasis.Grids[wreck.Grid].State, Is.EqualTo(WGGridStasisState.Awake), "A wreck woken from afar never finished waking.");
-                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "Something stayed paused.");
+                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Goat), Is.False, "Something stayed paused.");
             });
         }
         finally
@@ -494,7 +494,7 @@ public sealed class GridStasisTest
         }
     }
 
-    /// <summary>A square hull with an anchored wall, a loose item and a mouse on it; call on the server thread.</summary>
+    /// <summary>A square hull with an anchored wall, a loose item and a goat on it; call on the server thread.</summary>
     private static Wreck BuildWreck(TestPair pair, MapId mapId, Vector2 position)
     {
         var entMan = pair.Server.EntMan;
@@ -509,8 +509,8 @@ public sealed class GridStasisTest
         maps.SetTiles(grid.Owner, grid.Comp, tiles);
         var wall = entMan.SpawnEntity("WallSolid", new EntityCoordinates(grid.Owner, new Vector2(4.5f, 4.5f)));
         var item = entMan.SpawnEntity("SheetSteel1", new EntityCoordinates(grid.Owner, new Vector2(2.5f, 2.5f)));
-        var mouse = entMan.SpawnEntity("MobMouse", new EntityCoordinates(grid.Owner, new Vector2(3.5f, 2.5f)));
-        return new Wreck(grid.Owner, wall, item, mouse);
+        var goat = entMan.SpawnEntity("MobGoat", new EntityCoordinates(grid.Owner, new Vector2(3.5f, 2.5f)));
+        return new Wreck(grid.Owner, wall, item, goat);
     }
 
     /// <summary>Docks two hulls through a port on each.</summary>
