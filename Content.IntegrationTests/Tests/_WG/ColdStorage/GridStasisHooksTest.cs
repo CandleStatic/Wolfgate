@@ -3,11 +3,16 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Content.IntegrationTests.Pair;
+using Content.Server._Mono.NPC.HTN;
 using Content.Server._WG.ColdStorage;
 using Content.Server._WG.EntityCensus;
+using Content.Server._WG.NpcCrew;
 using Content.Server._WG.Tether;
+using Content.Server._WG.TradeGoods.Components;
+using Content.Server.Ghost.Roles.Components;
 using Content.Shared._NF.Shipyard.Components;
 using Content.Shared._WG.Explosion;
+using Content.Shared._WG.Lattice;
 using Content.Shared.CCVar;
 using Robust.Server.Physics;
 using Robust.Shared.Containers;
@@ -29,7 +34,7 @@ public sealed class GridStasisHooksTest
 
     private sealed record Wreck(EntityUid Grid, EntityUid Item, EntityUid Mouse);
 
-    /// <summary>Spawn points, docks, cryo pods and a deed holder inside a paused container stay awake on a grid in stasis.</summary>
+    /// <summary>Spawn points, docks, cryo pods, a ghost role and a deed holder inside a paused container stay awake on a grid in stasis.</summary>
     [Test]
     public async Task ExemptClassesStayAwakeOnAGridInStasis()
     {
@@ -39,7 +44,7 @@ public sealed class GridStasisHooksTest
         var stasis = server.System<WGGridStasisSystem>();
         var map = await pair.CreateTestMap();
         Wreck wreck = default!;
-        EntityUid spawn = default, dock = default, pod = default, unit = default, card = default;
+        EntityUid spawn = default, dock = default, pod = default, unit = default, card = default, role = default;
 
         await Enable(pair);
         await server.WaitPost(() =>
@@ -50,6 +55,9 @@ public sealed class GridStasisHooksTest
             entMan.System<SharedTransformSystem>().Unanchor(dock);
             pod = entMan.SpawnEntity("CryoPod", new EntityCoordinates(wreck.Grid, new Vector2(3.5f, 3.5f)));
             unit = entMan.SpawnEntity("CryogenicSleepUnit", new EntityCoordinates(wreck.Grid, new Vector2(1.5f, 1.5f)));
+
+            role = entMan.SpawnEntity("MobMouse", new EntityCoordinates(wreck.Grid, new Vector2(3.5f, 1.5f)));
+            entMan.EnsureComponent<GhostRoleComponent>(role);
 
             card = entMan.SpawnEntity("PassengerIDCard", new EntityCoordinates(wreck.Grid, new Vector2(2.5f, 2.5f)));
             entMan.AddComponent<ShuttleDeedComponent>(card);
@@ -71,6 +79,7 @@ public sealed class GridStasisHooksTest
                     Assert.That(Paused(entMan, dock), Is.False, "A dock was paused.");
                     Assert.That(Paused(entMan, pod), Is.False, "A cryo pod was paused.");
                     Assert.That(Paused(entMan, unit), Is.False, "A cryo sleep unit was paused.");
+                    Assert.That(Paused(entMan, role), Is.False, "A ghost role was paused, which takes it off the list.");
                     Assert.That(Paused(entMan, wreck.Mouse), Is.True, "An ordinary mob stayed awake.");
                 });
             });
@@ -187,15 +196,85 @@ public sealed class GridStasisHooksTest
                 entMan.EventBus.RaiseEvent(EventSource.Local, ref blast);
 
                 Assert.That(stasis.IsInStasis(wreck.Grid), Is.False, "A blast left the grid in stasis.");
-                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "A blast left things paused.");
             });
 
             await Look(pair);
+            Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "A blast left things paused.");
             Assert.That(stasis.IsInStasis(wreck.Grid), Is.False, "The grid slept inside the hold a blast gives it.");
         }
         finally
         {
             await server.WaitPost(() => server.CfgMan.SetCVar(WGStasisCVars.Enabled, false));
+        }
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// An anchor of the Lattice, a ship being flown and one that was just hit all stay awake with nobody near, and a
+    /// point of interest sleeps only with the stations.
+    /// </summary>
+    [Test]
+    public async Task WhatTheSectorNeedsOrFightsStaysAwake()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Dirty = true });
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var stasis = server.System<WGGridStasisSystem>();
+        var map = await pair.CreateTestMap();
+        Wreck anchor = default!, flown = default!, hit = default!, poi = default!, idle = default!;
+
+        await Enable(pair);
+        await server.WaitPost(() =>
+        {
+            anchor = BuildWreck(pair, map.MapId, new Vector2(0f, 1000f));
+            entMan.EnsureComponent<WGLatticeAnchorComponent>(anchor.Item);
+            flown = BuildWreck(pair, map.MapId, new Vector2(400f, 1000f));
+            entMan.EnsureComponent<ShipTargetingComponent>(flown.Mouse);
+            hit = BuildWreck(pair, map.MapId, new Vector2(800f, 1000f));
+            poi = BuildWreck(pair, map.MapId, new Vector2(1200f, 1000f));
+            entMan.EnsureComponent<WGTradeStationComponent>(poi.Grid);
+            idle = BuildWreck(pair, map.MapId, new Vector2(1600f, 1000f));
+
+            // Hit while it is still awake.
+            var ev = new WGCrewHullHitEvent(hit.Grid, flown.Grid);
+            entMan.EventBus.RaiseLocalEvent(hit.Grid, ref ev, true);
+        });
+
+        try
+        {
+            await Look(pair, 4);
+            await server.WaitAssertion(() =>
+            {
+                Assert.Multiple(() =>
+                {
+                    Assert.That(stasis.IsInStasis(idle.Grid), Is.True, "Precondition: an ordinary wreck sleeps.");
+                    Assert.That(stasis.IsInStasis(anchor.Grid), Is.False, "A grid holding up the Lattice went to sleep.");
+                    Assert.That(stasis.IsInStasis(flown.Grid), Is.False, "A ship firing its guns went to sleep.");
+                    Assert.That(stasis.IsInStasis(hit.Grid), Is.False, "A hull went to sleep just after it was hit.");
+                    Assert.That(stasis.IsInStasis(poi.Grid), Is.False, "A point of interest slept with stations left out.");
+                });
+
+                // The fight is over.
+                entMan.RemoveComponent<ShipTargetingComponent>(flown.Mouse);
+                server.CfgMan.SetCVar(WGStasisCVars.Stations, true);
+            });
+
+            await Look(pair, 4);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(stasis.IsInStasis(flown.Grid), Is.True, "A ship nobody flies any more stayed awake.");
+                Assert.That(stasis.IsInStasis(poi.Grid), Is.True, "A point of interest stayed awake with stations let in.");
+                Assert.That(stasis.IsInStasis(anchor.Grid), Is.False, "Letting stations in put the Lattice to sleep.");
+            });
+        }
+        finally
+        {
+            await server.WaitPost(() =>
+            {
+                server.CfgMan.SetCVar(WGStasisCVars.Stations, false);
+                server.CfgMan.SetCVar(WGStasisCVars.Enabled, false);
+            });
         }
 
         await pair.CleanReturnAsync();

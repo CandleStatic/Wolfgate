@@ -2,8 +2,10 @@ using Content.Server._WG.AsteroidMining;
 using Content.Server._WG.Dormancy;
 using Content.Server._WG.Encounters.Components;
 using Content.Server._WG.NpcCrew.Components;
+using Content.Server._WG.TradeGoods.Components;
 using Content.Server.Power.Components;
 using Content.Shared._NF.Shipyard.Components;
+using Content.Shared._WG.Lattice;
 using Content.Shared._WG.Vehicles.Core;
 using Content.Shared.Power.Components;
 using Content.Shared.Shuttles.Components;
@@ -21,9 +23,20 @@ public sealed partial class WGGridStasisSystem
     private readonly HashSet<Entity<ApcComponent>> _apcs = new();
     private readonly HashSet<Entity<PowerSupplierComponent>> _suppliers = new();
 
+    /// <summary>Grids holding up the Lattice, which reads every anchor and relay in the sector wherever players are.</summary>
+    private readonly HashSet<EntityUid> _anchored = new();
+
     /// <summary>Starts watching new grids and refreshes what decides each one's policy, which rarely changes.</summary>
     private void RefreshRegistry()
     {
+        _anchored.Clear();
+        var anchors = AllEntityQuery<WGLatticeAnchorComponent, TransformComponent>();
+        while (anchors.MoveNext(out _, out _, out var anchorXform))
+        {
+            if (anchorXform.GridUid is { } held)
+                _anchored.Add(held);
+        }
+
         var query = AllEntityQuery<MapGridComponent, TransformComponent>();
         while (query.MoveNext(out var uid, out _, out var xform))
         {
@@ -37,7 +50,8 @@ public sealed partial class WGGridStasisSystem
     /// <summary>What may happen to a grid by where it is and who owns it.</summary>
     public WGStasisPolicy PolicyOf(EntityUid grid, TransformComponent xform)
     {
-        // Planets and anything standing on one are Dormancy's; a jump, a vehicle's cabin and a rock are never worth it.
+        // Planets and anything standing on one are Dormancy's; a jump, a vehicle's cabin and a rock are never worth it,
+        // and an anchor asleep would count as lost.
         if (xform.MapUid is not { } map
             || map == grid
             || xform.ParentUid != map
@@ -45,7 +59,9 @@ public sealed partial class WGGridStasisSystem
             || HasComp<FTLMapComponent>(map)
             || HasComp<VehicleInteriorLinkComponent>(map)
             || HasComp<VehicleInteriorComponent>(grid)
-            || HasComp<WGAsteroidGridComponent>(grid))
+            || HasComp<WGAsteroidGridComponent>(grid)
+            || HasComp<WGLatticeAnchorStationComponent>(grid)
+            || _anchored.Contains(grid))
             return WGStasisPolicy.Never;
 
         if (HasComp<WGEncounterGridComponent>(grid) || HasComp<WGCrewShipProfileComponent>(grid))
@@ -57,10 +73,13 @@ public sealed partial class WGGridStasisSystem
         return HasComp<ShuttleDeedComponent>(grid) ? WGStasisPolicy.PlayerShip : WGStasisPolicy.Ownerless;
     }
 
-    /// <summary>A station's grid. A bought ship may be its own station for late joins, but its deed makes it a ship.</summary>
+    /// <summary>
+    /// A station's grid, or a point of interest's, most of which are no station. A bought ship may be its own station for
+    /// late joins, but its deed makes it a ship.
+    /// </summary>
     private bool IsStation(EntityUid grid)
     {
-        return HasComp<StationMemberComponent>(grid) && !HasComp<ShuttleDeedComponent>(grid);
+        return (HasComp<StationMemberComponent>(grid) || HasComp<WGTradeStationComponent>(grid)) && !HasComp<ShuttleDeedComponent>(grid);
     }
 
     /// <summary>

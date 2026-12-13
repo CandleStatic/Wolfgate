@@ -53,8 +53,14 @@ public sealed partial class WGGridStasisSystem
 
     private void OnPlayerAttached(PlayerAttachedEvent args)
     {
-        if (_enabled && _xformQuery.TryComp(args.Entity, out var xform) && xform.GridUid is { } grid)
-            WakeSleeping(grid, DefaultHold);
+        if (!_enabled || !_xformQuery.TryComp(args.Entity, out var xform) || xform.GridUid is not { } grid)
+            return;
+
+        // The body answers its player at once; the rest of the grid follows over the next ticks.
+        if (_grids.TryGetValue(grid, out var rec) && rec.State != WGGridStasisState.Awake && !OnPausedMap(rec))
+            _stash.WakeEntity(args.Entity);
+
+        WakeSoon(grid, DefaultHold, "player");
     }
 
     /// <summary>A blast wakes the grids near its epicentre; a silent one raises no shockwave and is not covered.</summary>
@@ -69,7 +75,7 @@ public sealed partial class WGGridStasisSystem
             ref _found, approx: true, includeMap: false);
         foreach (var grid in _found)
         {
-            WakeSleeping(grid.Owner, AttackHold);
+            WakeSoon(grid.Owner, AttackHold, "attack");
         }
 
         _found.Clear();
@@ -77,25 +83,43 @@ public sealed partial class WGGridStasisSystem
 
     private void OnHullHit(ref WGCrewHullHitEvent args)
     {
-        WakeSleeping(args.Grid, AttackHold);
+        WakeSoon(args.Grid, AttackHold, "attack");
     }
 
     private void OnShieldAttacked(ref WGShipShieldAttackedEvent args)
     {
-        WakeSleeping(args.Grid, AttackHold);
+        WakeSoon(args.Grid, AttackHold, "attack");
     }
 
     private void OnShipCollision(ref WGShipCollisionEvent args)
     {
-        WakeSleeping(args.Grid, AttackHold);
-        WakeSleeping(args.Other, AttackHold);
+        WakeSoon(args.Grid, AttackHold, "attack");
+        WakeSoon(args.Other, AttackHold, "attack");
     }
 
-    /// <summary>Wakes a grid only if it is in stasis, so an awake one gains no hold.</summary>
-    private void WakeSleeping(EntityUid grid, TimeSpan hold)
+    /// <summary>
+    /// Keeps a grid awake for a while, and starts waking one that isn't: urgently, but within
+    /// <see cref="UrgentCeilingMs"/> a tick, so a shot at a sleeping station is no stall.
+    /// </summary>
+    private void WakeSoon(EntityUid grid, TimeSpan hold, string reason)
     {
-        if (IsInStasis(grid))
-            Wake(grid, hold);
+        if (!_enabled)
+            return;
+
+        Hold(grid, hold);
+        if (!_grids.TryGetValue(grid, out var rec))
+            return;
+
+        switch (rec.State)
+        {
+            case WGGridStasisState.Pausing:
+            case WGGridStasisState.Paused:
+                BeginWaking(rec, true, reason);
+                break;
+            case WGGridStasisState.Waking:
+                rec.Urgent = true;
+                break;
+        }
     }
 
     /// <summary>With stasis off, drops the pins and holds of deleted grids, which nothing else would.</summary>

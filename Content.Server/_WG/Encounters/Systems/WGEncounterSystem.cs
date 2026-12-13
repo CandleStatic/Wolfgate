@@ -991,7 +991,8 @@ public sealed partial class WGEncounterSystem : EntitySystem
         _livingGroups.Clear();
         _livingAboard.Clear();
         _livingEngineers.Clear();
-        var crew = EntityQueryEnumerator<WGCrewComponent, TransformComponent>();
+        // Paused crew count: a ship in stasis still has its crew.
+        var crew = AllEntityQuery<WGCrewComponent, TransformComponent>();
         while (crew.MoveNext(out var uid, out var member, out var xform))
         {
             if (!_mobs.IsAlive(uid))
@@ -1189,7 +1190,7 @@ public sealed partial class WGEncounterSystem : EntitySystem
         if (_crewIndexed)
             return _livingEngineers.Contains(ship.Group);
 
-        var engineers = EntityQueryEnumerator<WGCrewEngineerComponent, WGCrewComponent>();
+        var engineers = AllEntityQuery<WGCrewEngineerComponent, WGCrewComponent>();
         while (engineers.MoveNext(out var uid, out _, out var member))
         {
             if (member.Group == ship.Group && _mobs.IsAlive(uid))
@@ -1208,7 +1209,7 @@ public sealed partial class WGEncounterSystem : EntitySystem
         if (_crewIndexed)
             return anywhere ? _livingGroups.Contains(ship.Group) : _livingAboard.Contains((ship.Group, ship.Grid));
 
-        var crew = EntityQueryEnumerator<WGCrewComponent, TransformComponent>();
+        var crew = AllEntityQuery<WGCrewComponent, TransformComponent>();
         while (crew.MoveNext(out var uid, out var member, out var xform))
         {
             if (member.Group == ship.Group && (anywhere || xform.GridUid == ship.Grid) && _mobs.IsAlive(uid))

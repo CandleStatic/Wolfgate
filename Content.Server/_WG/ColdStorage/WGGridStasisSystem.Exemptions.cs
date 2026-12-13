@@ -1,4 +1,5 @@
 using Content.Server._NF.CryoSleep;
+using Content.Server.Ghost.Roles.Components;
 using Content.Server.Shuttles.Components;
 using Content.Server.Spawners.Components;
 using Content.Shared._NF.Shipyard.Components;
@@ -26,7 +27,7 @@ public sealed partial class WGGridStasisSystem
 
     private readonly HashSet<EntityUid> _skipped = new();
 
-    /// <summary>Docks, spawn points, cryo pods, minded bodies and deed holders: things that answer to players or the round while their grid sleeps.</summary>
+    /// <summary>Docks, spawn points, cryo pods, ghost roles, minded bodies and deed holders: things that answer to players or the round while their grid sleeps.</summary>
     private Exemption ExemptionOf(EntityUid uid)
     {
         if (HasComp<DockingComponent>(uid)
@@ -36,6 +37,7 @@ public sealed partial class WGGridStasisSystem
             || HasComp<CryoSleepComponent>(uid)
             || HasComp<CryoSleepFallbackComponent>(uid)
             || HasComp<CryoPodComponent>(uid)
+            || HasComp<GhostRoleComponent>(uid)
             || _mobQuery.HasComp(uid) && TryComp<MindContainerComponent>(uid, out var mind) && mind.HasMind)
             return Exemption.Tree;
 

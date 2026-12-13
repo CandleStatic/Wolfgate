@@ -293,7 +293,7 @@ public sealed partial class WGSiteStashSystem : EntitySystem
             region.Paused.Add(uid);
     }
 
-    /// <summary>Puts one entity's body to sleep and pauses it; false if it is going or paused already, by its map or anyone else.</summary>
+    /// <summary>Pauses one entity, which puts its body to sleep; false if it is going or paused already, by its map or anyone else.</summary>
     public bool PauseEntity(EntityUid uid)
     {
         if (!_metaQuery.TryComp(uid, out var meta) || meta.EntityLifeStage >= EntityLifeStage.Terminating || meta.EntityPaused)
@@ -310,14 +310,18 @@ public sealed partial class WGSiteStashSystem : EntitySystem
                 proximity.NextVisualUpdate = Farthest;
         }
 
-        // Physics ignores pausing, so an awake body would keep its contacts in the solver forever.
-        if (_physicsQuery.TryComp(uid, out var body) && body.Awake && !body.IgnorePaused)
+        // The pause puts an awake body to sleep and has it woken again after, so nothing on a belt is left lying on it.
+        var awake = _physicsQuery.TryComp(uid, out var body) && body.Awake && !body.IgnorePaused;
+        _meta.SetEntityPaused(uid, true, meta);
+        if (awake)
         {
-            _physics.SetAwake((uid, body), false);
             BodiesSlept++;
+
+            // With physics.sleep_paused_bodies off it would keep its contacts in the solver for the whole pause.
+            if (body!.Awake)
+                _physics.SetAwake((uid, body), false);
         }
 
-        _meta.SetEntityPaused(uid, true, meta);
         return true;
     }
 

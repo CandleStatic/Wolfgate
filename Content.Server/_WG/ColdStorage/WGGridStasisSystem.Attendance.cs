@@ -1,4 +1,5 @@
 using System.Numerics;
+using Content.Server._Mono.NPC.HTN;
 using Content.Server.Shuttles.Components;
 using Content.Shared._WG.Vehicles.Core;
 using Content.Shared.Mind;
@@ -11,7 +12,7 @@ namespace Content.Server._WG.ColdStorage;
 
 /// <summary>
 /// Who attends which grid: viewers (bodies, ghosts, camera eyes and announced arrivals) found through each map's grid
-/// tree, bodies with a mind aboard, and the docked grids of an attended one.
+/// tree, bodies with a mind aboard, a hull flying or fighting by itself, and the docked grids of an attended one.
 /// </summary>
 public sealed partial class WGGridStasisSystem
 {
@@ -98,6 +99,22 @@ public sealed partial class WGGridStasisSystem
                 owned = occupant.Vehicle;
 
             if (_xformQuery.TryComp(owned, out var xform) && xform.GridUid is { } grid)
+                _distances[grid] = 0f;
+        }
+
+        // Something is flying it or firing its guns: a ship doesn't freeze mid-fight for want of an audience. One asleep
+        // already is paused, so these queries pass it over.
+        var steerers = EntityQueryEnumerator<ShipSteererComponent, TransformComponent>();
+        while (steerers.MoveNext(out _, out _, out var xform))
+        {
+            if (xform.GridUid is { } grid)
+                _distances[grid] = 0f;
+        }
+
+        var gunners = EntityQueryEnumerator<ShipTargetingComponent, TransformComponent>();
+        while (gunners.MoveNext(out _, out _, out var xform))
+        {
+            if (xform.GridUid is { } grid)
                 _distances[grid] = 0f;
         }
 

@@ -178,14 +178,19 @@ public sealed partial class WGGridStasisSystem : EntitySystem
             return false;
         }
 
-        var until = _timing.CurTime + (hold ?? DefaultHold);
-        if (!_holds.TryGetValue(grid, out var held) || held < until)
-            _holds[grid] = until;
-
+        Hold(grid, hold ?? DefaultHold);
         if (_grids.TryGetValue(grid, out var rec))
             WakeWhole(rec, "call");
 
         return true;
+    }
+
+    /// <summary>Keeps a grid from sleeping for at least this long from now.</summary>
+    private void Hold(EntityUid grid, TimeSpan hold)
+    {
+        var until = _timing.CurTime + hold;
+        if (!_holds.TryGetValue(grid, out var held) || held < until)
+            _holds[grid] = until;
     }
 
     /// <summary>Marks a grid busy for a reason: it can't enter stasis while any pin is held, and wakes now if it is in it.</summary>
@@ -365,12 +370,16 @@ public sealed partial class WGGridStasisSystem : EntitySystem
     /// <summary>Records this tick's time against the worst tick.</summary>
     private void NoteTick()
     {
-        var ms = _watch.Elapsed.TotalMilliseconds;
+        Note(_watch.Elapsed.TotalMilliseconds, _tickWork);
+    }
+
+    private void Note(double ms, string work)
+    {
         _sampleWorst = Math.Max(_sampleWorst, ms);
         if (ms > WorstTickMs)
         {
             WorstTickMs = ms;
-            WorstTickWork = _tickWork;
+            WorstTickWork = work;
         }
     }
 
@@ -570,8 +579,12 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         var announce = rec.State != WGGridStasisState.Waking;
         if (announce)
             WakesCounter.WithLabels(reason).Inc();
+
+        // Mostly called from outside this system's own update, where nothing else times it.
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         WakeFrom(rec, 0);
         FinishWaking(rec);
+        Note(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, $" wake {rec.Grid} whole ({reason});");
         if (announce)
             RaiseChanged(rec.Grid, false);
     }

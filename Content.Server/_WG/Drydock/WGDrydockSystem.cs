@@ -1048,6 +1048,8 @@ public sealed partial class WGDrydockSystem : EntitySystem
     private void OnJobShutdown(Entity<WGDrydockJobComponent> ent, ref ComponentShutdown args)
     {
         _stasis.Unpin(ent.Comp.Ship, $"drydock {ent.Owner}");
+        if (ent.Comp.Berth is { } berth)
+            _stasis.Unpin(berth, $"drydock {ent.Owner}");
     }
 
     /// <summary>Starts a paid job: queues its items, then deploys the cranes over the ship.</summary>
@@ -1063,6 +1065,9 @@ public sealed partial class WGDrydockSystem : EntitySystem
         var job = AddComp<WGDrydockJobComponent>(console);
         job.Ship = ship;
         _stasis.Pin(ship, $"drydock {console}");
+        job.Berth = Transform(console).GridUid;
+        if (job.Berth is { } berth)
+            _stasis.Pin(berth, $"drydock {console}");
         job.Payer = payer;
         job.PaidInMaterials = paidInMaterials;
         job.Voucher = voucher;
