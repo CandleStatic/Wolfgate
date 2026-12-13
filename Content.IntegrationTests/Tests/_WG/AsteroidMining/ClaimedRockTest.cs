@@ -38,7 +38,7 @@ public sealed class ClaimedRockTest
             em.EnsureComponent<DebrisFeaturePlacerControllerComponent>(chunk);
 
             var maps = server.System<SharedMapSystem>();
-            var grid = server.ResolveDependency<IMapManager>().CreateGridEntity(map.MapId);
+            var grid = maps.CreateGridEntity(map.MapId);
             rock = grid.Owner;
             server.System<SharedTransformSystem>().SetWorldPosition(rock, new System.Numerics.Vector2(200f, 0f));
             em.EnsureComponent<ClaimableGridComponent>(rock);
