@@ -198,9 +198,17 @@ public sealed class WGFeedbackBatch1213BodiesTest : WolfmedGameTest
 
             var loaded = Rounds();
             Assert.That(loaded, Is.GreaterThan(1));
-            SEntMan.EventBus.RaiseLocalEvent(gun,
-                new TakeAmmoEvent(1, new List<(EntityUid? Entity, IShootable Shootable)>(), map.GridCoords, null, true));
+            var fired = new List<(EntityUid? Entity, IShootable Shootable)>();
+            SEntMan.EventBus.RaiseLocalEvent(gun, new TakeAmmoEvent(1, fired, map.GridCoords, null, true));
             Assert.That(Rounds(), Is.EqualTo(loaded - 1), "The spent casing still counts as a round.");
+
+            // Gone in the same tick: a connected client errors on a round that was made and fired in one.
+            foreach (var (bullet, _) in fired)
+            {
+                SEntMan.DeleteEntity(bullet);
+            }
+
+            SEntMan.DeleteEntity(gun);
         });
     }
 
