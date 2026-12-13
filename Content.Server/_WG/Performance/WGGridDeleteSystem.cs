@@ -115,10 +115,7 @@ public sealed partial class WGGridDeleteSystem : EntitySystem
         }
     }
 
-    /// <summary>
-    /// Puts the noted ghosts back where they were, now that the grid has left. One deleted with the grid would be
-    /// respawned by its mind.
-    /// </summary>
+    /// <summary>Puts the noted ghosts back where they were once the grid has left, so none is deleted with it.</summary>
     private void LeaveGhosts(EntityUid? map)
     {
         if (map is { } target && !TerminatingOrDeleted(target) && !IsGraveyard(target))
@@ -200,10 +197,7 @@ public sealed partial class WGGridDeleteSystem : EntitySystem
         CheckStalled();
     }
 
-    /// <summary>
-    /// Deletes the grid at the head of the queue outright once it has stopped shrinking, because whatever keeps
-    /// spawning on it would otherwise hold up every grid behind it for the rest of the round.
-    /// </summary>
+    /// <summary>Deletes the grid being emptied whole once it stops shrinking, so it can't hold up those behind it.</summary>
     private void CheckStalled()
     {
         if (!_queue.TryPeek(out var grid) || !TryComp(grid, out TransformComponent? xform))

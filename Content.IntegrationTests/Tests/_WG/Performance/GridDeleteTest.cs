@@ -77,10 +77,7 @@ public sealed class GridDeleteTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>
-    /// A ghost aboard is left where it was, and one whose body goes with the hull is not put back on it. Either used to
-    /// respawn on the hull each time it was deleted, so the hull and every one queued behind it stayed for good.
-    /// </summary>
+    /// <summary>Neither a ghost aboard nor the ghost of a body deleted with the hull keeps the hull from going.</summary>
     [Test]
     public async Task GhostsAboardDontHoldUpTheQueue()
     {

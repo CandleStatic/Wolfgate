@@ -313,7 +313,8 @@ public sealed partial class BluespaceErrorRule : StationEventSystem<BluespaceErr
                 // Deletion has to happen before grid traversal re-parents players.
                 // WOLFGATE(Performance) START: a dungeon of 20,000 to 30,000 entities stalled the server for half a second, so it goes over several ticks
                 // Del(gridUid);
-                if (!_wgGridDelete.TryQueueDel(gridUid))
+                // One still on the map it generates on goes at once: its job would delete whatever map it finds the grid on.
+                if (component.MapsUid.Contains(Transform(gridUid).MapID) || !_wgGridDelete.TryQueueDel(gridUid))
                     Del(gridUid);
                 // WOLFGATE END
 
