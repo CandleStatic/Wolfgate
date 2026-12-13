@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Server._WG.EngineCompat;
 using Content.Server.Atmos.Components;
 using Robust.Shared.Map.Components;
 
@@ -21,6 +22,7 @@ public sealed partial class WGAtmosFixMarkerSystem : EntitySystem
 {
     [Dependency] private SharedMapSystem _map = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
+    [Dependency] private WGGridSplitOriginSystem _splitOrigin = default!;
 
     public override void Initialize()
     {
@@ -44,17 +46,31 @@ public sealed partial class WGAtmosFixMarkerSystem : EntitySystem
     {
         foreach (var piece in args.NewGrids)
         {
-            if (!TryComp(piece, out MapGridComponent? grid))
+            // A piece numbers its tiles from its own middle, not as the grid it left did.
+            if (!TryComp(piece, out MapGridComponent? grid) || !_splitOrigin.TryGetOffset(piece, ent, out var offset))
                 continue;
 
             foreach (var (tile, mode) in ent.Comp.Modes.ToArray())
             {
-                if (!_map.TryGetTileRef(piece, grid, tile, out var tileRef) || tileRef.Tile.IsEmpty)
+                if (!_map.TryGetTileRef(piece, grid, tile - offset, out var tileRef) || tileRef.Tile.IsEmpty)
                     continue;
 
-                EnsureComp<WGAtmosFixTilesComponent>(piece).Modes[tile] = mode;
+                EnsureComp<WGAtmosFixTilesComponent>(piece).Modes[tile - offset] = mode;
                 ent.Comp.Modes.Remove(tile);
             }
+        }
+    }
+
+    /// <summary>Gives a hull the modes of a section merged back into it, at the section's place on the hull.</summary>
+    public void Carry(WGAtmosFixTilesComponent? section, EntityUid hull, Vector2i offset)
+    {
+        if (section == null || section.Modes.Count == 0)
+            return;
+
+        var modes = EnsureComp<WGAtmosFixTilesComponent>(hull).Modes;
+        foreach (var (tile, mode) in section.Modes)
+        {
+            modes[tile + offset] = mode;
         }
     }
 }

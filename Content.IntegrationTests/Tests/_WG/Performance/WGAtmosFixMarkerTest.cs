@@ -1,9 +1,11 @@
 #nullable enable
+using Content.Server._WG.EngineCompat;
 using Content.Server._WG.Performance;
 using Content.Server.Atmos.Components;
 using Content.Server.Atmos.EntitySystems;
 using Content.Shared.Atmos;
 using System.Collections.Generic;
+using Robust.Shared;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
@@ -61,6 +63,67 @@ public sealed class WGAtmosFixMarkerTest
                     Is.EqualTo(Atmospherics.OxygenMolesStandard).Within(0.01f), "an unmarked tile should get air");
             });
 
+            entMan.DeleteEntity(grid);
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>A piece broken off takes its own tiles' modes, though it numbers them anew, and leaves the hull its own.</summary>
+    [Test]
+    public async Task ABrokenOffPieceTakesItsOwnModes()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var maps = server.System<SharedMapSystem>();
+        var testMap = await pair.CreateTestMap();
+
+        await server.WaitAssertion(() =>
+        {
+            server.CfgMan.SetCVar(CVars.GridSplitting, true);
+            var gridEnt = maps.CreateGridEntity(testMap.MapId);
+            var grid = gridEnt.Owner;
+            server.System<SharedTransformSystem>().SetWorldPosition(grid, new System.Numerics.Vector2(300f, 300f));
+            for (var x = 0; x < 7; x++)
+            {
+                maps.SetTile(grid, gridEnt.Comp, new Vector2i(x, 0), testMap.Tile.Tile);
+            }
+
+            var modes = entMan.EnsureComponent<WGAtmosFixTilesComponent>(grid).Modes;
+            for (var x = 0; x < 7; x++)
+            {
+                modes[new Vector2i(x, 0)] = x + 1;
+            }
+
+            maps.SetTile(grid, gridEnt.Comp, new Vector2i(3, 0), Tile.Empty);
+
+            var piece = EntityUid.Invalid;
+            var offset = Vector2i.Zero;
+            var query = entMan.EntityQueryEnumerator<WGGridSplitOriginComponent>();
+            while (query.MoveNext(out var uid, out var origin))
+            {
+                if (origin.Source == grid)
+                    (piece, offset) = (uid, origin.Offset);
+            }
+
+            Assert.That(piece, Is.Not.EqualTo(EntityUid.Invalid), "cutting the middle tile should split the grid");
+            Assert.That(offset, Is.Not.EqualTo(Vector2i.Zero), "the piece kept the old numbering, so this test shows nothing");
+            var taken = entMan.GetComponent<WGAtmosFixTilesComponent>(piece).Modes;
+            Assert.That(taken, Has.Count.EqualTo(3));
+            foreach (var (tile, mode) in taken)
+            {
+                Assert.That(mode, Is.EqualTo((tile + offset).X + 1), $"tile {tile} of the piece has another tile's mode");
+                Assert.That(modes, Does.Not.ContainKey(tile + offset), "the hull should not keep a mode for a tile it lost");
+            }
+
+            server.System<WGAtmosFixMarkerSystem>().Carry(entMan.GetComponent<WGAtmosFixTilesComponent>(piece), grid, offset);
+            foreach (var (tile, mode) in taken)
+            {
+                Assert.That(modes[tile + offset], Is.EqualTo(mode), "a section put back should bring its modes");
+            }
+
+            entMan.DeleteEntity(piece);
             entMan.DeleteEntity(grid);
         });
 

@@ -408,8 +408,8 @@ more than the players: 837 ms/s at 103 players and 815,000 entities, 737 at 142 
 what they are.
 
 - Atmos fix markers, 18,600 (`WGAtmosFixMarkerSystem`): only `fixgridatmos` reads them. One is deleted as its grid
-  enters play and its mode kept in the grid's `WGAtmosFixTilesComponent`, which the command reads as well. Maps being
-  edited keep theirs.
+  enters play and its mode kept in the grid's `WGAtmosFixTilesComponent`, which the command reads as well and which a
+  piece that breaks off or is put back takes along. Maps being edited keep theirs.
 - Planet edges, 18,000: a rim of rock tiles in place of one wall entity a tile (see the Planets README).
 - World chunks, 39,800: an unloaded chunk with no rocks left goes after 3 minutes, not 10.
 - Corruption (`WGCorruptionSystem.Park`): a tile that a ward, scorched ground, a full hull or its Monolith's limit stops

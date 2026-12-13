@@ -7,6 +7,7 @@ using Content.Server.Shuttles.Systems;
 using Content.Shared._CE.ZLevels.Core.Components;
 using Content.Shared._WG.CCVar;
 using Content.Shared._WG.Planets;
+using Robust.Server.GameStates;
 using Robust.Shared.Configuration;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
@@ -24,6 +25,7 @@ public sealed partial class WGPlanetBoundsSystem : EntitySystem
 {
     [Dependency] private IConfigurationManager _cfg = default!;
     [Dependency] private IPrototypeManager _proto = default!;
+    [Dependency] private PvsOverrideSystem _pvs = default!;
     [Dependency] private RestrictedRangeSystem _restricted = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private ShuttleSystem _shuttle = default!;
@@ -98,12 +100,21 @@ public sealed partial class WGPlanetBoundsSystem : EntitySystem
 
         // Only where someone can walk: a hull in the air is turned back by the drag sweep instead.
         var barrier = args.Surface.BoundaryTile != null ? radius - RimWidth : radius;
-        _restricted.CreateBoundary(new EntityCoordinates(args.Ground, centre), barrier);
+        RingLayer(args.Ground, centre, barrier);
 
         foreach (var layer in network.LowerLayers)
         {
-            _restricted.CreateBoundary(new EntityCoordinates(layer, centre), barrier);
+            RingLayer(layer, centre, barrier);
         }
+    }
+
+    /// <summary>
+    /// Puts the barrier round a layer and sends it to everyone. It is one entity at the world's centre, out of PVS from
+    /// its own edge, and a client that doesn't have it walks onto the rim and is snapped back.
+    /// </summary>
+    private void RingLayer(EntityUid layer, Vector2 centre, float radius)
+    {
+        _pvs.AddGlobalOverride(_restricted.CreateBoundary(new EntityCoordinates(layer, centre), radius));
     }
 
     /// <summary>A hull that jumps onto a bounded layer comes out inside the circle.</summary>
