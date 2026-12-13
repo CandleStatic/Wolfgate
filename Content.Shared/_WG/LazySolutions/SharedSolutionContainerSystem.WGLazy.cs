@@ -3,6 +3,7 @@ using Content.Shared.Chemistry.Components;
 using Content.Shared.Chemistry.Components.SolutionManager;
 using Content.Shared.FixedPoint;
 using Content.Shared.Kitchen.Components;
+using Robust.Shared.Containers;
 
 namespace Content.Shared.Chemistry.EntitySystems;
 
@@ -58,6 +59,8 @@ public abstract partial class SharedSolutionContainerSystem
         if (waiting == null)
             return null;
 
+        // Making a solution gave its owner one of these, and whatever walks an item's containers counts on it.
+        EnsureComp<ContainerManagerComponent>(entity);
         foreach (var name in waiting.Keys)
         {
             prototypes.Remove(name);

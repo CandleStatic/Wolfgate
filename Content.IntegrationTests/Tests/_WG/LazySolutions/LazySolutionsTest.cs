@@ -4,10 +4,12 @@ using System.Linq;
 using Content.Server._WG.LazySolutions;
 using Content.Server._WG.WolfChem.Narcotics;
 using Content.Server.Cargo.Systems;
+using Content.Shared.Chemistry.Components;
 using Content.Shared.Chemistry.Components.SolutionManager;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.FixedPoint;
 using Content.Shared.Tag;
+using Robust.Shared.Containers;
 using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
@@ -43,6 +45,7 @@ public sealed class LazySolutionsTest
                 var comp = entMan.GetComponent<SolutionContainerManagerComponent>(lazy);
                 Assert.That(Made(entMan, lazy), Is.Zero, $"{id} made a solution nobody asked for");
                 Assert.That(comp.Solutions, Is.Not.Null.And.Not.Empty, $"{id} lost its solutions");
+                Assert.That(entMan.HasComponent<ContainerManagerComponent>(lazy), Is.True, $"{id} has no containers to walk, as it had before");
 
                 Assert.That(pricing.GetPrice(lazy), Is.EqualTo(pricing.GetPrice(made)).Within(0.001), $"{id} is priced differently");
                 Assert.That(Made(entMan, lazy), Is.Zero, $"pricing {id} made its solutions");
@@ -51,8 +54,8 @@ public sealed class LazySolutionsTest
                 {
                     Assert.That(solutions.TryGetSolution(made, name, out _, out var expected), $"{id} has no {name} made the old way");
                     Assert.That(solutions.TryGetSolution(lazy, name, out var entity, out var actual), $"{id} gives no {name} when asked");
-                    Assert.That(actual!.Contents, Is.EquivalentTo(expected!.Contents), $"{id}'s {name} holds something else");
-                    Assert.That(actual.MaxVolume, Is.EqualTo(expected.MaxVolume), $"{id}'s {name} has another size");
+                    Assert.That(Reagents(actual!), Is.EquivalentTo(Reagents(expected!)), $"{id}'s {name} holds something else");
+                    Assert.That(actual!.MaxVolume, Is.EqualTo(expected!.MaxVolume), $"{id}'s {name} has another size");
                     Assert.That(solutions.TryGetSolution(lazy, name, out var again), Is.True);
                     Assert.That(again!.Value.Owner, Is.EqualTo(entity!.Value.Owner), $"{id}'s {name} was made twice");
                 }
@@ -199,6 +202,12 @@ public sealed class LazySolutionsTest
         });
 
         await pair.CleanReturnAsync();
+    }
+
+    /// <summary>What a solution holds, without the data reagents carry, which is never the same object twice.</summary>
+    private static string[] Reagents(Solution solution)
+    {
+        return solution.Contents.Select(quantity => $"{quantity.Reagent.Prototype} {quantity.Quantity}").ToArray();
     }
 
     /// <summary>The solution entities an entity holds.</summary>
