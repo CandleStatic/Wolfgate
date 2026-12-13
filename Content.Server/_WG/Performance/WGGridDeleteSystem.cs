@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using Content.Server.Shuttles.Systems;
 using Content.Shared._WG.CCVar;
 using Content.Shared.GameTicking;
 using Content.Shared.Ghost;
@@ -18,6 +19,7 @@ namespace Content.Server._WG.Performance;
 public sealed partial class WGGridDeleteSystem : EntitySystem
 {
     [Dependency] private IConfigurationManager _cfg = default!;
+    [Dependency] private DockingSystem _docking = default!;
     [Dependency] private MetaDataSystem _meta = default!;
     [Dependency] private SharedMapSystem _map = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
@@ -91,6 +93,8 @@ public sealed partial class WGGridDeleteSystem : EntitySystem
             return false;
         }
 
+        // A ship docked to it would keep an airlock open to space until the hull's own airlock was deleted.
+        _docking.UndockDocks(grid);
         var map = xform.MapUid;
         CollectGhosts(grid);
         _transform.SetParent(grid, xform, graveyard);
