@@ -184,12 +184,23 @@ public sealed class GridStasisHooksTest
             // Once with a look at the grids while the map is paused, and once too quick for one.
             foreach (var looked in new[] { true, false })
             {
-                await server.WaitPost(() => maps.SetPaused(map.MapId, true));
                 if (looked)
+                {
+                    await server.WaitPost(() => maps.SetPaused(map.MapId, true));
                     await Look(pair, 1);
+                    Assert.That(Paused(entMan, wreck.Item), Is.True, "Precondition: the map is paused.");
+                    await server.WaitPost(() => maps.SetPaused(map.MapId, false));
+                }
+                else
+                {
+                    // In one call, so no look can come between.
+                    await server.WaitPost(() =>
+                    {
+                        maps.SetPaused(map.MapId, true);
+                        maps.SetPaused(map.MapId, false);
+                    });
+                }
 
-                Assert.That(Paused(entMan, wreck.Item), Is.True, "Precondition: the map is paused.");
-                await server.WaitPost(() => maps.SetPaused(map.MapId, false));
                 await Look(pair, 1);
                 Assert.That(stasis.IsAsleep(wreck.Grid), Is.False, $"The record outlived the map's pause (looked: {looked}).");
                 Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "Something stayed paused.");
@@ -264,6 +275,10 @@ public sealed class GridStasisHooksTest
             var ftl = entMan.AddComponent<FTLComponent>(map.Grid.Owner);
             ftl.StateTime = StartEndTime.FromCurTime(server.ResolveDependency<IGameTiming>(), 550f);
             Assert.That(stasis.NoticeOf(map.Grid.Owner), Is.GreaterThan(TimeSpan.FromSeconds(1000)));
+
+            // A trip no longer than its arrival phase is over before it begins, and the arrival is still to come.
+            ftl.StateTime = StartEndTime.FromCurTime(server.ResolveDependency<IGameTiming>(), 0f);
+            Assert.That(stasis.NoticeOf(map.Grid.Owner), Is.GreaterThan(TimeSpan.FromSeconds(450)));
 
             entMan.RemoveComponent<FTLComponent>(map.Grid.Owner);
             server.CfgMan.SetCVar(CCVars.FTLArrivalTime, arrival);

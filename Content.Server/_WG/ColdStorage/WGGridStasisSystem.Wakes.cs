@@ -46,10 +46,11 @@ public sealed partial class WGGridStasisSystem
     /// <summary>How long the exit of a jump just begun counts as attended: the trip, its arrival phase and a while after.</summary>
     public TimeSpan NoticeOf(EntityUid ship)
     {
-        if (!_ftlQuery.TryComp(ship, out var ftl) || ftl.StateTime.End <= _timing.CurTime)
-            return ArrivalNotice;
+        var notice = ArrivalNotice + TimeSpan.FromSeconds(MathF.Max(0f, _cfg.GetCVar(CCVars.FTLArrivalTime)));
+        if (_ftlQuery.TryComp(ship, out var ftl) && ftl.StateTime.End > _timing.CurTime)
+            notice += ftl.StateTime.End - _timing.CurTime;
 
-        return ftl.StateTime.End - _timing.CurTime + TimeSpan.FromSeconds(MathF.Max(0f, _cfg.GetCVar(CCVars.FTLArrivalTime))) + ArrivalNotice;
+        return notice;
     }
 
     /// <summary>Resuming a map unpauses everything on it, so what its sleeping grids paused is awake, whatever their records say.</summary>
