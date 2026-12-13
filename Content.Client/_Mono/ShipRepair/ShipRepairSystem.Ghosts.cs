@@ -15,7 +15,7 @@ namespace Content.Client._Mono.ShipRepair;
 
 public sealed partial class ShipRepairSystem : SharedShipRepairSystem
 {
-    [Dependency] private WGHullSectionSystem _wgHull = default!; // WOLFGATE(ShipRepair): tells a part lying loose aboard from one in place
+    [Dependency] private WGHullSectionSystem _wgHull = default!; // WOLFGATE(ShipRepair): tells a gun lying loose aboard from one in place
 
     // active ghost entities so we can clean them up, this could be an EQE instead but performance
     private readonly Dictionary<GhostPosData, EntityUid> _activeGhosts = new();
@@ -99,7 +99,7 @@ public sealed partial class ShipRepairSystem : SharedShipRepairSystem
                         var origUid = spec.OriginalEntity == null ? (EntityUid?)null : GetEntity(spec.OriginalEntity.Value);
                         // this will get trolled by PVS but hope repairable entities aren't too often on the same grid but at a far position
                         if (origUid != null && !TerminatingOrDeleted(origUid) && Transform(origUid.Value).GridUid == grid.Owner
-                            && !_wgHull.IsLooseAboard(origUid.Value, grid)) // WOLFGATE(ShipRepair): a part lying loose aboard can be rebuilt, so it gets a ghost
+                            && !_wgHull.IsLooseAboard(origUid.Value, grid)) // WOLFGATE(ShipRepair): a gun lying loose aboard can be rebuilt, so it gets a ghost
                             continue;
 
                         var specCoords = new EntityCoordinates(grid, spec.LocalPosition);

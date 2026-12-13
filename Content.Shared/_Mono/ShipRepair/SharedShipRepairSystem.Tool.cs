@@ -127,7 +127,7 @@ public abstract partial class SharedShipRepairSystem : EntitySystem
                         // A hull that broke up left its walls on the severed sections, or on the planet it struck. It
                         // is taken away when its replacement is built, in OnRepairDoAfter. On any other grid the
                         // original still exists, as upstream has it: carried off to another ship, it is not built again.
-                        // One lying loose aboard the hull itself, as a gun shot off its hardpoint does, is debris too.
+                        // A gun lying loose aboard the hull itself, shot off its hardpoint, is debris too.
                         var origXform = Transform(origUid.Value);
                         if (origXform.GridUid != null && !_wgSections.IsDebrisOf(origUid.Value, targetGrid.Owner))
                         {

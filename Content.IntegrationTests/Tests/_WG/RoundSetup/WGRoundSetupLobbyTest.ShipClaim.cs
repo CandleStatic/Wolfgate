@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Reflection;
+using Content.Server._NF.SectorServices;
 using Content.Server._NF.Shipyard.Systems;
 using Content.Server._WG.RoundSetup;
 using Content.Server.Database;
@@ -14,6 +15,7 @@ using Content.Shared.Inventory;
 using Content.Shared.Mind;
 using Robust.Shared.Enums;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Map;
 using Robust.Shared.Maths;
 using Robust.Shared.Player;
 
@@ -64,6 +66,9 @@ public sealed partial class WGRoundSetupLobbyTest
             {
                 ticker.SetGamePreset("Sandbox");
                 ticker.StartRound(force: true);
+                // Deeds are recorded with the sector's services.
+                if (!server.System<SectorServiceSystem>().GetServiceEntity().Valid)
+                    em.AddComponent<StationSectorServiceHostComponent>(em.SpawnEntity(null, MapCoordinates.Nullspace));
             });
             var map = await pair.CreateTestMap();
             var grid = map.Grid.Owner;
@@ -104,6 +109,12 @@ public sealed partial class WGRoundSetupLobbyTest
             var next = OwnLobby(state).Id;
             Assert.That(next, Is.Not.EqualTo(old));
             await server.WaitAssertion(() => Assert.That(ships.GetActiveGrids(old), Does.Contain(grid), "Precondition: the old crew still claims the ship."));
+
+            // Someone with another player's deed card, taken or lent, can't move the ship.
+            await server.WaitPost(() => server.System<ShipOwnershipSystem>().RegisterShipOwnership(grid, mate));
+            state = await Request(pair, new(WGRoundSetupAction.AssignShip) { LobbyId = next, Target = owner.UserId, Ship = ship });
+            Assert.That(OwnLobby(state).CurrentShip, Is.Null, "A deed card that isn't its wearer's took another crew's ship.");
+            await server.WaitPost(() => server.System<ShipOwnershipSystem>().RegisterShipOwnership(grid, owner));
 
             state = await Request(pair, new(WGRoundSetupAction.AssignShip) { LobbyId = next, Target = owner.UserId, Ship = ship });
             Assert.That(OwnLobby(state).CurrentShip?.Entity, Is.EqualTo(ship), state.Message);

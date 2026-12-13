@@ -263,8 +263,8 @@ public sealed partial class ShipSteeringSystem : EntitySystem
         var avoidanceRes = CalculateAvoidanceVector(ref ctx, config, brakeCtx, navVec);
         var avoidanceVec = avoidanceRes.AvoidVec;
 
-        // WOLFGATE(Shuttles): a helm's autopilot with every way blocked brakes and switches off; NPC pilots fly on
-        if (WgGivesUp(ref ctx, config, avoidanceRes.AllBad))
+        // WOLFGATE(Shuttles): a helm's autopilot that can't get past what's in its way brakes and switches off; NPC pilots fly on
+        if (WgGivesUp(ref ctx, config, avoidanceRes))
             return new ShuttleInput(Vector2.Zero, 0f, 1f);
 
         // use avoidance vector if available or proceed with thrust as normal
@@ -362,6 +362,8 @@ public sealed partial class ShipSteeringSystem : EntitySystem
         foreach (var proj in _avoidProjs)
             if (!_phaseQuery.TryComp(proj, out var phase) || phase.SourceGrid != ctx.ShipUid)
                 _avoidPotentialEnts.Add((proj, false));
+
+        WgForgetDocked(ref ctx); // WOLFGATE(Shuttles): a helm's autopilot doesn't dodge what is docked to its own ship
         } // WOLFGATE(Performance): end of the area searches
 
         _avoidEnts.Clear();

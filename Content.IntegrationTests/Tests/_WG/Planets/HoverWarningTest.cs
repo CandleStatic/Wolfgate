@@ -39,11 +39,16 @@ public sealed class HoverWarningTest
         await HoldVertical(pair, hull, ShuttleButtons.None);
         var outer = EntityUid.Invalid;
         var inner = EntityUid.Invalid;
+        var ramp = EntityUid.Invalid;
+        var shutters = EntityUid.Invalid;
 
         await server.WaitAssertion(() =>
         {
             outer = Children(entMan, hull).Single(uid => entMan.HasComponent<DockingComponent>(uid) && entMan.HasComponent<DoorComponent>(uid));
             inner = Drydock.DrydockTest.SpawnAnchored(pair, hull, "Airlock", new Vector2i(5, 5));
+            ramp = Drydock.DrydockTest.SpawnAnchored(pair, hull, "BlastDoor", new Vector2i(14, 5));
+            shutters = Drydock.DrydockTest.SpawnAnchored(pair, hull, "ShuttersNormal", new Vector2i(14, 7));
+            Drydock.DrydockTest.SpawnAnchored(pair, hull, "ReinforcedWindow", new Vector2i(14, 7));
             Assert.That(levels.WgHoversOverGround(hull), Is.False, "A landed ship counts as hovering.");
             Assert.That(warnings.OpensOntoDrop(outer), Is.False, "A landed ship's door warns of a drop.");
             Assert.That(levels.TryEnterTransit((hull, entMan.GetComponent<MapGridComponent>(hull)), 0.2f, preferUpperGap: true), Is.True);
@@ -58,6 +63,8 @@ public sealed class HoverWarningTest
                 Assert.That(levels.WgHoversOverGround(hull), Is.True, "A ship holding above the ground doesn't count as hovering.");
                 Assert.That(warnings.OpensOntoDrop(outer), Is.True, "A hovering ship's outer door doesn't warn.");
                 Assert.That(warnings.OpensOntoDrop(inner), Is.False, "A door inside the ship warns of a drop.");
+                Assert.That(warnings.OpensOntoDrop(ramp), Is.True, "A cargo ramp's blast door doesn't warn.");
+                Assert.That(warnings.OpensOntoDrop(shutters), Is.False, "Window shutters warn of a drop.");
             });
         });
 

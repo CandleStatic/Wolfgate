@@ -8,13 +8,10 @@ using Content.Shared.Construction.Components;
 using Content.Shared.DoAfter;
 using Content.Shared.Light.Components;
 using Content.Shared.Popups;
-using Content.Shared.Storage;
-using Content.Shared.Storage.EntitySystems;
 using Content.Shared.Whitelist;
 using Robust.Shared;
 using Robust.Shared.Audio.Systems;
 using Robust.Shared.Configuration;
-using Robust.Shared.Containers;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Network;
@@ -35,7 +32,6 @@ public sealed partial class WGHullSectionSystem : EntitySystem
     [Dependency] private INetManager _net = default!;
     [Dependency] private SharedAudioSystem _audio = default!;
     [Dependency] private SharedChargesSystem _charges = default!;
-    [Dependency] private SharedContainerSystem _containers = default!;
     [Dependency] private SharedDoAfterSystem _doAfter = default!;
     [Dependency] private SharedMapSystem _map = default!;
     [Dependency] private SharedPopupSystem _popup = default!;
@@ -152,9 +148,9 @@ public sealed partial class WGHullSectionSystem : EntitySystem
     }
 
     /// <summary>
-    /// Whether a snapshot original is debris of the hull: loose aboard it, on a section broken off it, or on planet
+    /// Whether a snapshot original is debris of the hull: a gun loose aboard it, on a section broken off it, or on planet
     /// ground it was torn off onto. A repair rebuilds such a fixture and takes the original away as it does, so there is
-    /// never a second one. On any other grid, or bolted down elsewhere aboard, the original simply still exists.
+    /// never a second one. Any other original on the hull, or on another grid, simply still exists.
     /// </summary>
     public bool IsDebrisOf(EntityUid original, EntityUid hull)
     {
@@ -165,20 +161,14 @@ public sealed partial class WGHullSectionSystem : EntitySystem
     }
 
     /// <summary>
-    /// Whether a snapshot original lies unanchored aboard its own hull, as a gun does once its hardpoint is shot out from
-    /// under it. A locker or other storage with things in it doesn't count: they would go with it.
+    /// Whether a snapshot original is a ship gun lying unanchored aboard its own hull, as one does once its hardpoint is
+    /// shot out from under it. Only guns count: a loose machine may hold things that would be deleted with it, such as
+    /// an ammo loader's rounds, a silo's stock or a patient.
     /// </summary>
     public bool IsLooseAboard(EntityUid original, EntityUid hull)
     {
         var xform = Transform(original);
-        return xform.GridUid == hull && !xform.Anchored
-               && !HoldsItems(original, SharedEntityStorageSystem.ContainerName)
-               && !HoldsItems(original, StorageComponent.ContainerId);
-    }
-
-    private bool HoldsItems(EntityUid uid, string container)
-    {
-        return _containers.TryGetContainer(uid, container, out var held) && held.ContainedEntities.Count > 0;
+        return xform.GridUid == hull && !xform.Anchored && HasComp<HardpointAnchorableOnlyComponent>(original);
     }
 
     /// <summary>The tile index a hull-local position falls in.</summary>

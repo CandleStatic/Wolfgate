@@ -386,7 +386,7 @@ public sealed partial class WGDrydockSystem : EntitySystem
         return false;
     }
 
-    /// <summary>Adds a rebuild item for each snapshot entity the ship is missing. Free work leaves one lying loose aboard alone, as a player may have unbolted it.</summary>
+    /// <summary>Adds a rebuild item for each snapshot entity the ship is missing. Free work leaves a gun lying loose aboard alone, as a player may have unbolted it.</summary>
     private void AddMissingEntities(EntityUid ship, ShipRepairDataComponent data, WGDrydockConsoleComponent? comp, List<WGDrydockWorkItem> items)
     {
         foreach (var (chunkPos, chunk) in data.Chunks)
@@ -510,7 +510,7 @@ public sealed partial class WGDrydockSystem : EntitySystem
             IsSpotTaken(ship, data, spec))
             return;
 
-        // Only a drifting, loose or debris original can still be here; remove it before rebuilding.
+        // Only a drifting original, a loose gun or debris can still be here; remove it before rebuilding.
         if (TryGetOriginal(spec, out var original))
             QueueDel(original);
 
@@ -1170,7 +1170,7 @@ public sealed partial class WGDrydockSystem : EntitySystem
         return false;
     }
 
-    /// <summary>Whether a snapshot entity is gone, or its original drifts in space, lies loose aboard or sits on debris of the ship.</summary>
+    /// <summary>Whether a snapshot entity is gone, or its original drifts in space, is a gun lying loose aboard or sits on debris of the ship.</summary>
     private bool IsMissing(EntityUid ship, ShipRepairEntitySpecifier spec)
     {
         if (!TryGetOriginal(spec, out var original))

@@ -47,7 +47,7 @@ public sealed partial class WGRoundSetupSystem
         if (CrewGrids(lobby).Contains(grid))
             return false;
         error = "wg-round-setup-assign-ship-other-crew";
-        if (ShipClaims(lobby, assigned).Any(other => KeepsClaim(other, assigned)))
+        if (ShipClaims(lobby, assigned).Any(other => KeepsClaim(other, assigned, session.UserId)))
             return false;
         error = "wg-round-setup-assign-ship-faction";
         if (lobby.Faction == WGCrewFaction.None ? _shipCredentials.IsFactionGrid(grid, out _) :
@@ -65,11 +65,14 @@ public sealed partial class WGRoundSetupSystem
     }
 
     /// <summary>
-    /// Whether a crew still holds a ship against a deed holder outside it: a spawned member wears the ship's deed too, it
-    /// is company property, or it is the hull of a crash or doomed start.
+    /// Whether a crew still holds a ship against a deed holder outside it: they aren't its registered owner, so the card
+    /// may be taken or lent; a spawned member wears the ship's deed too; it is company property; or it is the hull of a
+    /// crash or doomed start.
     /// </summary>
-    private bool KeepsClaim(Lobby crew, EntityUid grid)
+    private bool KeepsClaim(Lobby crew, EntityUid grid, NetUserId holder)
     {
+        if (!TryComp<ShipOwnershipComponent>(grid, out var ownership) || ownership.OwnerUserId != holder)
+            return true;
         if (HasComp<WGCompanyHangarShipComponent>(grid) || CrewGrids(crew).Contains(grid) && !_ships.GetActiveGrids(crew.Id).Contains(grid))
             return true;
         return crew.Members.Values.Any(member => member.Spawned && member.Body is { } body && !TerminatingOrDeleted(body) &&

@@ -8,6 +8,7 @@ using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
 using Robust.Shared.Physics.Components;
+using Robust.Shared.Physics.Systems;
 using static Content.IntegrationTests.Tests._WG.Planets.PlanetFixture;
 
 namespace Content.IntegrationTests.Tests._WG.Shuttles;
@@ -69,6 +70,59 @@ public sealed class AutopilotNoPathTest
             if (givesUp)
                 Assert.That(entMan.GetComponent<PhysicsComponent>(hull).LinearVelocity.Length(), Is.LessThan(1f), "The ship was let go still moving.");
         });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// One big wreck straight ahead never blocks the way back, so the ship would dodge it for good. Held where it is, as
+    /// that leaves it, the helm gives up; with nothing in the way it takes its time and flies on.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AHelmKeptFromItsDestinationGivesUp(bool obstacle)
+    {
+        const int size = 60;
+
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Dirty = true });
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var map = await pair.CreateTestMap();
+        await server.WaitPost(() => entMan.DeleteEntity(map.Grid));
+
+        var hull = await BuildHull(pair, map.MapId);
+        if (obstacle)
+            await BuildDebris(pair, map.MapId, size, new Vector2(30f, -size / 2f));
+
+        var helm = EntityUid.Invalid;
+        await server.WaitAssertion(() =>
+        {
+            helm = FindShuttleConsole(entMan, hull);
+            var target = new EntityCoordinates(map.MapUid, new Vector2(700f, 0f));
+            Assert.That(server.System<ShipSteeringSystem>().Steer(helm, target), Is.Not.Null);
+            entMan.GetComponent<HTNComponent>(helm).Enabled = false;
+        });
+
+        var xforms = server.System<SharedTransformSystem>();
+        var physics = server.System<SharedPhysicsSystem>();
+        var steering = true;
+        var gaveUpAfter = 0f;
+        for (var seconds = 0f; seconds < 35f && steering; seconds += 0.1f)
+        {
+            await server.WaitRunTicks(pair.SecondsToTicks(0.1f));
+            await server.WaitPost(() =>
+            {
+                steering = entMan.HasComponent<ShipSteererComponent>(helm);
+                gaveUpAfter = seconds;
+                physics.SetLinearVelocity(hull, Vector2.Zero);
+                physics.SetAngularVelocity(hull, 0f);
+                xforms.SetWorldPositionRotation(hull, Vector2.Zero, Angle.Zero);
+            });
+        }
+
+        Assert.That(steering, Is.Not.EqualTo(obstacle), obstacle ? "The helm never gave up." : "A slow ship with a clear way was stopped.");
+        if (obstacle)
+            Assert.That(gaveUpAfter, Is.GreaterThan(20f), "One thing ahead was taken for every way being blocked.");
 
         await pair.CleanReturnAsync();
     }

@@ -2,8 +2,10 @@ using Content.Server._CE.ZLevels.Core;
 using Content.Server.Shuttles.Components;
 using Content.Shared.Doors;
 using Content.Shared.Doors.Components;
+using Content.Shared.Physics;
 using Content.Shared.Popups;
 using Robust.Shared.Map.Components;
+using Robust.Shared.Physics.Components;
 
 namespace Content.Server._WG.Planets.Flight;
 
@@ -42,7 +44,7 @@ public sealed partial class WGHoverWarningSystem : EntitySystem
             _popup.PopupEntity(Loc.GetString("wg-flight-hover-door"), ent, PopupType.LargeCaution);
     }
 
-    /// <summary>Whether a door leads off the hull of a hovering ship, and not into a ship docked to it.</summary>
+    /// <summary>Whether a door leads off the hull of a hovering ship, and not into a ship docked to it or onto a window, as a shutter does.</summary>
     public bool OpensOntoDrop(EntityUid door)
     {
         var xform = Transform(door);
@@ -52,6 +54,15 @@ public sealed partial class WGHoverWarningSystem : EntitySystem
             return false;
 
         var index = _map.TileIndicesFor(grid, mapGrid, xform.Coordinates);
+        var anchored = _map.GetAnchoredEntities(grid, mapGrid, index);
+        while (anchored.MoveNext(out var uid))
+        {
+            if (uid.Value != door && !HasComp<DoorComponent>(uid.Value)
+                && TryComp<PhysicsComponent>(uid.Value, out var body) && body.CanCollide && body.Hard
+                && (body.CollisionLayer & (int) CollisionGroup.Impassable) != 0)
+                return false;
+        }
+
         foreach (var side in Sides)
         {
             if (_map.GetTileRef(grid, mapGrid, index + side).Tile.IsEmpty)

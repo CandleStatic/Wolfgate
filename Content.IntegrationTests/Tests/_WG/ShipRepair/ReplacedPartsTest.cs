@@ -4,7 +4,6 @@ using System.Numerics;
 using Content.IntegrationTests.Pair;
 using Content.Server._Mono.ShipRepair;
 using Content.Server._WG.Drydock;
-using Content.Server.Storage.EntitySystems;
 using Content.Shared._Crescent.Hardpoints;
 using Content.Shared._Mono.ShipRepair.Components;
 using Content.Shared._WG.Drydock;
@@ -17,7 +16,7 @@ using Robust.Shared.Maths;
 namespace Content.IntegrationTests.Tests._WG.ShipRepair;
 
 /// <summary>
-/// Repairs leave what a player built over the ship's own parts alone (report 2096), and rebuild a part that was knocked
+/// Repairs leave what a player built over the ship's own parts alone (report 2096), and rebuild a gun that was knocked
 /// loose but is still aboard (reports 2143 and 2144).
 /// </summary>
 [TestFixture]
@@ -167,9 +166,10 @@ public sealed class ReplacedPartsTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>An unbolted locker with something in it is never replaced, as its contents would go with it.</summary>
-    [Test]
-    public async Task LooseLockerKeepsItsContents()
+    /// <summary>Anything but a gun lying loose aboard is left alone, full or empty: what it holds would be deleted with it.</summary>
+    [TestCase("AmmoLoader")]
+    [TestCase("SuitStorageBase")]
+    public async Task LooseMachineIsLeftAlone(string proto)
     {
         await using var pair = await PoolManager.GetServerClient();
         var server = pair.Server;
@@ -180,14 +180,13 @@ public sealed class ReplacedPartsTest
         await server.WaitAssertion(() =>
         {
             SetFloor(pair, grid, 6);
-            var locker = Spawn(pair, grid, "ClosetTool", UnderLeft);
+            var machine = Spawn(pair, grid, proto, UnderLeft);
             server.System<ShipRepairSystem>().GenerateRepairData(grid);
-            server.System<SharedTransformSystem>().Unanchor(locker);
-            Assert.That(Rebuilds(pair, grid), Has.Length.EqualTo(1), "An empty loose locker is replaced like any other part.");
+            server.System<SharedTransformSystem>().Unanchor(machine);
+            Assert.That(Rebuilds(pair, grid), Is.Empty, "A loose machine would be replaced, and lost with what it holds.");
 
-            var item = em.SpawnEntity("Crowbar", new EntityCoordinates(grid, new Vector2(2.5f, 2.5f)));
-            Assert.That(server.System<EntityStorageSystem>().Insert(item, locker), Is.True);
-            Assert.That(Rebuilds(pair, grid), Is.Empty, "A locker with things in it must be left alone.");
+            em.DeleteEntity(machine);
+            Assert.That(Rebuilds(pair, grid), Is.EqualTo(new[] { proto }), "Precondition: the ship's repair snapshot has the machine.");
         });
 
         await pair.CleanReturnAsync();

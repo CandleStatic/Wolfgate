@@ -10,9 +10,9 @@ into its place on the hull with everything aboard, decals, air, engines and guns
 their motion relative to the deck. The SRD won't rebuild the hull under another grid, where a section within range
 belongs, or (with grid splitting on) on a tile no hull tile joins, so holes fill from their edge. A fixture left
 on one of the hull's own sections, or torn off onto planet ground, is debris: the SRD rebuilds it on the hull and the
-original goes as it does, so there is never a second one. So is one lying loose aboard the hull itself, as a gun is once
-its hardpoint is shot out from under it; a locker with things in it is left alone, and so is everything loose in a staff
-fix. One unbolted and carried to any other grid, or bolted down elsewhere aboard, still exists and is not rebuilt. If the hull is
+original goes as it does, so there is never a second one. So is a ship gun lying loose aboard the hull itself, as one does
+once its hardpoint is shot out from under it, except in a staff fix. Anything else loose aboard still exists, since a
+machine may hold stock that would go with it. So does whatever was carried to another grid. Neither is rebuilt. If the hull is
 deleted, its largest section on the same map takes over the snapshot, provided it holds a quarter of the blueprint;
 a sold ship's sections are always wreckage. A click works on the hull or section under it, so the SRD works from
 planet ground, and from a section a click beside the hull means the hull. `AdminVesselSpawnSystem` (Administration
@@ -63,8 +63,8 @@ links, hand-on, the merge) and the marked edits in `SharedShipRepairSystem.Tool`
 ## Non-modular edits
 
 - [`Content.Client/_Mono/ShipRepair/ShipRepairSystem.Ghosts.cs`](../../../Content.Client/_Mono/ShipRepair/ShipRepairSystem.Ghosts.cs)
-  - tells a part lying loose aboard from one in place
-  - a part lying loose aboard can be rebuilt, so it gets a ghost
+  - tells a gun lying loose aboard from one in place
+  - a gun lying loose aboard can be rebuilt, so it gets a ghost
 - [`Content.Client/Gameplay/GameplayStateBase.cs`](../../../Content.Client/Gameplay/GameplayStateBase.cs): a repair click into a hole moves with the ship
 - [`Content.Server/Atmos/EntitySystems/AtmosphereSystem.Processing.cs`](../../Atmos/EntitySystems/AtmosphereSystem.Processing.cs): a trimmed tile must not stay linked to its neighbours
 - [`Content.Shared/_Mono/ShipRepair/SharedShipRepairSystem.Tool.cs`](../../../Content.Shared/_Mono/ShipRepair/SharedShipRepairSystem.Tool.cs)
