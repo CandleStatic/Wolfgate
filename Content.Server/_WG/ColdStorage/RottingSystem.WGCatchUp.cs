@@ -31,5 +31,8 @@ public sealed partial class RottingSystem
         rot.NextRotUpdate = _timing.CurTime + rot.RotUpdateRate;
         if (rate > 0f)
             rot.TotalRotTime += elapsed * rate - left;
+
+        // Left in both, the excess would count twice for whatever slows rot down.
+        perishable.RotAccumulator = perishable.RotAfter;
     }
 }

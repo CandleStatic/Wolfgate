@@ -4,6 +4,7 @@ using Content.Server._WG.Planets.Hop;
 using Content.Server._WG.ShipShields;
 using Content.Server.Shuttles.Events;
 using Content.Shared._WG.Explosion;
+using Content.Shared.Shuttles.Components;
 using Robust.Server.Physics;
 using Robust.Shared.Map;
 using Robust.Shared.Player;
@@ -16,7 +17,7 @@ public sealed partial class WGGridStasisSystem
     /// <summary>How long a grid that was shot, rammed or blown up stays awake.</summary>
     private static readonly TimeSpan AttackHold = TimeSpan.FromSeconds(120);
 
-    /// <summary>How long a jump's exit counts as attended, which outlasts the longest jump.</summary>
+    /// <summary>How long a jump's exit counts as attended at the least.</summary>
     private static readonly TimeSpan ArrivalNotice = TimeSpan.FromSeconds(90);
 
     private void InitializeWakes()
@@ -34,8 +35,15 @@ public sealed partial class WGGridStasisSystem
     /// <summary>A jump wakes the grids about its exit before the ship lands; the jumper itself is kept awake by its FTL component.</summary>
     private void OnFtlStarted(ref FTLStartedEvent args)
     {
-        if (_enabled)
-            NoteArrival(_transform.ToMapCoordinates(args.TargetCoordinates), ArrivalNotice);
+        if (!_enabled)
+            return;
+
+        // A jump set to take longer than that is expected until a while after it is due.
+        var notice = ArrivalNotice;
+        if (TryComp<FTLComponent>(args.Entity, out var ftl) && ftl.StateTime.End - _timing.CurTime is var travel && travel > TimeSpan.Zero)
+            notice += travel;
+
+        NoteArrival(_transform.ToMapCoordinates(args.TargetCoordinates), notice);
     }
 
     private void OnHopStarted(ref WGPlanetHopStartedEvent args)
@@ -47,7 +55,8 @@ public sealed partial class WGGridStasisSystem
     /// <summary>The pieces of a split grid take the children it paused, which only its own record can wake.</summary>
     private void OnGridSplit(ref GridSplitEvent args)
     {
-        if (_enabled && _grids.TryGetValue(args.Grid, out var rec) && rec.State != WGGridStasisState.Awake)
+        // Asked with stasis off too, while it still drains.
+        if (_grids.TryGetValue(args.Grid, out var rec) && rec.State != WGGridStasisState.Awake)
             Wake(args.Grid);
     }
 

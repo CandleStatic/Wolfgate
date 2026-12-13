@@ -1,6 +1,6 @@
 namespace Content.Server._WG.ColdStorage;
 
-/// <summary>Raised on a grid when it starts going into stasis (true) and when it is woken (false).</summary>
+/// <summary>Raised on a grid when it starts going into stasis (true) and when everything on it is awake again (false).</summary>
 [ByRefEvent]
 public readonly record struct WGGridStasisChangedEvent(bool InStasis);
 
@@ -45,12 +45,6 @@ public sealed class WGStasisGrid
     /// <summary>Since when nobody has attended it; null while someone does.</summary>
     public TimeSpan? IdleSince;
 
-    /// <summary>When it began going into stasis; null while awake or waking.</summary>
-    public TimeSpan? StasisSince;
-
-    /// <summary>What <see cref="StasisSince"/> was when it began to wake, until the time away is applied.</summary>
-    public TimeSpan? AwaySince;
-
     /// <summary>Metres to the nearest attendee of its dock group at the last look; 0 for someone aboard.</summary>
     public float Distance = float.MaxValue;
 
@@ -63,16 +57,20 @@ public sealed class WGStasisGrid
     /// <summary>What this grid paused, in the order it went: mobs last.</summary>
     public readonly List<EntityUid> Paused = new();
 
-    /// <summary>When each entity that turned up after the grid was paused was paused itself.</summary>
-    public readonly Dictionary<EntityUid, TimeSpan> Late = new();
+    /// <summary>When each of <see cref="Paused"/> was paused, at the same index.</summary>
+    public readonly List<TimeSpan> PausedAt = new();
 
     /// <summary>The grid's own children to pause, things first and mobs after.</summary>
     public readonly List<EntityUid> Tops = new();
 
+    /// <summary>How far along <see cref="Tops"/> it is while pausing, and <see cref="Paused"/> while waking.</summary>
     public int Cursor;
     public bool Gathered;
     public TimeSpan NextSweep;
 
     /// <summary>The map the grid was on when it began going into stasis.</summary>
     public EntityUid? Map;
+
+    /// <summary>That map has been paused since, and unpausing it wakes everything on it.</summary>
+    public bool MapPaused;
 }

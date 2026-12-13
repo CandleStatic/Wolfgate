@@ -68,7 +68,7 @@ public sealed partial class WGOrdnanceSystem : EntitySystem
     }
 
     /// <summary>
-    /// Holds the grid of every armed warhead and planted beacon awake, since paused they would never count down. A hold
+    /// Holds the grid of every armed warhead, nuke and planted beacon awake, since paused they would never count down. A hold
     /// outlasts the interval, so it lapses by itself once the device is disarmed, gone or has gone off.
     /// </summary>
     private void KeepArmedAwake(TimeSpan now)
@@ -81,6 +81,13 @@ public sealed partial class WGOrdnanceSystem : EntitySystem
         while (warheads.MoveNext(out _, out var warhead, out var xform))
         {
             if (warhead.State is WGWarheadState.Armed or WGWarheadState.Countdown or WGWarheadState.Final && xform.GridUid is { } grid)
+                _stasis.Wake(grid, ArmedHold);
+        }
+
+        var nukes = AllEntityQuery<NukeComponent, TransformComponent>();
+        while (nukes.MoveNext(out _, out var nuke, out var xform))
+        {
+            if (nuke.Status == NukeStatus.ARMED && xform.GridUid is { } grid)
                 _stasis.Wake(grid, ArmedHold);
         }
 

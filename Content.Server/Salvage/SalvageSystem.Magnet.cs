@@ -87,7 +87,6 @@ public sealed partial class SalvageSystem
             foreach (var gridUid in args.NewGrids)
             {
                 dataComp.ActiveEntities?.Add(gridUid);
-                WGPinSalvage(component.DataTarget, gridUid); // WOLFGATE(ColdStorage): split pieces are salvage too
             }
         }
     }

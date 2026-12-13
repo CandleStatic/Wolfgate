@@ -191,6 +191,10 @@ public sealed partial class HailingSystem : EntitySystem
                 continue;
             }
 
+            // A call lasts as long as its ends like, with nobody else near either of them.
+            if (check && !hail.Remote && Transform(uid).GridUid is { } onGrid)
+                _stasis.Wake(onGrid);
+
             if (check && hail.State == HailState.Connected)
                 RefreshFeed(hail);
 

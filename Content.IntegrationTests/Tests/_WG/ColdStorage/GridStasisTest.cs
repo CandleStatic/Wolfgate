@@ -5,9 +5,12 @@ using System.Numerics;
 using Content.IntegrationTests.Pair;
 using Content.IntegrationTests.Tests._WG.Planets;
 using Content.Server._WG.ColdStorage;
+using Content.Server._WG.NpcCrew.Components;
 using Content.Server.Atmos.Components;
+using Content.Server.Atmos.Rotting;
 using Content.Server.Shuttles.Components;
 using Content.Server.Shuttles.Systems;
+using Content.Shared.Atmos.Rotting;
 using Content.Shared.CCVar;
 using Content.Shared._NF.Shipyard.Components;
 using Content.Shared.Mind;
@@ -138,7 +141,7 @@ public sealed class GridStasisTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>A mind aboard keeps a grid and its docked neighbours awake, but never through a station; stations and deeded ships stay out.</summary>
+    /// <summary>A mind aboard keeps a grid, its docked neighbours and its station awake, but never a station its ships; stations and deeded ships stay out.</summary>
     [Test]
     public async Task MindsStationsDeedsAndDocksDecideWhoSleeps()
     {
@@ -165,6 +168,7 @@ public sealed class GridStasisTest
 
             ship = BuildWreck(pair, map.MapId, new Vector2(0f, 3000f));
             entMan.AddComponent<ShuttleDeedComponent>(ship.Grid);
+            entMan.AddComponent<WGCrewShipProfileComponent>(ship.Grid); // claimed from an NPC crew
 
             var minds = entMan.System<SharedMindSystem>();
             body = entMan.SpawnEntity("MobHuman", new EntityCoordinates(minded.Grid, new Vector2(1.5f, 1.5f)));
@@ -216,6 +220,20 @@ public sealed class GridStasisTest
             await server.WaitPost(() => entMan.DeleteEntity(stationBody));
             await Look(pair);
             await server.WaitAssertion(() => Assert.That(stasis.IsInStasis(station.Grid), Is.True, "An empty station stayed awake with stations on."));
+
+            // Someone asleep aboard a ship at the station keeps both awake.
+            await server.WaitPost(() =>
+            {
+                var minds = entMan.System<SharedMindSystem>();
+                var guest = entMan.SpawnEntity("MobHuman", new EntityCoordinates(berthed.Grid, new Vector2(1.5f, 1.5f)));
+                minds.TransferTo(minds.CreateMind(null), guest);
+            });
+            await Look(pair);
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(stasis.IsInStasis(berthed.Grid), Is.False, "Precondition: the berthed ship is attended.");
+                Assert.That(stasis.IsInStasis(station.Grid), Is.False, "A station slept with someone aboard a ship docked to it.");
+            });
         }
         finally
         {
@@ -423,6 +441,35 @@ public sealed class GridStasisTest
 
         await pair.CleanReturnAsync();
     }
+
+    /// <summary>Rot past the turning point is kept in one place, so a treatment that takes rot off works on it.</summary>
+    [Test]
+    public async Task RotMadeUpForIsCountedOnce()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var rotting = server.System<RottingSystem>();
+        var map = await pair.CreateTestMap();
+
+        await server.WaitAssertion(() =>
+        {
+            var meat = entMan.SpawnEntity(null, map.GridCoords);
+            var perishable = entMan.EnsureComponent<PerishableComponent>(meat);
+            rotting.WGAdvanceRot(meat, perishable.RotAfter - TimeSpan.FromSeconds(100));
+            Assert.That(entMan.HasComponent<RottingComponent>(meat), Is.False, "Precondition: it hasn't turned yet.");
+            rotting.WGAdvanceRot(meat, TimeSpan.FromSeconds(200));
+
+            Assert.That(entMan.GetComponent<RottingComponent>(meat).TotalRotTime, Is.EqualTo(TimeSpan.FromSeconds(100)));
+            Assert.That(perishable.RotAccumulator, Is.EqualTo(perishable.RotAfter));
+            rotting.ReduceAccumulator(meat, TimeSpan.FromSeconds(20));
+            Assert.That(entMan.GetComponent<RottingComponent>(meat).TotalRotTime, Is.EqualTo(TimeSpan.FromSeconds(80)), "Treating the rot added to it.");
+            entMan.DeleteEntity(meat);
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
     private static async Task Enable(TestPair pair)
     {
         await pair.Server.WaitPost(() =>

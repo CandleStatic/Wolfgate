@@ -4,6 +4,7 @@ using Content.Server.Shuttles.Components;
 using Content.Server.Spawners.Components;
 using Content.Shared._NF.Shipyard.Components;
 using Content.Shared.Bed.Cryostorage;
+using Content.Shared.Doors.Components;
 using Content.Shared.Medical.Cryogenics;
 using Content.Shared.Mind.Components;
 using Content.Shared.Mobs.Components;
@@ -27,10 +28,11 @@ public sealed partial class WGGridStasisSystem
 
     private readonly HashSet<EntityUid> _skipped = new();
 
-    /// <summary>Docks, spawn points, cryo pods, ghost roles, minded bodies and deed holders: things that answer to players or the round while their grid sleeps.</summary>
+    /// <summary>Docks, doors that aren't airtight, spawn points, cryo pods, ghost roles, minded bodies and deed holders: things that answer to players or the round while their grid sleeps.</summary>
     private Exemption ExemptionOf(EntityUid uid)
     {
         if (HasComp<DockingComponent>(uid)
+            || HasComp<DoorComponent>(uid)
             || HasComp<SpawnPointComponent>(uid)
             || HasComp<ContainerSpawnPointComponent>(uid)
             || HasComp<CryostorageComponent>(uid)

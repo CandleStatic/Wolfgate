@@ -372,7 +372,7 @@ public sealed class WGEntityCensusSystem : EntitySystem
             return;
 
         var kind = KindOf(census, xform);
-        if (xform.GridUid is { } onGrid && onGrid != uid && InStasis(census, onGrid))
+        if (xform.GridUid is { } onGrid && InStasis(census, onGrid) && onGrid != uid)
             census.StasisEntities++;
 
         census.Total++;

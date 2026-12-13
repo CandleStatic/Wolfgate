@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Content.IntegrationTests.Pair;
 using Content.Server._Mono.NPC.HTN;
@@ -22,19 +23,17 @@ using Robust.Shared.Maths;
 
 namespace Content.IntegrationTests.Tests._WG.ColdStorage;
 
-/// <summary>
-/// What stasis never pauses, and what wakes or drops a grid in stasis: a map change, a split, a blast, a rope tied to it,
-/// and the census that counts it.
-/// </summary>
+/// <summary>What stasis never pauses, what wakes a grid in stasis or drops its record, and the census that counts it.</summary>
 [TestFixture]
 [TestOf(typeof(WGGridStasisSystem))]
 public sealed class GridStasisHooksTest
 {
     private const int Size = 5;
 
+    /// <summary>A hull with an item and a mouse on it.</summary>
     private sealed record Wreck(EntityUid Grid, EntityUid Item, EntityUid Mouse);
 
-    /// <summary>Spawn points, docks, cryo pods, a ghost role and a deed holder inside a paused container stay awake on a grid in stasis.</summary>
+    /// <summary>Spawn points, docks, curtains, cryo pods, a ghost role and a deed holder inside a paused container stay awake on a grid in stasis.</summary>
     [Test]
     public async Task ExemptClassesStayAwakeOnAGridInStasis()
     {
@@ -44,7 +43,7 @@ public sealed class GridStasisHooksTest
         var stasis = server.System<WGGridStasisSystem>();
         var map = await pair.CreateTestMap();
         Wreck wreck = default!;
-        EntityUid spawn = default, dock = default, pod = default, unit = default, card = default, role = default;
+        EntityUid spawn = default, dock = default, pod = default, unit = default, card = default, role = default, curtain = default;
 
         await Enable(pair);
         await server.WaitPost(() =>
@@ -58,6 +57,7 @@ public sealed class GridStasisHooksTest
 
             role = entMan.SpawnEntity("MobMouse", new EntityCoordinates(wreck.Grid, new Vector2(3.5f, 1.5f)));
             entMan.EnsureComponent<GhostRoleComponent>(role);
+            curtain = entMan.SpawnEntity("HospitalCurtains", new EntityCoordinates(wreck.Grid, new Vector2(4.5f, 4.5f)));
 
             card = entMan.SpawnEntity("PassengerIDCard", new EntityCoordinates(wreck.Grid, new Vector2(2.5f, 2.5f)));
             entMan.AddComponent<ShuttleDeedComponent>(card);
@@ -77,6 +77,7 @@ public sealed class GridStasisHooksTest
                     Assert.That(Paused(entMan, card), Is.False, "A deed holder was paused with its container.");
                     Assert.That(Paused(entMan, spawn), Is.False, "A spawn point was paused.");
                     Assert.That(Paused(entMan, dock), Is.False, "A dock was paused.");
+                    Assert.That(Paused(entMan, curtain), Is.False, "A door that isn't airtight was paused.");
                     Assert.That(Paused(entMan, pod), Is.False, "A cryo pod was paused.");
                     Assert.That(Paused(entMan, unit), Is.False, "A cryo sleep unit was paused.");
                     Assert.That(Paused(entMan, role), Is.False, "A ghost role was paused, which takes it off the list.");
@@ -144,6 +145,47 @@ public sealed class GridStasisHooksTest
                     Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "Something stayed paused on the new map.");
                 });
             });
+        }
+        finally
+        {
+            await server.WaitPost(() => server.CfgMan.SetCVar(WGStasisCVars.Enabled, false));
+        }
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Pausing and unpausing the map wakes what sleeps on it, so its grids count as awake again too.</summary>
+    [Test]
+    public async Task AMapPausedAndResumedLeavesNoGridAsleep()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Dirty = true });
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var stasis = server.System<WGGridStasisSystem>();
+        var maps = server.System<SharedMapSystem>();
+        var map = await pair.CreateTestMap();
+        Wreck wreck = default!;
+
+        await Enable(pair);
+        await server.WaitPost(() => wreck = BuildWreck(pair, map.MapId, new Vector2(0f, 1000f)));
+
+        try
+        {
+            await Look(pair);
+            Assert.That(stasis.IsInStasis(wreck.Grid), Is.True, "Precondition: the wreck sleeps.");
+
+            await server.WaitPost(() => maps.SetPaused(map.MapId, true));
+            await Look(pair, 1);
+            Assert.That(Paused(entMan, wreck.Item), Is.True, "Precondition: the map is paused.");
+
+            await server.WaitPost(() => maps.SetPaused(map.MapId, false));
+            await Look(pair, 1);
+            Assert.That(stasis.IsAsleep(wreck.Grid), Is.False, "The record outlived the map's pause.");
+            Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "Something stayed paused.");
+
+            await Look(pair);
+            Assert.That(stasis.IsInStasis(wreck.Grid), Is.True, "The wreck never slept again.");
+            Assert.That(Paused(entMan, wreck.Item), Is.True, "It slept in name only.");
         }
         finally
         {
@@ -344,18 +386,26 @@ public sealed class GridStasisHooksTest
         Wreck wreck = default!;
 
         await Enable(pair);
-        await server.WaitPost(() => wreck = BuildWreck(pair, map.MapId, new Vector2(0f, 1000f)));
+        EntityUid bare = default;
+        await server.WaitPost(() =>
+        {
+            wreck = BuildWreck(pair, map.MapId, new Vector2(0f, 1000f));
+            var hull = server.System<SharedMapSystem>().CreateGridEntity(map.MapId);
+            server.System<SharedTransformSystem>().SetLocalPosition(hull.Owner, new Vector2(400f, 1000f));
+            server.System<SharedMapSystem>().SetTile(hull.Owner, hull.Comp, Vector2i.Zero, map.Tile.Tile);
+            bare = hull.Owner;
+        });
 
         try
         {
             await Look(pair);
-            Assert.That(stasis.IsInStasis(wreck.Grid), Is.True, "Precondition: the wreck sleeps.");
+            Assert.That(stasis.IsInStasis(wreck.Grid) && stasis.IsInStasis(bare), Is.True, "Precondition: the wreck and the bare hull sleep.");
 
             WGCensus asleep = default!;
             await server.WaitPost(() => asleep = census.TakeNow());
             Assert.Multiple(() =>
             {
-                Assert.That(asleep.StasisGrids, Is.GreaterThanOrEqualTo(1), "The census found no grid in stasis.");
+                Assert.That(asleep.StasisGrids, Is.EqualTo(stasis.Grids.Keys.Count(stasis.IsInStasis)), "The census missed a grid in stasis, such as one with nothing on it.");
                 Assert.That(asleep.StasisEntities, Is.GreaterThanOrEqualTo(2), "The census didn't count what sits on it.");
             });
 

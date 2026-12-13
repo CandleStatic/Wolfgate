@@ -64,13 +64,14 @@ public sealed partial class WGGridStasisSystem
             || _anchored.Contains(grid))
             return WGStasisPolicy.Never;
 
+        // A hull claimed from its crew is its owner's, whatever it still carries from them.
+        if (HasComp<ShuttleDeedComponent>(grid))
+            return WGStasisPolicy.PlayerShip;
+
         if (HasComp<WGEncounterGridComponent>(grid) || HasComp<WGCrewShipProfileComponent>(grid))
             return WGStasisPolicy.NpcShip;
 
-        if (IsStation(grid))
-            return WGStasisPolicy.Station;
-
-        return HasComp<ShuttleDeedComponent>(grid) ? WGStasisPolicy.PlayerShip : WGStasisPolicy.Ownerless;
+        return IsStation(grid) ? WGStasisPolicy.Station : WGStasisPolicy.Ownerless;
     }
 
     /// <summary>

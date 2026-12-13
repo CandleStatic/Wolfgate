@@ -62,7 +62,7 @@ public sealed partial class AtmosphereSystem
             var query = EntityQueryEnumerator<GridAtmosphereComponent, GasTileOverlayComponent, MapGridComponent, TransformComponent>();
             while (query.MoveNext(out var uid, out var atmos, out var overlay, out var grid, out var xform))
             {
-                if (_wgStasis.IsInStasis(uid))
+                if (_wgStasis.IsAsleep(uid))
                     continue;
 
                 _wgAtmospheres.Add((uid, atmos, overlay, grid, xform));

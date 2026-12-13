@@ -26,6 +26,9 @@ public sealed partial class WGGridStasisSystem
     /// <summary>Docked neighbours of each grid, stations left out: a station never attends what is docked to it.</summary>
     private readonly Dictionary<EntityUid, List<EntityUid>> _docks = new();
 
+    /// <summary>Each ship docked to a station, with the station: the ship's attendees are the station's, not the other way.</summary>
+    private readonly List<(EntityUid Ship, EntityUid Station)> _berthed = new();
+
     private readonly List<(MapId Map, Vector2 Position, TimeSpan Until)> _arrivals = new();
     private readonly List<MapCoordinates> _viewers = new();
     private readonly HashSet<EntityUid> _visited = new();
@@ -157,10 +160,11 @@ public sealed partial class WGGridStasisSystem
         }
     }
 
-    /// <summary>Lists which grids are docked to which, leaving stations out.</summary>
+    /// <summary>Lists which grids are docked to which, and apart from those which ships are docked to a station.</summary>
     private void RebuildDocks()
     {
         _docks.Clear();
+        _berthed.Clear();
 
         var query = AllEntityQuery<DockingComponent, TransformComponent>();
         while (query.MoveNext(out _, out var dock, out var xform))
@@ -169,10 +173,18 @@ public sealed partial class WGGridStasisSystem
                 || xform.GridUid is not { } a
                 || !_xformQuery.TryComp(other, out var otherXform)
                 || otherXform.GridUid is not { } b
-                || a == b
-                || IsStation(a)
-                || IsStation(b))
+                || a == b)
                 continue;
+
+            var stationA = IsStation(a);
+            if (stationA || IsStation(b))
+            {
+                // Both docks of the pair come by here, so the ship's own is enough.
+                if (!stationA)
+                    _berthed.Add((a, b));
+
+                continue;
+            }
 
             Link(a, b);
             Link(b, a);
@@ -188,7 +200,7 @@ public sealed partial class WGGridStasisSystem
             list.Add(to);
     }
 
-    /// <summary>Gives every grid in a docked group the nearest attendee's distance of any of them.</summary>
+    /// <summary>Gives every grid in a docked group, and the stations they are docked to, the nearest attendee's distance of any of them.</summary>
     private void SpreadOverDocks()
     {
         _visited.Clear();
@@ -224,6 +236,12 @@ public sealed partial class WGGridStasisSystem
             {
                 _distances[grid] = nearest;
             }
+        }
+
+        foreach (var (ship, station) in _berthed)
+        {
+            if (_distances.TryGetValue(ship, out var distance) && distance < _distances.GetValueOrDefault(station, float.MaxValue))
+                _distances[station] = distance;
         }
     }
 }

@@ -12,19 +12,20 @@ within 128 m of for five minutes.
 
 - `WGGridStasisSystem` watches every grid in space. One nobody has attended for `wg.stasis.idle` seconds (300) has its
   contents paused, things first and mobs last, within `wg.stasis.budget_ms` (2) a tick. Walls, windows, doors and
-  cables, which do nothing a tick, are left alone, and so are docks, spawn points, cryo pods, ghost roles, bodies with a
-  mind and deed holders.
+  cables, which do nothing a tick, are left alone, and so are docks, curtains and windoors,
+  spawn points, cryo pods, ghost roles, bodies with a mind and deed holders.
 - Never asleep: planets and what stands on them, rocks, and any grid with a Lattice anchor or relay on it, since the
   whole sector reads those. A ship something is steering or firing the guns of (a drone, an NPC crew) counts as attended.
 - The grid itself stays awake: it drifts, collides, shows on radar and answers to its deed and to cleanup. Atmos leaves
   it out.
 - A viewer (a body, ghost, camera or announced jump exit) within `wg.stasis.range` (128 m) keeps a grid awake, and one
   within `wg.stasis.wake_range` (96 m, never less than what players are sent) wakes it. A grid someone is about to see
-  is woken ahead of the budget, at most 20 ms a tick. Docked ships share the nearest viewer of any of them.
+  is woken ahead of the budget, at most 20 ms a tick. Docked ships share the nearest viewer of any of them, and a
+  station has those of the ships docked to it.
 - It also wakes for a split, a blast, a hit on its hull or shield, a collision, and a player taking a body aboard. An
   attack keeps it awake for two minutes, whether or not it was asleep.
 - A system that acts on a grid from afar calls `Wake`, or holds it with `Pin` and `Unpin`: ropes, tractor beams, the
-  drydock, the hack harpoon, autopilot docking and orbits, hailing, armed warheads, salvage magnets, ship sales, deeds
+  drydock, the hack harpoon, autopilot docking and orbits, hailing, armed warheads and nukes, salvage magnets, ship sales, deeds
   and the ship admin panel do.
 - On waking, rot, plants and self-charging batteries move on by the time away (`WGCatchUpSystem`,
   `wg.stasis.catch_up`).
@@ -85,7 +86,6 @@ entities won't see what is on it. The ones found so far use `AllEntityQuery` or 
 - [`Content.Server/_NF/Shipyard/Systems/ShipyardSystem.cs`](../../_NF/Shipyard/Systems/ShipyardSystem.cs): the organics check, appraisal and clean-up need the hull awake
 - [`Content.Server/Radio/EntitySystems/RadioSystem.cs`](../../Radio/EntitySystems/RadioSystem.cs): a server on a station in stasis still relays
 - [`Content.Server/Salvage/SalvageSystem.Magnet.cs`](../../Salvage/SalvageSystem.Magnet.cs)
-  - split pieces are salvage too
   - the magnet's grid may sleep again
   - salvage stays out of stasis until the magnet lets go, if its lease is still live
   - the magnet's own grid stays out of stasis too, if its lease is still live
