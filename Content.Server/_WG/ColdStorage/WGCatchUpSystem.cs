@@ -28,6 +28,9 @@ public sealed class WGCatchUpSystem : EntitySystem
     /// <summary>Most growth cycles a plant is given at once: an hour's worth at the usual 15 s.</summary>
     public const int MaxPlantCycles = 240;
 
+    /// <summary>Growth cycles done between two looks at the clock.</summary>
+    private const int PlantCyclesAtOnce = 8;
+
     private bool _enabled;
 
     public override void Initialize()
@@ -37,27 +40,21 @@ public sealed class WGCatchUpSystem : EntitySystem
     }
 
     /// <summary>
-    /// Applies an absence to one entity that was paused for it. Does nothing for one under a minute. True if a plant
-    /// grew, which can cost as much as waking a whole slice of other things.
+    /// Applies an absence to one entity that was paused for it. Does nothing for one under a minute. Gives how many
+    /// cycles a plant is to <see cref="Grow"/>, which costs too much to do at once.
     /// </summary>
-    public bool CatchUp(EntityUid uid, TimeSpan elapsed)
+    public int CatchUp(EntityUid uid, TimeSpan elapsed)
     {
         if (!_enabled || elapsed < Shortest || TerminatingOrDeleted(uid))
-            return false;
+            return 0;
 
-        var grew = false;
+        var cycles = 0;
         if (HasComp<PerishableComponent>(uid))
             _rotting.WGAdvanceRot(uid, elapsed);
 
         if (TryComp<PlantHolderComponent>(uid, out var plant) && plant.Seed != null && plant.CycleDelay > TimeSpan.Zero)
         {
-            grew = true;
-            var cycles = (int) Math.Min(MaxPlantCycles, elapsed.TotalSeconds / plant.CycleDelay.TotalSeconds);
-            for (var i = 0; i < cycles && plant.Seed != null; i++)
-            {
-                plant.ForceUpdate = true;
-                _plants.Update(uid, plant);
-            }
+            cycles = (int) Math.Min(MaxPlantCycles, elapsed.TotalSeconds / plant.CycleDelay.TotalSeconds);
         }
 
         if (TryComp<BatterySelfRechargerComponent>(uid, out var recharger)
@@ -79,6 +76,22 @@ public sealed class WGCatchUpSystem : EntitySystem
             }
         }
 
-        return grew;
+        return cycles;
+    }
+
+    /// <summary>Grows a plant by a few of the cycles it is owed; gives how many are left.</summary>
+    public int Grow(EntityUid uid, int cycles)
+    {
+        if (TerminatingOrDeleted(uid) || !TryComp<PlantHolderComponent>(uid, out var plant))
+            return 0;
+
+        var now = Math.Min(cycles, PlantCyclesAtOnce);
+        for (var i = 0; i < now && plant.Seed != null; i++)
+        {
+            plant.ForceUpdate = true;
+            _plants.Update(uid, plant);
+        }
+
+        return plant.Seed == null ? 0 : cycles - now;
     }
 }

@@ -4,9 +4,10 @@ using Content.Server._WG.Planets.Hop;
 using Content.Server._WG.ShipShields;
 using Content.Server.Shuttles.Events;
 using Content.Shared._WG.Explosion;
-using Content.Shared.Shuttles.Components;
+using Content.Shared.CCVar;
 using Robust.Server.Physics;
 using Robust.Shared.Map;
+using Robust.Shared.Map.Components;
 using Robust.Shared.Player;
 
 namespace Content.Server._WG.ColdStorage;
@@ -23,6 +24,7 @@ public sealed partial class WGGridStasisSystem
     private void InitializeWakes()
     {
         SubscribeLocalEvent<GridSplitEvent>(OnGridSplit);
+        SubscribeLocalEvent<MapComponent, EntityUnpausedEvent>(OnMapUnpaused);
         SubscribeLocalEvent<PlayerAttachedEvent>(OnPlayerAttached);
         SubscribeLocalEvent<ExplosionShockwaveEvent>(OnShockwave);
         SubscribeLocalEvent<WGCrewHullHitEvent>(OnHullHit);
@@ -38,12 +40,26 @@ public sealed partial class WGGridStasisSystem
         if (!_enabled)
             return;
 
-        // A jump set to take longer than that is expected until a while after it is due.
-        var notice = ArrivalNotice;
-        if (TryComp<FTLComponent>(args.Entity, out var ftl) && ftl.StateTime.End - _timing.CurTime is var travel && travel > TimeSpan.Zero)
-            notice += travel;
+        NoteArrival(_transform.ToMapCoordinates(args.TargetCoordinates), NoticeOf(args.Entity));
+    }
 
-        NoteArrival(_transform.ToMapCoordinates(args.TargetCoordinates), notice);
+    /// <summary>How long the exit of a jump just begun counts as attended: the trip, its arrival phase and a while after.</summary>
+    public TimeSpan NoticeOf(EntityUid ship)
+    {
+        if (!_ftlQuery.TryComp(ship, out var ftl) || ftl.StateTime.End <= _timing.CurTime)
+            return ArrivalNotice;
+
+        return ftl.StateTime.End - _timing.CurTime + TimeSpan.FromSeconds(MathF.Max(0f, _cfg.GetCVar(CCVars.FTLArrivalTime))) + ArrivalNotice;
+    }
+
+    /// <summary>Resuming a map unpauses everything on it, so what its sleeping grids paused is awake, whatever their records say.</summary>
+    private void OnMapUnpaused(Entity<MapComponent> ent, ref EntityUnpausedEvent args)
+    {
+        foreach (var rec in _grids.Values)
+        {
+            if (rec.State != WGGridStasisState.Awake && rec.Map == ent.Owner)
+                rec.MapResumed = true;
+        }
     }
 
     private void OnHopStarted(ref WGPlanetHopStartedEvent args)

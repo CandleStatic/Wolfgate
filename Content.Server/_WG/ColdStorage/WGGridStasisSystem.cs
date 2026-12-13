@@ -359,34 +359,36 @@ public sealed partial class WGGridStasisSystem : EntitySystem
     /// <summary>Wakes a waking grid's paused entities from its cursor until a tick has spent <paramref name="limitMs"/>. True when all are awake.</summary>
     private bool WakeSlices(WGStasisGrid rec, double limitMs)
     {
-        while (rec.Cursor < rec.Paused.Count)
+        while (rec.Growing.Cycles > 0 || rec.Cursor < rec.Paused.Count)
         {
             if (_watch.Elapsed.TotalMilliseconds >= limitMs)
                 return false;
 
+            if (rec.Growing.Cycles > 0)
+            {
+                rec.Growing.Cycles = _catchUp.Grow(rec.Growing.Plant, rec.Growing.Cycles);
+                continue;
+            }
+
             var end = Math.Min(rec.Paused.Count, rec.Cursor + Slice);
             // Something woken may ask for the whole grid at once, which empties the list.
-            while (rec.Cursor < Math.Min(end, rec.Paused.Count))
+            while (rec.Growing.Cycles == 0 && rec.Cursor < Math.Min(end, rec.Paused.Count))
             {
-                if (WakeNext(rec))
-                    break;
+                WakeNext(rec);
             }
         }
 
         return true;
     }
 
-    /// <summary>
-    /// Wakes the next entity a grid paused and applies the time it was paused for. True if that took long enough to
-    /// look at the clock again.
-    /// </summary>
-    private bool WakeNext(WGStasisGrid rec)
+    /// <summary>Wakes the next entity a grid paused and applies the time it was paused for, leaving a plant's growth to be done in parts.</summary>
+    private void WakeNext(WGStasisGrid rec)
     {
         var index = rec.Cursor++;
         var uid = rec.Paused[index];
         var away = _timing.CurTime - rec.PausedAt[index];
         _stash.WakeEntity(uid);
-        return _catchUp.CatchUp(uid, away);
+        rec.Growing = (uid, _catchUp.CatchUp(uid, away));
     }
 
     /// <summary>Records this tick's time against the worst tick.</summary>
@@ -470,13 +472,9 @@ public sealed partial class WGGridStasisSystem : EntitySystem
 
             // A paused map pauses everything on it already, and unpausing anything there would be wrong.
             if (xform.MapUid is not { } map || _metaQuery.GetComponent(map).EntityPaused)
-            {
-                rec.MapPaused = rec.State != WGGridStasisState.Awake;
                 continue;
-            }
 
-            // Unpausing the map unpaused everything on it, sleeping grids included.
-            if (rec.MapPaused)
+            if (rec.MapResumed)
             {
                 WakeWhole(rec, "map_resumed");
                 continue;
@@ -630,7 +628,8 @@ public sealed partial class WGGridStasisSystem : EntitySystem
         rec.Tops.Clear();
         rec.Cursor = 0;
         rec.Urgent = false;
-        rec.MapPaused = false;
+        rec.MapResumed = false;
+        rec.Growing = default;
         rec.IdleSince = null;
         _inFlight.Remove(rec);
 

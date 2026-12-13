@@ -65,6 +65,9 @@ public sealed partial class WGSiteStashSystem : EntitySystem
     /// <summary>Awake bodies put to sleep before being paused, since the round began.</summary>
     public int BodiesSlept;
 
+    /// <summary>Awake bodies put to sleep here and not by the engine's pause, to be woken with their entity.</summary>
+    private readonly HashSet<EntityUid> _sleptHere = new();
+
     /// <summary>Every region being watched, for tests and the admin.</summary>
     public IReadOnlyList<WGStashRegion> Regions => _regions;
 
@@ -317,9 +320,13 @@ public sealed partial class WGSiteStashSystem : EntitySystem
         {
             BodiesSlept++;
 
-            // With physics.sleep_paused_bodies off it would keep its contacts in the solver for the whole pause.
+            // With physics.sleep_paused_bodies off it would keep its contacts in the solver for the whole pause, and
+            // the engine won't wake it after.
             if (body!.Awake)
+            {
                 _physics.SetAwake((uid, body), false);
+                _sleptHere.Add(uid);
+            }
         }
 
         return true;
@@ -328,8 +335,13 @@ public sealed partial class WGSiteStashSystem : EntitySystem
     /// <summary>Unpauses one entity unless it is going.</summary>
     public void WakeEntity(EntityUid uid)
     {
-        if (_metaQuery.TryComp(uid, out var meta) && meta.EntityLifeStage < EntityLifeStage.Terminating)
-            _meta.SetEntityPaused(uid, false, meta);
+        var slept = _sleptHere.Remove(uid);
+        if (!_metaQuery.TryComp(uid, out var meta) || meta.EntityLifeStage >= EntityLifeStage.Terminating)
+            return;
+
+        _meta.SetEntityPaused(uid, false, meta);
+        if (slept && _physicsQuery.TryComp(uid, out var body))
+            _physics.SetAwake((uid, body), true);
     }
 
     /// <summary>

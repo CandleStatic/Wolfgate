@@ -6,6 +6,7 @@ using System.Numerics;
 using Content.IntegrationTests.Pair;
 using Content.Server._Mono.NPC.HTN;
 using Content.Server._WG.ColdStorage;
+using Content.Server._WG.Dormancy;
 using Content.Server._WG.EntityCensus;
 using Content.Server._WG.NpcCrew;
 using Content.Server._WG.Tether;
@@ -15,11 +16,17 @@ using Content.Shared._NF.Shipyard.Components;
 using Content.Shared._WG.Explosion;
 using Content.Shared._WG.Lattice;
 using Content.Shared.CCVar;
+using Content.Shared.Shuttles.Components;
+using Content.Shared.Timing;
 using Robust.Server.Physics;
+using Robust.Shared;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
+using Robust.Shared.Physics.Components;
+using Robust.Shared.Physics.Systems;
+using Robust.Shared.Timing;
 
 namespace Content.IntegrationTests.Tests._WG.ColdStorage;
 
@@ -89,7 +96,7 @@ public sealed class GridStasisHooksTest
             await server.WaitRunTicks(pair.SecondsToTicks(1.5f));
             await server.WaitAssertion(() =>
             {
-                Assert.That(Paused(entMan, spawn) || Paused(entMan, dock) || Paused(entMan, pod) || Paused(entMan, card), Is.False,
+                Assert.That(Paused(entMan, spawn) || Paused(entMan, dock) || Paused(entMan, curtain) || Paused(entMan, pod) || Paused(entMan, card), Is.False,
                     "A sweep paused something exempt.");
             });
         }
@@ -174,23 +181,125 @@ public sealed class GridStasisHooksTest
             await Look(pair);
             Assert.That(stasis.IsInStasis(wreck.Grid), Is.True, "Precondition: the wreck sleeps.");
 
-            await server.WaitPost(() => maps.SetPaused(map.MapId, true));
-            await Look(pair, 1);
-            Assert.That(Paused(entMan, wreck.Item), Is.True, "Precondition: the map is paused.");
+            // Once with a look at the grids while the map is paused, and once too quick for one.
+            foreach (var looked in new[] { true, false })
+            {
+                await server.WaitPost(() => maps.SetPaused(map.MapId, true));
+                if (looked)
+                    await Look(pair, 1);
 
-            await server.WaitPost(() => maps.SetPaused(map.MapId, false));
-            await Look(pair, 1);
-            Assert.That(stasis.IsAsleep(wreck.Grid), Is.False, "The record outlived the map's pause.");
-            Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "Something stayed paused.");
+                Assert.That(Paused(entMan, wreck.Item), Is.True, "Precondition: the map is paused.");
+                await server.WaitPost(() => maps.SetPaused(map.MapId, false));
+                await Look(pair, 1);
+                Assert.That(stasis.IsAsleep(wreck.Grid), Is.False, $"The record outlived the map's pause (looked: {looked}).");
+                Assert.That(Paused(entMan, wreck.Item) || Paused(entMan, wreck.Mouse), Is.False, "Something stayed paused.");
 
-            await Look(pair);
-            Assert.That(stasis.IsInStasis(wreck.Grid), Is.True, "The wreck never slept again.");
-            Assert.That(Paused(entMan, wreck.Item), Is.True, "It slept in name only.");
+                await Look(pair);
+                Assert.That(stasis.IsInStasis(wreck.Grid), Is.True, "The wreck never slept again.");
+                Assert.That(Paused(entMan, wreck.Item), Is.True, "It slept in name only.");
+            }
         }
         finally
         {
             await server.WaitPost(() => server.CfgMan.SetCVar(WGStasisCVars.Enabled, false));
         }
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Sweep intervals no clock can hold don't stop a grid from sleeping.</summary>
+    [Test]
+    public async Task AnOddSweepIntervalIsPutRight()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Dirty = true });
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var stasis = server.System<WGGridStasisSystem>();
+        var map = await pair.CreateTestMap();
+        Wreck wreck = default!;
+
+        await Enable(pair);
+        await server.WaitPost(() => wreck = BuildWreck(pair, map.MapId, new Vector2(0f, 1000f)));
+
+        try
+        {
+            foreach (var sweep in new[] { 1e20f, float.PositiveInfinity, float.NaN, -5f })
+            {
+                await server.WaitPost(() =>
+                {
+                    server.CfgMan.SetCVar(WGStasisCVars.Sweep, sweep);
+                    stasis.Wake(wreck.Grid, TimeSpan.Zero);
+                });
+                await Look(pair, 4);
+                Assert.That(Paused(entMan, wreck.Item), Is.True, $"The wreck didn't sleep with a sweep of {sweep}.");
+                Assert.That(stasis.Grids[wreck.Grid].State, Is.EqualTo(WGGridStasisState.Paused), $"It never finished with a sweep of {sweep}.");
+            }
+        }
+        finally
+        {
+            await server.WaitPost(() =>
+            {
+                server.CfgMan.SetCVar(WGStasisCVars.Sweep, WGStasisCVars.Sweep.DefaultValue);
+                server.CfgMan.SetCVar(WGStasisCVars.Enabled, false);
+            });
+        }
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>The exit of a jump is watched until the ship has landed, through the arrival phase too.</summary>
+    [Test]
+    public async Task AJumpIsExpectedUntilItLands()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var stasis = server.System<WGGridStasisSystem>();
+        var map = await pair.CreateTestMap();
+
+        await server.WaitAssertion(() =>
+        {
+            var arrival = server.CfgMan.GetCVar(CCVars.FTLArrivalTime);
+            server.CfgMan.SetCVar(CCVars.FTLArrivalTime, 450f);
+            var ftl = entMan.AddComponent<FTLComponent>(map.Grid.Owner);
+            ftl.StateTime = StartEndTime.FromCurTime(server.ResolveDependency<IGameTiming>(), 550f);
+            Assert.That(stasis.NoticeOf(map.Grid.Owner), Is.GreaterThan(TimeSpan.FromSeconds(1000)));
+
+            entMan.RemoveComponent<FTLComponent>(map.Grid.Owner);
+            server.CfgMan.SetCVar(CCVars.FTLArrivalTime, arrival);
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>A body that was awake when it was paused is awake after, whoever puts paused bodies to sleep.</summary>
+    [Test]
+    public async Task AnAwakeBodyIsAwakeAfterAPause([Values] bool engineSleeps)
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var stash = server.System<WGSiteStashSystem>();
+        var physics = server.System<SharedPhysicsSystem>();
+        var map = await pair.CreateTestMap();
+
+        await server.WaitAssertion(() =>
+        {
+            var was = server.CfgMan.GetCVar(CVars.PhysicsSleepPausedBodies);
+            server.CfgMan.SetCVar(CVars.PhysicsSleepPausedBodies, engineSleeps);
+            var item = entMan.SpawnEntity("SheetSteel1", map.GridCoords);
+            var body = entMan.GetComponent<PhysicsComponent>(item);
+            physics.SetAwake((item, body), true);
+            Assert.That(body.Awake, Is.True, "Precondition: the item is awake.");
+
+            Assert.That(stash.PauseEntity(item), Is.True);
+            Assert.That(body.Awake, Is.False, "A paused body stayed in the solver.");
+            stash.WakeEntity(item);
+            Assert.That(body.Awake, Is.True, "The body was left asleep.");
+
+            entMan.DeleteEntity(item);
+            server.CfgMan.SetCVar(CVars.PhysicsSleepPausedBodies, was);
+        });
 
         await pair.CleanReturnAsync();
     }

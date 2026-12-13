@@ -71,6 +71,9 @@ public sealed class WGStasisGrid
     /// <summary>The map the grid was on when it began going into stasis.</summary>
     public EntityUid? Map;
 
-    /// <summary>That map has been paused since, and unpausing it wakes everything on it.</summary>
-    public bool MapPaused;
+    /// <summary>That map was paused and has been resumed since, which unpaused everything on it.</summary>
+    public bool MapResumed;
+
+    /// <summary>The plant last woken, and how many cycles it has still to grow for its time away.</summary>
+    public (EntityUid Plant, int Cycles) Growing;
 }
