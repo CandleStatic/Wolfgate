@@ -1,6 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Reflection;
 using Content.Server._Corvax.Respawn;
 using Content.Server._WG.Photography;
@@ -10,6 +11,7 @@ using Content.Server.GameTicking;
 using Content.Server.Station.Components;
 using Content.Server.StationRecords;
 using Content.Server.Verbs;
+using Content.Server.Weapons.Ranged.Systems;
 using Content.Shared.Chemistry;
 using Content.Shared.Containers.ItemSlots;
 using Content.Shared.DoAfter;
@@ -20,6 +22,7 @@ using Content.Shared.Movement.Events;
 using Content.Shared.Projectiles;
 using Content.Shared.Stacks;
 using Content.Shared.Storage;
+using Content.Shared.Throwing;
 using Content.Shared.Verbs;
 using Content.Shared.Weapons.Ranged.Components;
 using Content.Shared.Wires;
@@ -126,9 +129,9 @@ public sealed class WGFeedbackBatch1213ItemsTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>Report 2153: bread that was never shot kept a projectile's lack of friction and slid across the room.</summary>
+    /// <summary>Report 2153: bread kept a projectile's lack of friction when it wasn't in flight, and slid across the room.</summary>
     [Test]
-    public async Task UnshotBreadHasFriction()
+    public async Task BreadHasFrictionUnlessInFlight()
     {
         await using var pair = await PoolManager.GetServerClient();
         var server = pair.Server;
@@ -137,18 +140,36 @@ public sealed class WGFeedbackBatch1213ItemsTest
 
         await server.WaitAssertion(() =>
         {
+            var hands = server.System<SharedHandsSystem>();
+            var human = entMan.SpawnEntity("MobHuman", map.GridCoords);
+            var gun = entMan.SpawnEntity("Crowbar", map.GridCoords);
             var slice = entMan.SpawnEntity("FoodBreadPlainSlice", map.GridCoords);
             var projectile = entMan.GetComponent<ProjectileComponent>(slice);
 
-            var resting = new TileFrictionEvent(1f);
-            entMan.EventBus.RaiseLocalEvent(slice, ref resting);
-            Assert.That(resting.Modifier, Is.EqualTo(1f));
+            float Friction()
+            {
+                var ev = new TileFrictionEvent(1f);
+                entMan.EventBus.RaiseLocalEvent(slice, ref ev);
+                return ev.Modifier;
+            }
 
-            projectile.Weapon = entMan.SpawnEntity("Crowbar", map.GridCoords);
-            var shot = new TileFrictionEvent(1f);
-            entMan.EventBus.RaiseLocalEvent(slice, ref shot);
-            Assert.That(shot.Modifier, Is.EqualTo(projectile.LinearDampening), "A slice in flight is a projectile.");
-            projectile.Weapon = null;
+            Assert.That(Friction(), Is.EqualTo(1f), "A slice that was never shot slides.");
+
+            server.System<GunSystem>().ShootProjectile(slice, Vector2.UnitX, Vector2.Zero, gun);
+            Assert.That(Friction(), Is.EqualTo(projectile.LinearDampening), "A slice in flight is a projectile.");
+
+            projectile.ProjectileSpent = true;
+            Assert.That(Friction(), Is.EqualTo(1f), "A slice that has hit something slides.");
+            projectile.ProjectileSpent = false;
+
+            // Fired, picked up, thrown and landed: the gun is still on record.
+            Assert.That(hands.TryPickupAnyHand(human, slice, checkActionBlocker: false), Is.True);
+            Assert.That(hands.TryDrop(human, slice, checkActionBlocker: false), Is.True);
+            server.System<ThrowingSystem>().TryThrow(slice, Vector2.UnitX, user: human);
+            server.System<ThrownItemSystem>().StopThrow(slice, entMan.GetComponent<ThrownItemComponent>(slice));
+            Assert.That(projectile.Weapon, Is.EqualTo(gun));
+            Assert.That(Friction(), Is.EqualTo(1f), "A slice that was shot once slides after it is thrown.");
+            entMan.DeleteEntity(slice);
         });
 
         await pair.CleanReturnAsync();
@@ -266,7 +287,7 @@ public sealed class WGFeedbackBatch1213ItemsTest
             var points = Activator.CreateInstance(create.GetParameters()[8].ParameterType);
             var collide = (StartCollideEvent) create.Invoke(new object?[]
             {
-                garbage, wall, "fix1", "fix1", ourFixture, wallFixture, ourBody, wallBody, points, 0, System.Numerics.Vector2.Zero,
+                garbage, wall, "fix1", "fix1", ourFixture, wallFixture, ourBody, wallBody, points, 0, Vector2.Zero,
             });
 
             Assert.DoesNotThrow(() => entMan.EventBus.RaiseLocalEvent(garbage, ref collide));

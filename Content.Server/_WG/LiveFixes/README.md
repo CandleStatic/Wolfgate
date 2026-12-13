@@ -15,7 +15,7 @@ Errors from the first day of the v295 live logs (2026-11-29):
 
 - A grappling gun whose hook is deleted without an ungrapple, such as one despawning in flight, kept pointing at it, so
   every state sent for the gun failed to resolve the hook. `WGGrapplingHookCleanupSystem` ungrapples it.
-- A ship bought at a console whose station keeps no records (a market outpost) no longer syncs that station's records.
+- A ship bought at a console whose station keeps no crew records no longer syncs that station's records.
 - A drop sent at coordinates on no entity is ignored instead of converted with an error.
 - A melee hit that destroys its target no longer flashes the deleted target.
 - An admin alert whose source was deleted goes out without a follow link.
@@ -105,7 +105,7 @@ Lupine engine fork; see `Docs/_WG/Engine/README.md`.
   - a watched grid can be deleted before the rule ends
   - count each extension against the cap
 - [`Content.Server/_NF/Construction/Components/PartExchangerSystem.cs`](../../_NF/Construction/Components/PartExchangerSystem.cs): into the exchanger; the frame has no storage, so the parts fell on the floor
-- [`Content.Server/_NF/Shipyard/Systems/ShipyardSystem.Consoles.cs`](../../_NF/Shipyard/Systems/ShipyardSystem.Consoles.cs): a market outpost's console sells ships but keeps no records
+- [`Content.Server/_NF/Shipyard/Systems/ShipyardSystem.Consoles.cs`](../../_NF/Shipyard/Systems/ShipyardSystem.Consoles.cs): a ship console can stand on a station that keeps no crew records
 - [`Content.Server/_NF/StationEvents/Components/BluespaceErrorRuleComponent.cs`](../../_NF/StationEvents/Components/BluespaceErrorRuleComponent.cs): a vault guarded from nearby never left
 - [`Content.Server/_NF/StationEvents/Events/BluespaceCargoRule.cs`](../../_NF/StationEvents/Events/BluespaceCargoRule.cs)
   - with no free tile, the grid's own coordinates were on the map and could anchor to another grid
