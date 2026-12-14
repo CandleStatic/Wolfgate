@@ -185,7 +185,7 @@ ent-WGProteanWeave = { wg-protean-skin-name }
 ent-ActionWGProteanShiftPlate = { wg-protean-shift-name }
     .desc = { wg-protean-shift-desc }
 
-## Draft, not yet seen by Moon
+## Creator, shapes and feeding
 wg-protean-hardsuit-refuse = Absolutely not. Proteans don't wear the competition.
 wg-protean-feed-verb = Feed
 wg-protean-creator-accent = Accent colour
@@ -212,7 +212,7 @@ ent-WGProteanMimicProjector = { wg-protean-mimic-object-name }
     .desc = { wg-protean-mimic-object-desc }
 wg-protean-feed-start-target = { $user } starts pressing { $item } into you.
 
-## Worn abilities (draft, not yet seen by Moon)
+## Worn abilities
 wg-protean-shot-mode = { $mode ->
     [Heavy] Heavy shots: one hard slug.
     [Spray] Spray: a fan of small globs.
@@ -244,7 +244,7 @@ wg-protean-knit-others = Grey threads creep over { $host }'s wounds and pull the
 wg-protean-draw-nothing = Nothing is lodged in them.
 wg-protean-draw-others = The suit squeezes, and something lodged in { $host } slides out.
 ent-ActionWGProteanShot = Shoot mass
-    .desc = Fire a shot of yourself from your host's back. Costs nanomass.
+    .desc = Fire a shot of yourself from your host's back. Costs mass.
 ent-ActionWGProteanShotMode = Change shot
     .desc = Switch between heavy, spray and steady shots.
 ent-ActionWGProteanWhip = Alloy whip
