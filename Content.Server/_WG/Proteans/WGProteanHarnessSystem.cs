@@ -99,9 +99,15 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
         while (query.MoveNext(out var uid, out var harness, out var suit))
         {
             var draw = harness.Protean is { } protean ? _nanomass.ModuleDraw(protean) : 1f;
-            draw *= MathF.Max(0f, 1f - harness.ContactSaving * harness.Contact);
+            draw *= ContactScale(harness);
             _modSuit.SetDrainScale((uid, suit), harness.MassPerJoule * draw);
         }
+    }
+
+    /// <summary>What a worn Protean's upkeep and its suit's draw come to, for the slots it covers with nothing of its host's under it.</summary>
+    public float ContactScale(WGProteanHarnessComponent harness)
+    {
+        return MathF.Max(0f, 1f - harness.ContactSaving * harness.Contact);
     }
 
     /// <summary>A Protean's harness: on its own back, or on its host's while it is worn.</summary>
@@ -329,10 +335,44 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
             return;
 
         Entity<ModSuitComponent> suit = (harness.Owner, harness.Comp2);
+        if (harness.Comp1.Host is { } host && TryComp(ent, out WGProteanWornComponent? worn))
+        {
+            SlackWorn((ent.Owner, worn), suit, host, args.DropPlates);
+            return;
+        }
+
         if (suit.Comp.State != ModSuitState.Inactive)
             _modSuit.ForceDeactivate(suit, false);
 
         if (args.DropPlates && _modSuit.RetractAll(suit))
+            _popup.PopupEntity(Loc.GetString("wg-protean-plates-drop"), ent, ent, PopupType.MediumCaution);
+    }
+
+    /// <summary>
+    /// A worn Protean going slack takes its host's suit with it. The host gets one popup, as loud as the Protean's, or
+    /// the suit's own broken seal line above it if they were sealed in.
+    /// </summary>
+    private void SlackWorn(Entity<WGProteanWornComponent> ent, Entity<ModSuitComponent> suit, EntityUid host, bool dropPlates)
+    {
+        var state = suit.Comp.State;
+        var plated = _modSuit.GetDeployedParts(suit).Any();
+        var line = !dropPlates ? "wg-protean-host-emp"
+            : plated ? "wg-protean-host-thin-plates"
+            : "wg-protean-host-thin";
+
+        if (state == ModSuitState.Active)
+            _modSuit.BreakSeal(suit, Loc.GetString(line));
+        else if (state != ModSuitState.Inactive)
+            _modSuit.ForceDeactivate(suit, true);
+
+        if (state != ModSuitState.Active && (state != ModSuitState.Inactive || dropPlates && (plated || !ent.Comp.ToldThin)))
+            _popup.PopupEntity(Loc.GetString(line), host, host, PopupType.MediumCaution);
+
+        if (!dropPlates)
+            return;
+
+        ent.Comp.ToldThin = true;
+        if (_modSuit.RetractAll(suit))
             _popup.PopupEntity(Loc.GetString("wg-protean-plates-drop"), ent, ent, PopupType.MediumCaution);
     }
 

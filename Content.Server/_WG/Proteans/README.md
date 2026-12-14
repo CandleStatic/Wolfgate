@@ -44,18 +44,24 @@ What a Protean is now:
   yes or no window (`WGProteanAskEui`). On yes the harness moves to the host's back with the Protean riding inside it
   (`WGProteanWornComponent`, `WGProteanHostComponent`), a weave fills an empty jumpsuit slot, and the plates deploy onto
   the host. Both of them can run the suit (`ModSuitOperatorEvent`); upkeep and soaked damage still come out of the
-  Protean. It lets go whenever it likes, before it collapses, and when its host is deleted. However the harness comes
+  Protean. Running thin or an EMP tells the host as loudly as the Protean, with the suit's broken seal line if they were
+  sealed, and they are warned once at 25 mass. While worn it can't climb out as a thing in a bag can
+  (`CanEscapeInventory` comes off it and goes back). It lets go whenever it likes, before it collapses, and when its host is deleted. However the harness comes
   off the host (the host, a stripper, a forced unequip), the Protean lets go with it and wears it again at the host's
   feet. Deleting a worn Protean deletes its harness and leaves the host as they were.
-- Binding asks the host again, one window at a time, and only binds the host it asked. A bound Protean doesn't come
+- Binding asks the host again, one window at a time, and only binds the host it asked. Whoever asks anything is told
+  the answer, and a no can't be asked again for 30 s. A bound Protean doesn't come
   off like a bag: the host tears it free over 10 s, or can't at all with the "A Protean I wear may bind on" consent
-  toggle on. An unbound one comes straight off. A host going critical or disconnecting, or the Protean's own player
+  toggle on (the window says which). Anyone else can strip it, sealed suit or not, in the same 10 s, but only off a host who can't refuse
+  (`WGProteanSystem.CanRefuse`: cuffed, asleep, knocked out or down). An unbound one comes straight off. A host going critical or disconnecting, or the Protean's own player
   leaving, only clears the binding: the Protean stays on and the suit stays sealed.
 - Contact, only while worn: each part slot the Protean fills with nothing of the host's under it, and the weave, saves
-  6% upkeep and seals 6% faster. The host feeds it by using material on the harness. Three assists on one 60 s
-  cooldown, kept on the Protean across wearings and ended when it leaves: movement
-  (7 s, faster, hands held still), medical (60 s, quicker treatment and carrying; one marked line in
-  `HealingSystem.cs`), construction (60 s, quicker tools). A host's plates show the Protean's accent in their seams.
+  6% of the Protean's upkeep and of the suit's draw, and seals 6% faster; the count shows to both on examining the
+  harness, and to the Protean on examining its host. The host feeds it by clicking the harness with sheets, ingots or
+  ore, or anything else it can absorb with the Feed verb there; other clicks fit modules or store things. Three
+  assists, ended when it leaves: movement (7 s, faster, hands held still and no attacking or throwing, 60 s cooldown kept on the Protean across wearings), and
+  medical (quicker treatment and carrying; one marked line in `HealingSystem.cs`) or construction (quicker tools), one
+  at a time, on until switched off or thin, 0.05 mass a second. A host's plates show the Protean's accent in their seams.
 - Forms (`WGProteanFormsSystem`), each 5 mass, plates in and suit off first, held items and anything larger than
   Normal in the harness left behind. Puddle: a polymorph into the small slime or spill the player picked, slow, able
   to crawl vents and to seep under an adjacent door in 5 s (welded doors stop it, the door never opens). The body waits
@@ -105,7 +111,8 @@ Absorbing, feeding, collapsing and reforming go in the admin log as `WGProtean`.
 hardsuits) and `ProteanNanomassTest` (upkeep, absorbing and refusals, feeding, slurry, traces, EMP)
 `ProteanCollapseTest` (collapse, the collapsing event, reform, self-reform with and without a player, a lost seed, a
 seed down a chasm, the profile fields) `ProteanHarnessTest` (harness, weave, power, plates) `ProteanWornTest`
-(wearing, leaving, binding, contact, assists) and `ProteanFormsTest` (puddle, seep, animals).
+(wearing, leaving, climbing out, binding, stripping, asking, feeding through the harness, warnings, contact, assists)
+and `ProteanFormsTest` (puddle, seep, animals).
 
 A new species makes `WolfmedRangeMapTest` fail until the range map is regenerated (`WolfmedRangeMapGenerator`,
 explicit, with `WOLFMED_RANGE_OUT` set).
@@ -198,7 +205,9 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Server/Medical/HealingSystem.cs`](../../Medical/HealingSystem.cs): a worn Protean's medical assist speeds its host's treatment
 - [`Content.Shared.Database/LogType.cs`](../../../Content.Shared.Database/LogType.cs): what a Protean absorbs, and later its collapses and form changes
 - [`Content.Shared/Armor/SharedArmorSystem.cs`](../../../Content.Shared/Armor/SharedArmorSystem.cs): a Protean's armour covers only the part hit
-- [`Content.Shared/Inventory/InventorySystem.Equip.cs`](../../../Content.Shared/Inventory/InventorySystem.Equip.cs): a Protean's hardsuit refusal shows above it
+- [`Content.Shared/Inventory/InventorySystem.Equip.cs`](../../../Content.Shared/Inventory/InventorySystem.Equip.cs)
+  - a Protean's hardsuit refusal shows above it
+  - an item's own reason for staying on was never shown
 - [`Content.Shared/Preferences/HumanoidCharacterProfile.cs`](../../../Content.Shared/Preferences/HumanoidCharacterProfile.cs)
 - [`Content.Shared/Strip/SharedStrippableSystem.cs`](../../../Content.Shared/Strip/SharedStrippableSystem.cs): a Protean's hardsuit refusal shows its own line above it
 
