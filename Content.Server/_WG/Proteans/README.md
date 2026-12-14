@@ -71,6 +71,10 @@ What a Protean is now:
   creature (ignores the host, 20 s); fetch, a fifth of the mass rolling to an item and back to the host's hands, the
   mass rejoining (or spilling as slurry if the blob is destroyed); knit wounds (bleeding and 15 wound damage); draw
   shrapnel (one lodged object, cleanly). Blobs and cells stay awake on their errand (`NPCSystem.Sleep.cs`).
+  While its host's plates are out, the shots, whip, decoy and cell won't spend below `PlateReserve` (20 mass).
+- The same abilities unworn: the shots in `OwnShots` (steady), the whip, decoy and cell also act from the Protean's own
+  body at the same cost, through actions of their own (`OwnActions`, `ActionWGProteanOwn*`) that swap places with the
+  worn ones and share their cooldowns. Not in its seed, in another shape or inside something (`ActsFrom`).
 - Forms (`WGProteanFormsSystem`), each 5 mass, plates in and suit off first, held items and anything larger than
   Normal in the harness left behind. Puddle: a polymorph into the small slime or spill the player picked, slow, able
   to crawl vents and to seep under an adjacent door in 5 s (welded doors stop it, the door never opens). The body waits
@@ -122,7 +126,7 @@ Absorbing, feeding, collapsing and reforming go in the admin log as `WGProtean`.
 hardsuits) and `ProteanNanomassTest` (upkeep, absorbing and refusals, feeding, slurry, traces, EMP)
 `ProteanCollapseTest` (collapse, the collapsing event, reform, self-reform with and without a player, a lost seed, a
 seed down a chasm, the profile fields) `ProteanHarnessTest` (harness, weave, power, plates) `ProteanWornTest`
-(wearing, leaving, binding, contact, assists), `ProteanFormsTest` (puddle, seep, animals), `ProteanLockTest` (no
+(wearing, leaving, binding, contact, assists), `ProteanAbilitiesTest` (the worn abilities, the same unworn, the plate reserve), `ProteanFormsTest` (puddle, seep, animals), `ProteanLockTest` (no
 spawnable control unit, every one migrates, no gear hands one out) and `ProteanKilledTest` (a collapse completes a kill
 objective and pays a shipbreaker warrant).
 

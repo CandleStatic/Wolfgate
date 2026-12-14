@@ -7,8 +7,8 @@ namespace Content.Shared._WG.Proteans;
 
 /// <summary>
 /// What a worn Protean can do with its own mass: shoot it, grow a whip into the host's hand, split off a decoy or a
-/// hostile cell, send a blob to fetch something, and tend the host. Each costs nanomass and has its own cooldown, kept
-/// here so leaving and re-wearing doesn't reset it.
+/// hostile cell, send a blob to fetch something, and tend the host. The plain shots, whip, decoy and cell work from its
+/// own body too. Each costs nanomass and has its own cooldown, kept here so leaving and re-wearing doesn't reset it.
 /// </summary>
 [RegisterComponent, NetworkedComponent, AutoGenerateComponentState]
 public sealed partial class WGProteanAbilitiesComponent : Component
@@ -20,7 +20,28 @@ public sealed partial class WGProteanAbilitiesComponent : Component
     [DataField]
     public Dictionary<WGProteanShot, WGProteanShotEntry> Shots = new();
 
-    /// <summary>When each action is ready again, by action prototype; game time.</summary>
+    /// <summary>Shots it can make with nobody wearing it.</summary>
+    [DataField]
+    public List<WGProteanShot> OwnShots = new() { WGProteanShot.Steady };
+
+    /// <summary>Actions it has while nobody wears it, each with the worn action it stands for and shares a cooldown with.</summary>
+    [DataField]
+    public Dictionary<EntProtoId, EntProtoId> OwnActions = new()
+    {
+        ["ActionWGProteanOwnShot"] = "ActionWGProteanShot",
+        ["ActionWGProteanOwnWhip"] = "ActionWGProteanWhip",
+        ["ActionWGProteanOwnDecoy"] = "ActionWGProteanDecoy",
+        ["ActionWGProteanOwnCell"] = "ActionWGProteanCell",
+    };
+
+    [DataField]
+    public List<EntityUid> OwnActionEntities = new();
+
+    /// <summary>Mass the shots, whip, decoy and cell leave alone while its host's plates are out; they would fall off.</summary>
+    [DataField]
+    public float PlateReserve = 20f;
+
+    /// <summary>When each action is ready again, by worn action prototype; game time.</summary>
     [DataField]
     public Dictionary<string, TimeSpan> Ready = new();
 
@@ -33,7 +54,7 @@ public sealed partial class WGProteanAbilitiesComponent : Component
     [DataField]
     public TimeSpan WhipCooldown = TimeSpan.FromSeconds(60);
 
-    /// <summary>The whip grown into the host's hand, while it lasts.</summary>
+    /// <summary>The whip grown into the host's hand, or its own, while it lasts.</summary>
     [DataField]
     public EntityUid? GrownWhip;
 
@@ -86,7 +107,7 @@ public sealed partial class WGProteanAbilitiesComponent : Component
     public TimeSpan DrawCooldown = TimeSpan.FromSeconds(15);
 }
 
-/// <summary>The three shots a worn Protean can make of itself.</summary>
+/// <summary>The shots a Protean can make of itself.</summary>
 [Serializable, NetSerializable]
 public enum WGProteanShot : byte
 {
@@ -96,7 +117,7 @@ public enum WGProteanShot : byte
     /// <summary>A spray of small globs, like an SMG.</summary>
     Spray,
 
-    /// <summary>A steady mid shot that spends little.</summary>
+    /// <summary>A steady mid shot that spends little; works unworn.</summary>
     Steady,
 }
 
@@ -143,7 +164,7 @@ public sealed partial class WGProteanFetchComponent : Component
     public const string Container = "wg-protean-fetch";
 }
 
-/// <summary>On a hostile cell, so it can be told apart and kept off its host.</summary>
+/// <summary>On a hostile cell, so it can be told apart and kept off its host, or off the Protean with none.</summary>
 [RegisterComponent]
 public sealed partial class WGProteanCellComponent : Component
 {

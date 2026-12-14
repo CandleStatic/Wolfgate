@@ -258,3 +258,18 @@ ent-WGProteanHostileCell = hostile cell
     .desc = A fist-sized knot of grey goo, very interested in someone.
 ent-WGProteanFetchBlob = rolling blob
     .desc = A ball of grey goo on an errand.
+
+## Abilities without a host, from the critique (draft, not yet seen by Moon)
+wg-protean-reserve = That would leave too little of you to hold their plates.
+wg-protean-own-shape = You need your own shape, out in the open, for that.
+wg-protean-own-whip-no-hand = Your hands are full.
+wg-protean-own-whip-others = A grey lash uncoils from { $host }'s hand.
+wg-protean-own-cell-others = A knot of grey goo drops off { $host } and goes looking for someone.
+ent-ActionWGProteanOwnShot = { ent-ActionWGProteanShot }
+    .desc = Fire a shot of yourself. Costs mass.
+ent-ActionWGProteanOwnWhip = { ent-ActionWGProteanWhip }
+    .desc = Grow a whip into your own free hand for half a minute.
+ent-ActionWGProteanOwnDecoy = { ent-ActionWGProteanDecoy }
+    .desc = Split off a copy of yourself that wanders away.
+ent-ActionWGProteanOwnCell = { ent-ActionWGProteanCell }
+    .desc = { ent-ActionWGProteanCell.desc }

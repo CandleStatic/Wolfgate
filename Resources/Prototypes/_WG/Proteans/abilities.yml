@@ -46,8 +46,8 @@
   components:
   - type: InstantAction
     icon:
-      sprite: Mobs/Aliens/slimes.rsi
-      state: rainbow_baby_slime
+      sprite: Mobs/Species/Slime/parts.rsi
+      state: full
     itemIconStyle: NoItem
     checkCanInteract: false
     event: !type:WGProteanDecoyActionEvent
@@ -109,6 +109,39 @@
     itemIconStyle: NoItem
     checkCanInteract: false
     event: !type:WGProteanDrawActionEvent
+
+# The same from its own body, with nobody wearing it. Its own hands and legs, so being stunned or cuffed stops it.
+- type: entity
+  parent: ActionWGProteanShot
+  id: ActionWGProteanOwnShot
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: WorldTargetAction
+    checkCanInteract: true
+
+- type: entity
+  parent: ActionWGProteanWhip
+  id: ActionWGProteanOwnWhip
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: InstantAction
+    checkCanInteract: true
+
+- type: entity
+  parent: ActionWGProteanDecoy
+  id: ActionWGProteanOwnDecoy
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: InstantAction
+    checkCanInteract: true
+
+- type: entity
+  parent: ActionWGProteanCell
+  id: ActionWGProteanOwnCell
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: EntityTargetAction
+    checkCanInteract: true
 
 # Shots of the Protean's own mass: grey goo, blunt rather than piercing.
 - type: entity
