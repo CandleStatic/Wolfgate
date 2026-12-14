@@ -185,7 +185,7 @@ ent-WGProteanWeave = { wg-protean-skin-name }
 ent-ActionWGProteanShiftPlate = { wg-protean-shift-name }
     .desc = { wg-protean-shift-desc }
 
-## Draft, not yet seen by Moon
+## Creator, shapes and feeding
 wg-protean-hardsuit-refuse = Absolutely not. Proteans don't wear the competition.
 wg-protean-feed-verb = Feed
 wg-protean-creator-accent = Accent colour
@@ -219,12 +219,12 @@ wg-protean-share-refuse = There is nothing there to take it.
 wg-protean-share-too-thin = There isn't enough of you to spare.
 wg-protean-share-full = They can't hold any more.
 
-## Worn abilities (draft, not yet seen by Moon)
+## Worn abilities
 wg-protean-shot-mode = { $mode ->
     [Heavy] Heavy shots: one hard slug.
     [Spray] Spray: a fan of small globs.
     [Caustic] Caustic shots: globs that eat into what they hit.
-    [Stun] Charged shots: they drain the strength out of a target.
+    [Stun] Charged shots: drains the strength out of a target.
    *[other] Steady shots: cheap and even.
 }
 wg-protean-shot-no-charge = These plates can't hold a charge. Change shot.
@@ -251,7 +251,7 @@ wg-protean-knit-others = Grey threads creep over { $host }'s wounds and pull the
 wg-protean-draw-nothing = Nothing is lodged in them.
 wg-protean-draw-others = The suit squeezes, and something lodged in { $host } slides out.
 ent-ActionWGProteanShot = Shoot mass
-    .desc = Fire a shot of yourself from your host's back. Costs nanomass.
+    .desc = Fire a shot of yourself from your host's back. Costs mass.
 ent-ActionWGProteanShotMode = Change shot
     .desc = Switch between heavy, spray and steady shots.
 ent-ActionWGProteanWhip = Alloy whip
@@ -281,7 +281,7 @@ ent-WGProteanHostileCell = hostile cell
 ent-WGProteanFetchBlob = rolling blob
     .desc = A ball of grey goo on an errand.
 
-## Sludge pets (draft, not yet seen by Moon)
+## Sludge pets
 wg-protean-pet-already = Your pet is already out.
 wg-protean-pet-none = You have no pet out.
 wg-protean-pet-split-self = A lump of you drops off and shakes itself into shape.
@@ -291,14 +291,14 @@ wg-protean-pet-dissolve = The sludge slumps and runs away into nothing.
 wg-protean-pet-thin = There isn't enough of you to keep your pet. It comes back.
 wg-protean-pet-focus-refuse = You can't put your focus there now.
 wg-protean-pet-hum-1 = Hmm.
-wg-protean-pet-hum-2 = Hmmm?
+wg-protean-pet-hum-2 = Mhhh?
 wg-protean-pet-hum-3 = Mm-hm.
-wg-protean-pet-hum-4 = Hmmmmm!
+wg-protean-pet-hum-4 = Hmmmmhh!
 wg-protean-pet-speech-plain = You shape the sludge into a mouth. Your pet can speak.
 wg-protean-pet-speech-hum = You let the mouth go. Your pet only hums.
 wg-protean-pet-away-examine = [color=mediumaquamarine]They are awake, but their attention is somewhere else.[/color]
 ent-WGProteanSludgePet = sludge pet
-    .desc = A small lump of grey nanite sludge that follows its Protean about.
+    .desc = A small lump of nanite sludge that follows its Protean about.
 ent-ActionWGProteanPetSplit = Split off pet
     .desc = Split off a small lump of yourself to follow you about. It takes some of your mass with it and costs a little more while it's out.
 ent-ActionWGProteanPetRecall = Recall pet
@@ -309,17 +309,19 @@ ent-ActionWGProteanPetReturn = Return to body
     .desc = Move your focus back into your body.
 ent-ActionWGProteanPetSpeech = Speak plainly
     .desc = Switch your pet between humming and speaking in your voice.
-## Carrying another Protean (draft, not yet seen by Moon)
-wg-protean-stack-worn = A Protean being worn can't carry another.
+
+## Carrying another Protean
+wg-protean-stack-worn = That's simply too much Protean in too little space.
 wg-protean-stack-carrying = Let your rider off first.
 wg-protean-rider-storage-verb = Open your rider's storage
-## Driving the host (draft, not yet seen by Moon)
+
+## Driving the host
 wg-protean-control-name = Take control
-wg-protean-control-desc = Drive your host's body. Down or asleep, you take it until they wake; awake, you ask them first. It costs you mass, and some of every hit they take lands on you.
+wg-protean-control-desc = Drive your host's body. Down or asleep, you take it until they wake. If they are awake, you ask them first. Doing this costs you mass, and exposes you to direct injury.
 wg-protean-control-release-name = Give their body back
 wg-protean-control-release-desc = Let go of your host's limbs and return to their back.
 wg-protean-control-offer-name = Offer control
-wg-protean-control-offer-desc = Let the Protean you wear drive your body. You can take it back whenever you like.
+wg-protean-control-offer-desc = Let the Protean you wear control your body. You can take it back whenever you like.
 wg-protean-control-takeback-name = Take back control
 wg-protean-control-takeback-desc = Take your body back from the Protean driving it.
 wg-protean-control-ask-title = A Protean asks for your body
@@ -332,7 +334,7 @@ wg-protean-control-offer-accept = Take it
 wg-protean-control-offer-decline = No
 wg-protean-control-busy = You can't take hold of them right now.
 wg-protean-control-no-answer = They can't answer you.
-wg-protean-control-taken = You flow into { $host }'s limbs and take hold.
+wg-protean-control-taken = You tighten your grip around { $host }'s limbs and take hold.
 wg-protean-control-taken-others = { $host } jerks upright and moves stiffly, like something else is pulling the strings.
 wg-protean-control-passenger = Your body moves without you. You can take it back whenever you choose.
 wg-protean-control-released = You let go of { $host }'s limbs.
