@@ -23,7 +23,10 @@ What a Protean is now:
 - Reform: at 40 mass (fed by anyone, over the 3 s feeding do-after) it rebuilds over 40 s, then spends 7 s Freshly
   reformed: slowed and taking double damage. Unfed, after `wg.protean.self_reform_minutes` (0 for never) it draws back
   the slurry within 2 tiles and rebuilds with whatever that comes to, so reforming never makes mass. It only rebuilds
-  by itself while a connected player is in it or ghosted and able to return, so no empty body stands up.
+  by itself while a connected player is in it or ghosted and able to return, so no empty body stands up. Until then a
+  loose seed draws 0.045 mass a second from that slurry, and reaching 40 that way starts the rebuild. Inside anything
+  its clock stops, for 10 more minutes at most. At 0 it neither draws nor counts. The player sees an alert with the mass against 40 and the clock.
+  Ghosting from a seed is always returnable (`GhostAttemptHandleEvent`), unless it was forced.
 - Look: an accent colour and a puddle look, picked in the creator by Proteans only, kept on the profile
   (`protean_accent`, `protean_puddle`) and copied to `WGProteanComponent` on spawn. `WGProteanVisualsSystem` (client)
   draws the body layers with one of four shared goo shaders (`shaders.yml`, all `goo.swsl`): plain, dripping from
@@ -65,7 +68,7 @@ Every tuning number is a DataField on those components or prototypes. Strings ar
 
 Absorbing, feeding, collapsing and reforming go in the admin log as `WGProtean`. Tests: `ProteanBodyTest` (body, damage, biotype, augments,
 hardsuits) and `ProteanNanomassTest` (upkeep, absorbing and refusals, feeding, slurry, traces, EMP)
-and `ProteanCollapseTest` (collapse, the collapsing event, reform, self-reform with and without a player, a lost
+and `ProteanCollapseTest` (collapse, the collapsing event, reform, self-reform with and without a player, ghosting and coming back, a held seed, drawing slurry, a lost
 seed, a seed down a chasm, the profile fields).
 
 A new species makes `WolfmedRangeMapTest` fail until the range map is regenerated (`WolfmedRangeMapGenerator`,

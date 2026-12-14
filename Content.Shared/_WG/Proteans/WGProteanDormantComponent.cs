@@ -1,3 +1,4 @@
+using Content.Shared.Alert;
 using Robust.Shared.GameStates;
 using Robust.Shared.Map;
 using Robust.Shared.Prototypes;
@@ -17,9 +18,20 @@ public sealed partial class WGProteanDormantComponent : Component
     [DataField, AutoNetworkedField]
     public EntityUid Seed;
 
-    /// <summary>When it collapsed; a lone seed whose player can still return reforms by itself some time after this.</summary>
+    /// <summary>
+    /// When it collapsed; a lone seed whose player can still return reforms by itself some time after this. Moves on
+    /// while the seed is held, see <see cref="HeldFor"/>.
+    /// </summary>
     [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
     public TimeSpan CollapsedAt;
+
+    /// <summary>How much waiting being inside something has added so far.</summary>
+    [DataField]
+    public TimeSpan HeldFor;
+
+    /// <summary>The alert that shows how far along the seed is, in place of the nanomass ones.</summary>
+    [DataField]
+    public ProtoId<AlertPrototype> Alert = "WGProteanSeed";
 
     /// <summary>Where the body collapsed; a seed lost down a chasm grows back here. Not saved.</summary>
     [ViewVariables]

@@ -288,7 +288,13 @@ public sealed partial class WGNanomassSystem : EntitySystem
         if (fell is { } line && announce && !HasComp<WGProteanDormantComponent>(ent))
             _popup.PopupEntity(Loc.GetString(line), ent, ent, PopupType.MediumCaution);
 
-        if (thin)
+        if (HasComp<WGProteanDormantComponent>(ent))
+        {
+            // A seed shows its own alert: these would call it slow and plated.
+            _alerts.ClearAlert(ent, ent.Comp.MassAlert);
+            _alerts.ClearAlert(ent, ent.Comp.ThinAlert);
+        }
+        else if (thin)
         {
             _alerts.ClearAlert(ent, ent.Comp.MassAlert);
             _alerts.ShowAlert(ent, ent.Comp.ThinAlert);
@@ -392,13 +398,29 @@ public sealed partial class WGNanomassSystem : EntitySystem
         return gathered;
     }
 
-    /// <summary>A Protean takes back the slurry's mass, as much as it holds; what's left stays on the floor.</summary>
-    public bool Reclaim(Entity<WGProteanSlurryComponent> slurry, EntityUid protean, bool popup = true)
+    /// <summary>Draws up to <paramref name="amount"/> mass out of the slurry within <paramref name="range"/> of the spot.</summary>
+    public void DrawSlurry(EntityUid protean, MapCoordinates around, float range, float amount)
+    {
+        _slurry.Clear();
+        _lookup.GetEntitiesInRange(around, range, _slurry, LookupFlags.Uncontained);
+        foreach (var slurry in _slurry)
+        {
+            if (amount <= 0f)
+                return;
+
+            var before = slurry.Comp.Mass;
+            Reclaim(slurry, protean, popup: false, limit: amount);
+            amount -= before - slurry.Comp.Mass;
+        }
+    }
+
+    /// <summary>A Protean takes back the slurry's mass, as much as it holds or <paramref name="limit"/>; what's left stays on the floor.</summary>
+    public bool Reclaim(Entity<WGProteanSlurryComponent> slurry, EntityUid protean, bool popup = true, float limit = float.MaxValue)
     {
         if (!TryComp(protean, out WGNanomassComponent? nanomass) || GetSeed(protean) is not { } seed)
             return false;
 
-        var taken = Math.Min(slurry.Comp.Mass, seed.Comp.MaxCharge - seed.Comp.CurrentCharge);
+        var taken = Math.Min(limit, Math.Min(slurry.Comp.Mass, seed.Comp.MaxCharge - seed.Comp.CurrentCharge));
         if (taken <= 0f)
             return false;
 
