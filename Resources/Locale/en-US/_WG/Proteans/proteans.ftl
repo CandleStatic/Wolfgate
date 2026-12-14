@@ -102,6 +102,10 @@ wg-protean-module-overflow = { $module } no longer fits and drops into your stor
 wg-protean-plates-drop = Your plates slide off. There is not enough of you to hold them.
 wg-protean-recharger-refuse = The charger does nothing for you. You run on material, not current.
 
+## Harness, from the critique (draft, not yet seen by Moon)
+wg-protean-harness-search-verb = Search harness
+wg-protean-harness-search-alert = { $user } is searching your harness!
+
 ## Guide entries
 species-name-protean = Protean
 

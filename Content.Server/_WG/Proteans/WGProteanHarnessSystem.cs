@@ -18,6 +18,7 @@ using Content.Shared.Popups;
 using Content.Shared.Storage;
 using Content.Shared.Storage.EntitySystems;
 using Robust.Shared.Containers;
+using Robust.Shared.Map;
 using Robust.Shared.Timing;
 
 namespace Content.Server._WG.Proteans;
@@ -53,10 +54,12 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
     public override void Initialize()
     {
         base.Initialize();
+        InitializeSearch();
 
         SubscribeLocalEvent<WGProteanPatternsComponent, MapInitEvent>(OnMapInit);
         SubscribeLocalEvent<WGProteanPatternsComponent, DidUnequipEvent>(OnDidUnequip);
         SubscribeLocalEvent<WGProteanPatternsComponent, WGProteanSlackEvent>(OnSlack);
+        SubscribeLocalEvent<WGProteanPatternsComponent, WGProteanCollapsingEvent>(OnCollapsing);
         SubscribeLocalEvent<WGProteanHarnessComponent, ModSuitGetBatteryEvent>(OnGetBattery);
         SubscribeLocalEvent<WGProteanHarnessComponent, GotUnequippedEvent>(OnHarnessUnequipped);
         SubscribeLocalEvent<WGProteanHarnessComponent, InventoryRelayedEvent<DamageModifyEvent>>(OnDamageModify);
@@ -116,8 +119,15 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
 
     private void Grow(Entity<WGProteanPatternsComponent> ent)
     {
+        // Only the harness a Protean spawns with brings the metal, and only if it grew that one itself.
+        var first = !ent.Comp.Stocked;
+        ent.Comp.Stocked = true;
         if (GetHarness(ent) == null)
+        {
             GrowHarness(ent);
+            if (first && ent.Comp.Stock is { } stock && GetHarness(ent) is { } grown)
+                Stow(ent, grown.Owner, Spawn(stock, Transform(ent).Coordinates));
+        }
 
         if (!_inventory.TryGetSlotEntity(ent, WeaveSlot, out _) && _inventory.HasSlot(ent, WeaveSlot))
             GrowInto(ent, ent.Comp.Weave, WeaveSlot);
@@ -243,13 +253,29 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
             }
         }
 
-        var items = 0;
-        if (TryComp(ent, out StorageComponent? storage))
-            items = _container.EmptyContainer(storage.Container, true, coords).Count;
-
+        var items = SpillStorage(ent, coords);
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium,
             $"{ToPrettyString(args.Equipee):player} had their harness {ToPrettyString(ent.Owner):harness} forced off; {modules} modules and {items} items fell out");
         QueueDel(ent);
+    }
+
+    /// <summary>Drops everything in a harness's storage on the spot, and says how many items that was.</summary>
+    private int SpillStorage(EntityUid harness, EntityCoordinates coords)
+    {
+        return TryComp(harness, out StorageComponent? storage)
+            ? _container.EmptyContainer(storage.Container, true, coords).Count
+            : 0;
+    }
+
+    /// <summary>The harness folds into the seed with its modules; what it carried lands beside it.</summary>
+    private void OnCollapsing(Entity<WGProteanPatternsComponent> ent, ref WGProteanCollapsingEvent args)
+    {
+        if (GetHarness(ent) is not { } harness)
+            return;
+
+        var items = SpillStorage(harness, _transform.GetMoverCoordinates(ent.Owner));
+        if (items > 0)
+            _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"{ToPrettyString(ent.Owner):player} collapsed and {items} items fell out of their harness");
     }
 
     /// <summary>The weave only leaves the slot by force or for a real jumpsuit; either way it goes, and regrows when the slot is empty.</summary>
