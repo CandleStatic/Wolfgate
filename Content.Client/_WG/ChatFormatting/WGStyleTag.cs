@@ -1,23 +1,32 @@
 using Content.Client.Stylesheets;
 using Content.Shared._WG.ChatFormatting;
+using Content.Shared.CCVar;
 using Robust.Client.UserInterface.RichText;
 using Robust.Shared.Configuration;
+using Robust.Shared.Timing;
 using Robust.Shared.Utility;
 
 namespace Content.Client._WG.ChatFormatting;
 
 /// <summary>
-/// Draws the colours a player typed over their words, as this client's settings allow. The settings are read as the
-/// text is drawn, so changing one changes the lines already in the chat.
+/// A tag's styles ready to draw: each character's style, and the colour it has while nothing moves, or null for one with
+/// no colour of its own.
+/// </summary>
+public sealed record WGDrawnStyles(WGCharStyle[] Styles, Color?[] Colors);
+
+/// <summary>
+/// Draws the styling a player gave their words, as this client's settings allow. The settings are read as the text is
+/// drawn, so changing one changes the lines already in the chat.
 /// </summary>
 public sealed partial class WGStyleTag : IMarkupTagHandler
 {
-    /// <summary>How many tags' colours are kept between frames.</summary>
+    /// <summary>How many tags' styles are kept between frames.</summary>
     private const int CacheSize = 512;
 
     [Dependency] private IConfigurationManager _cfg = default!;
+    [Dependency] private IGameTiming _timing = default!;
 
-    private readonly Dictionary<(string Runs, bool Brighten), Color?[]> _colors = new();
+    private readonly Dictionary<(string Runs, bool Brighten), WGDrawnStyles> _read = new();
 
     public string Name => WGChatStyleWire.TagName;
 
@@ -25,8 +34,17 @@ public sealed partial class WGStyleTag : IMarkupTagHandler
     {
         // Every push has its pop, so a tag that draws nothing pushes the font it found.
         var font = context.Font.Peek();
-        var colors = Shown(node, _cfg);
-        context.Font.Push(colors == null || !context.Color.TryPeek(out var color) ? font : new WGStyleFont(font, colors, color));
+        var mode = (WGChatStyleMode) _cfg.GetCVar(WGChatStyleCVars.Shown);
+        if (mode == WGChatStyleMode.Off || node.Value.StringValue is not { } runs || !context.Color.TryPeek(out var color))
+        {
+            context.Font.Push(font);
+            return;
+        }
+
+        float? time = mode == WGChatStyleMode.ColorsOnly || _cfg.GetCVar(CCVars.ReducedMotion)
+            ? null
+            : (float) (_timing.RealTime.TotalSeconds % 3600);
+        context.Font.Push(new WGStyleFont(font, Styles(runs, _cfg.GetCVar(WGChatStyleCVars.Brighten)), color, time));
     }
 
     public void PopDrawContext(MarkupNode node, MarkupDrawingContext context)
@@ -34,35 +52,32 @@ public sealed partial class WGStyleTag : IMarkupTagHandler
         context.Font.Pop();
     }
 
-    private Color?[]? Shown(MarkupNode node, IConfigurationManager cfg)
+    private WGDrawnStyles Styles(string runs, bool brighten)
     {
-        if (cfg.GetCVar(WGChatStyleCVars.Shown) == (int) WGChatStyleMode.Off || node.Value.StringValue is not { } runs)
-            return null;
+        if (_read.TryGetValue((runs, brighten), out var styles))
+            return styles;
 
-        var key = (runs, cfg.GetCVar(WGChatStyleCVars.Brighten));
-        if (_colors.TryGetValue(key, out var colors))
-            return colors;
+        if (_read.Count >= CacheSize)
+            _read.Clear();
 
-        if (_colors.Count >= CacheSize)
-            _colors.Clear();
-
-        colors = Read(runs, key.Item2);
-        _colors[key] = colors;
-        return colors;
+        styles = Read(runs, brighten);
+        _read[(runs, brighten)] = styles;
+        return styles;
     }
 
-    /// <summary>The colour of each character a tag covers, or null for one with none, lightened when asked for.</summary>
-    public static Color?[] Read(string runs, bool brighten)
+    /// <summary>A tag's styles and still colours, the dark ones lightened when asked for.</summary>
+    public static WGDrawnStyles Read(string runs, bool brighten)
     {
         var background = WGChatStyle.Pack(StyleNano.ChatBackgroundColor);
-        var packed = WGChatStyleWire.Decode(runs);
-        var colors = new Color?[packed.Length];
-        for (var i = 0; i < packed.Length; i++)
+        var styles = WGChatStyleWire.Decode(runs);
+        var colors = new Color?[styles.Length];
+        for (var i = 0; i < styles.Length; i++)
         {
-            if (packed[i] >= 0)
-                colors[i] = WGChatStyle.Unpack(brighten ? WGChatContrast.Brighten(packed[i], background) : packed[i]);
+            var still = WGChatStyle.Still(styles[i], i);
+            if (still.HasColor)
+                colors[i] = WGChatStyle.Unpack(brighten ? WGChatContrast.Brighten(still.Color, background) : still.Color);
         }
 
-        return colors;
+        return new WGDrawnStyles(styles, colors);
     }
 }

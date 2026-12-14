@@ -1,24 +1,33 @@
+using System.Numerics;
 using System.Text;
 
 namespace Content.Shared._WG.ChatFormatting;
 
 /// <summary>
-/// The style tags a player can type into chat: <c>[color=red]</c> and <c>[gradient=#f00,#00f]</c>. They come off the
-/// message here and turn into a colour per character. Any other tag is left in the words for the chat to escape.
+/// The style tags a player can type into chat: <c>[color=red]</c>, <c>[gradient=#f00,#00f]</c>, <c>[rainbow]</c>,
+/// <c>[shake]</c>, <c>[wave]</c> and <c>[scramble]</c>. They come off the message here and turn into a style per
+/// character. Any other tag is left in the words for the chat to escape.
 /// </summary>
 public static class WGChatStyle
 {
     public const string ColorTag = "color";
     public const string GradientTag = "gradient";
+    public const string RainbowTag = "rainbow";
+    public const string ShakeTag = "shake";
+    public const string WaveTag = "wave";
+    public const string ScrambleTag = "scramble";
 
     /// <summary>The most colours one gradient takes.</summary>
     public const int MaxGradientColors = 8;
 
+    /// <summary>How far round the colours a rainbow goes from one character to the next.</summary>
+    public const float RainbowStep = 0.06f;
+
     /// <summary>The longest a tag can be, so a lone bracket doesn't search the whole message for its end.</summary>
     private const int MaxTagLength = 160;
 
-    /// <summary>One tag as typed: its name, its colours (null for a close tag) and the index just after it.</summary>
-    private readonly record struct Tag(string Name, int[]? Colors, int End);
+    /// <summary>One tag as typed: its name, its colours, and the index just after it.</summary>
+    private readonly record struct Tag(string Name, bool Closes, int[] Colors, int End);
 
     /// <summary>A stretch of the words under one tag.</summary>
     private sealed class Stretch
@@ -27,11 +36,14 @@ public static class WGChatStyle
         public int[] Colors = Array.Empty<int>();
         public int Start;
         public int End;
+
+        public bool IsMotion => MotionOf(Name) != WGMotion.None;
     }
 
     /// <summary>
-    /// Takes the style tags off a typed message. A tag left open runs to the end, a close tag with nothing to close is
-    /// dropped, and the innermost tag colours a character under several. A backslash before a tag leaves it as text.
+    /// Takes the style tags off a typed message. A tag left open runs to the end and a close tag with nothing to close is
+    /// dropped. Under several, a character takes the innermost colour or rainbow and the innermost motion. A backslash
+    /// before a tag leaves it as text.
     /// </summary>
     public static WGStyledText Parse(string typed)
     {
@@ -39,9 +51,10 @@ public static class WGChatStyle
             return new WGStyledText(typed);
 
         var words = new StringBuilder(typed.Length);
-        var owners = new List<int>(typed.Length);
+        var owners = new List<(int Color, int Motion)>(typed.Length);
         var stretches = new List<Stretch>();
         var open = new List<int>();
+        var owner = (Color: -1, Motion: -1);
         var found = false;
 
         for (var i = 0; i < typed.Length; i++)
@@ -52,27 +65,20 @@ public static class WGChatStyle
             {
                 found = true;
                 i = tag.End - 1;
-                if (tag.Colors != null)
+                if (tag.Closes)
+                {
+                    Close(tag.Name);
+                }
+                else
                 {
                     open.Add(stretches.Count);
                     stretches.Add(new Stretch { Name = tag.Name, Colors = tag.Colors, Start = words.Length, End = -1 });
-                    continue;
                 }
 
-                for (var level = open.Count - 1; level >= 0; level--)
-                {
-                    if (stretches[open[level]].Name != tag.Name)
-                        continue;
-
-                    stretches[open[level]].End = words.Length;
-                    open.RemoveAt(level);
-                    break;
-                }
-
+                owner = (Innermost(false), Innermost(true));
                 continue;
             }
 
-            var owner = open.Count > 0 ? open[^1] : -1;
             words.Append(typed[i]);
             owners.Add(owner);
             if (!escaped)
@@ -87,21 +93,105 @@ public static class WGChatStyle
             return new WGStyledText(typed);
 
         var text = words.ToString();
-        var colors = new int[text.Length];
+        var styles = new WGCharStyle[text.Length];
         var styled = false;
-        for (var i = 0; i < colors.Length; i++)
+        for (var i = 0; i < styles.Length; i++)
         {
-            colors[i] = WGStyledText.None;
-            if (owners[i] < 0)
-                continue;
+            var style = default(WGCharStyle);
+            if (owners[i].Color >= 0)
+            {
+                var stretch = stretches[owners[i].Color];
+                var end = stretch.End < 0 ? text.Length : stretch.End;
+                style = stretch.Name == RainbowTag
+                    ? style.WithRainbow()
+                    : style.WithColor(Blend(stretch.Colors, i - stretch.Start, end - stretch.Start));
+            }
 
-            var stretch = stretches[owners[i]];
-            var end = stretch.End < 0 ? text.Length : stretch.End;
-            colors[i] = Blend(stretch.Colors, i - stretch.Start, end - stretch.Start);
-            styled = true;
+            if (owners[i].Motion >= 0)
+                style = style.WithMotion(MotionOf(stretches[owners[i].Motion].Name));
+
+            styles[i] = style;
+            styled |= !style.IsNone;
         }
 
-        return new WGStyledText(text, styled ? colors : null);
+        return new WGStyledText(text, styled ? styles : null);
+
+        void Close(string name)
+        {
+            for (var level = open.Count - 1; level >= 0; level--)
+            {
+                if (stretches[open[level]].Name != name)
+                    continue;
+
+                stretches[open[level]].End = words.Length;
+                open.RemoveAt(level);
+                return;
+            }
+        }
+
+        int Innermost(bool motion)
+        {
+            for (var level = open.Count - 1; level >= 0; level--)
+            {
+                if (stretches[open[level]].IsMotion == motion)
+                    return open[level];
+            }
+
+            return -1;
+        }
+    }
+
+    /// <summary>
+    /// The words with at most <paramref name="letters"/> characters moving: the motion of any after that is dropped, and
+    /// a rainbow there keeps still.
+    /// </summary>
+    public static WGStyledText LimitMotion(WGStyledText words, int letters)
+    {
+        if (words.Styles == null)
+            return words;
+
+        WGCharStyle[]? limited = null;
+        var moving = 0;
+        for (var i = 0; i < words.Styles.Length; i++)
+        {
+            if (!words.Styles[i].Moves || !char.IsWhiteSpace(words.Text[i]) && moving++ < letters)
+                continue;
+
+            limited ??= (WGCharStyle[]) words.Styles.Clone();
+            limited[i] = Still(words.Styles[i], i);
+        }
+
+        return limited == null ? words : new WGStyledText(words.Text, limited);
+    }
+
+    /// <summary>
+    /// The words coloured <paramref name="colors"/> from end to end, as one gradient, wherever the player gave no colour.
+    /// </summary>
+    public static WGStyledText Underlay(WGStyledText words, int[] colors)
+    {
+        if (colors.Length == 0 || words.Text.Length == 0)
+            return words;
+
+        var styles = new WGCharStyle[words.Text.Length];
+        for (var i = 0; i < styles.Length; i++)
+        {
+            var typed = words.Styles?[i] ?? default;
+            styles[i] = typed.HasColor || typed.Rainbow ? typed : typed.WithColor(Blend(colors, i, styles.Length));
+        }
+
+        return new WGStyledText(words.Text, styles);
+    }
+
+    /// <summary>A character's style without its motion; the rainbow becomes the colour it has at <paramref name="index"/>.</summary>
+    public static WGCharStyle Still(WGCharStyle style, int index)
+    {
+        return (style.Rainbow ? style.WithColor(Pack(RainbowAt(index, 0f))) : style).WithMotion(WGMotion.None);
+    }
+
+    /// <summary>The rainbow's colour at a character, <paramref name="turn"/> of the way round from where it starts.</summary>
+    public static Color RainbowAt(int index, float turn)
+    {
+        return Color.FromHsv(new Vector4((turn + index * RainbowStep) % 1f, 0.55f, 1f, 1f));
     }
 
     /// <summary>How many characters at the start of <paramref name="typed"/> are style tags; 0 when it opens with none.</summary>
@@ -137,13 +227,24 @@ public static class WGChatStyle
             end++;
         }
 
-        var name = typed.Substring(start, end - start).ToLowerInvariant();
         var after = typed.Substring(end).TrimStart();
-        return name is ColorTag or GradientTag && after.Length > 0 && after[0] is '=' or ']';
+        return IsStyle(typed.Substring(start, end - start).ToLowerInvariant()) && after.Length > 0 && after[0] is '=' or ']';
+    }
+
+    /// <summary>The motion a tag gives, or none for a tag that colours.</summary>
+    public static WGMotion MotionOf(string name)
+    {
+        return name switch
+        {
+            ShakeTag => WGMotion.Shake,
+            WaveTag => WGMotion.Wave,
+            ScrambleTag => WGMotion.Scramble,
+            _ => WGMotion.None,
+        };
     }
 
     /// <summary>The colour <paramref name="index"/> of <paramref name="length"/> steps along a row of colours.</summary>
-    private static int Blend(int[] colors, int index, int length)
+    public static int Blend(int[] colors, int index, int length)
     {
         if (colors.Length == 1 || length <= 1)
             return colors[0];
@@ -183,6 +284,47 @@ public static class WGChatStyle
         return new Color((byte) (color >> 16 & 0xFF), (byte) (color >> 8 & 0xFF), (byte) (color & 0xFF));
     }
 
+    /// <summary>A packed colour as typed in a tag, <c>#rrggbb</c>.</summary>
+    public static string Hex(int color)
+    {
+        return $"#{color & 0xFFFFFF:x6}";
+    }
+
+    /// <summary>Reads a row of colours as typed in a tag, names or hex with commas between; false when one can't be read.</summary>
+    public static bool TryReadColors(string typed, out int[] colors)
+    {
+        var values = typed.Split(',');
+        colors = new int[values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (!Color.TryParse(values[i].Trim(), out var color))
+                return false;
+
+            colors[i] = Pack(color);
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether a tag sets the colour, so that only the innermost of several counts, rather than the motion.</summary>
+    public static bool Colors(string name)
+    {
+        return name is ColorTag or GradientTag or RainbowTag;
+    }
+
+    /// <summary>Reads the style tag that starts at <paramref name="start"/>: its name, whether it closes, and the index after it.</summary>
+    public static bool TryReadTag(string typed, int start, out string name, out bool closes, out int end)
+    {
+        var read = TryReadTag(typed, start, out var tag);
+        (name, closes, end) = read ? (tag.Name, tag.Closes, tag.End) : (string.Empty, false, start);
+        return read;
+    }
+
+    private static bool IsStyle(string name)
+    {
+        return Colors(name) || MotionOf(name) != WGMotion.None;
+    }
+
     private static bool TryReadTag(string typed, int start, out Tag tag)
     {
         tag = default;
@@ -197,34 +339,22 @@ public static class WGChatStyle
         if (content.StartsWith('/'))
         {
             var closed = content.Substring(1).Trim().ToLowerInvariant();
-            if (closed is not (ColorTag or GradientTag))
-                return false;
-
-            tag = new Tag(closed, null, end + 1);
-            return true;
+            tag = new Tag(closed, true, Array.Empty<int>(), end + 1);
+            return IsStyle(closed);
         }
 
         var equals = content.IndexOf('=');
-        if (equals < 0)
-            return false;
-
-        var name = content.Substring(0, equals).Trim().ToLowerInvariant();
-        var values = content.Substring(equals + 1).Trim().Trim('"').Split(',');
-        if (name is not (ColorTag or GradientTag)
-            || name == ColorTag && values.Length != 1
-            || name == GradientTag && values.Length is < 2 or > MaxGradientColors)
-            return false;
-
-        var colors = new int[values.Length];
-        for (var i = 0; i < values.Length; i++)
+        var name = (equals < 0 ? content : content.Substring(0, equals)).Trim().ToLowerInvariant();
+        if (name is not (ColorTag or GradientTag))
         {
-            if (!Color.TryParse(values[i].Trim(), out var color))
-                return false;
-
-            colors[i] = Pack(color);
+            tag = new Tag(name, false, Array.Empty<int>(), end + 1);
+            return equals < 0 && IsStyle(name);
         }
 
-        tag = new Tag(name, colors, end + 1);
-        return true;
+        if (equals < 0 || !TryReadColors(content.Substring(equals + 1).Trim().Trim('"'), out var colors))
+            return false;
+
+        tag = new Tag(name, false, colors, end + 1);
+        return name == ColorTag ? colors.Length == 1 : colors.Length is >= 2 and <= MaxGradientColors;
     }
 }

@@ -1,11 +1,15 @@
 using Content.Shared._Shitmed.Humanoid.Events;
+using Content.Server._WG.ChatFormatting;
 using Content.Shared._WG.ChatFont;
+using Content.Shared._WG.ChatFormatting;
 using Content.Shared.Speech;
 using Robust.Shared.Prototypes;
 
 namespace Content.Server._WG.ChatFont;
 
-/// <summary>Gives a character the chat font picked in their profile; chat, radio and telephone wraps read it.</summary>
+/// <summary>
+/// Gives a character the chat font and voice colour picked in their profile; chat, radio and telephone wraps read them.
+/// </summary>
 public sealed partial class WGChatFontSystem : EntitySystem
 {
     [Dependency] private IPrototypeManager _proto = default!;
@@ -23,6 +27,12 @@ public sealed partial class WGChatFontSystem : EntitySystem
 
         var scale = _proto.TryIndex(args.Profile.ChatFont, out var picked) ? picked.SizeScale : 1f;
         SetFont(ent, WGChatFontRules.ClientFont(args.Profile.ChatFont, _proto), scale);
+
+        var colors = WGVoiceColor.Read(args.Profile.VoiceColor);
+        if (colors.Length == 0)
+            RemComp<WGVoiceColorComponent>(ent);
+        else
+            EnsureComp<WGVoiceColorComponent>(ent).Colors = colors;
     }
 
     /// <summary>Draws the entity's speech in the client font at a scaled size, or in the speech verb's own when null.</summary>

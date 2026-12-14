@@ -168,6 +168,7 @@ script's list and run it (its docstring has the steps).
 - [`Content.Client/_WG/ChatInput/ChatUIController.Radio.cs`](../../../Content.Client/_WG/ChatInput/ChatUIController.Radio.cs)
 - [`Content.Client/_WG/ChatInput/WGChatChannelIcons.cs`](../../../Content.Client/_WG/ChatInput/WGChatChannelIcons.cs)
 - [`Content.Client/_WG/ChatInput/WGChatComposeWindow.cs`](../../../Content.Client/_WG/ChatInput/WGChatComposeWindow.cs)
+- [`Content.Client/_WG/ChatInput/WGChatComposeWindow.Style.cs`](../../../Content.Client/_WG/ChatInput/WGChatComposeWindow.Style.cs)
 - [`Content.Client/_WG/ChatInput/WGChatHelpPopup.cs`](../../../Content.Client/_WG/ChatInput/WGChatHelpPopup.cs)
 - [`Content.Client/_WG/ChatInput/WGChatInputEdit.cs`](../../../Content.Client/_WG/ChatInput/WGChatInputEdit.cs)
 - [`Content.Client/_WG/ChatInput/WGChatPreview.cs`](../../../Content.Client/_WG/ChatInput/WGChatPreview.cs)

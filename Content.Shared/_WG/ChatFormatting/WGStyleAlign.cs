@@ -1,13 +1,13 @@
 namespace Content.Shared._WG.ChatFormatting;
 
 /// <summary>
-/// Moves per-character colours from the words as typed to the words as heard, after accents, capitals, prefixes,
-/// language scrambling or muffling changed them. Words both have keep their letters' colours; whatever lies between
-/// them stretches or squeezes its colours to fit.
+/// Moves per-character styles from the words as typed to the words as heard, after accents, capitals, prefixes,
+/// language scrambling or muffling changed them. Words both have keep their letters' styles; whatever lies between
+/// them stretches or squeezes its styles to fit.
 /// </summary>
 public static class WGStyleAlign
 {
-    /// <summary>The most word pairs compared; a longer message spreads its colours evenly instead.</summary>
+    /// <summary>The most word pairs compared; a longer message spreads its styles evenly instead.</summary>
     private const int MaxCells = 1_000_000;
 
     /// <summary>With fewer than one word in this many shared, the words are taken as replaced altogether.</summary>
@@ -16,14 +16,13 @@ public static class WGStyleAlign
     /// <summary>A word, and where the letters inside the punctuation around it start and end.</summary>
     private readonly record struct Word(int Start, int First, int Last, int End, string Key);
 
-    /// <summary>A colour for every character of <paramref name="to"/>, from the colours of <paramref name="from"/>.</summary>
-    public static int[] Map(string from, int[] colors, string to)
+    /// <summary>A style for every character of <paramref name="to"/>, from the styles of <paramref name="from"/>.</summary>
+    public static WGCharStyle[] Map(string from, WGCharStyle[] styles, string to)
     {
-        var result = new int[to.Length];
+        var result = new WGCharStyle[to.Length];
         if (from.Length == 0 || SameLetters(from, to))
         {
-            Array.Fill(result, WGStyledText.None);
-            Array.Copy(colors, result, Math.Min(colors.Length, result.Length));
+            Array.Copy(styles, result, Math.Min(styles.Length, result.Length));
             return result;
         }
 
@@ -49,25 +48,25 @@ public static class WGStyleAlign
         Stretch(fromAt, from.Length, toAt, to.Length);
         return result;
 
-        // Letters the two stretches start and end with keep their colours; the rest are spread evenly between.
+        // Letters the two stretches start and end with keep their styles; the rest are spread evenly between.
         void Stretch(int fromStart, int fromEnd, int toStart, int toEnd)
         {
             while (fromStart < fromEnd && toStart < toEnd && SameLetter(from[fromStart], to[toStart]))
             {
-                result[toStart++] = colors[fromStart++];
+                result[toStart++] = styles[fromStart++];
             }
 
             while (fromStart < fromEnd && toStart < toEnd && SameLetter(from[fromEnd - 1], to[toEnd - 1]))
             {
-                result[--toEnd] = colors[--fromEnd];
+                result[--toEnd] = styles[--fromEnd];
             }
 
             for (var i = toStart; i < toEnd; i++)
             {
-                // Something added where nothing was takes the colour before it.
+                // Something added where nothing was takes the style before it.
                 result[i] = fromEnd > fromStart
-                    ? colors[fromStart + (int) ((long) (i - toStart) * (fromEnd - fromStart) / (toEnd - toStart))]
-                    : colors[Math.Max(fromStart - 1, 0)];
+                    ? styles[fromStart + (int) ((long) (i - toStart) * (fromEnd - fromStart) / (toEnd - toStart))]
+                    : styles[Math.Max(fromStart - 1, 0)];
             }
         }
     }

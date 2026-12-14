@@ -14,7 +14,8 @@ public sealed class WGStyleAlignTest
     /// <summary>Colours that tell each character apart: its index in the words as typed.</summary>
     private static int[] Map(string from, string to)
     {
-        return WGStyleAlign.Map(from, Enumerable.Range(0, from.Length).ToArray(), to);
+        var styles = Enumerable.Range(0, from.Length).Select(i => new WGCharStyle(i)).ToArray();
+        return WGStyleAlign.Map(from, styles, to).Select(style => style.Value).ToArray();
     }
 
     [Test]

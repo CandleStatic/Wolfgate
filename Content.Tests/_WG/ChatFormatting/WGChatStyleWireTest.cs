@@ -22,6 +22,8 @@ public sealed class WGChatStyleWireTest
     [TestCase("[color=red]a +b+[/color]", "[wgstyle=\"2:ff0000\"]a [/wgstyle][bold][wgstyle=\"1:ff0000\"]b[/wgstyle][/bold]", "emphasis goes outside")]
     [TestCase("+a+ [color=red]b[/color]", "[bold]a[/bold][wgstyle=\"1,1:ff0000\"] b[/wgstyle]", "unstyled emphasis has no tag")]
     [TestCase("[color=red][x[/color]", "[wgstyle=\"2:ff0000\"]\\[x[/wgstyle]", "the words are still escaped")]
+    [TestCase("[rainbow][wave]a[/wave]b[/rainbow][shake]c[/shake]", "[wgstyle=\"1rw,1r,1s\"]abc[/wgstyle]", "effects are letters")]
+    [TestCase("[scramble][gradient=#000000,#020202]abc", "[wgstyle=\"3x:000000:020202\"]abc[/wgstyle]", "a blend and a motion")]
     [TestCase("plain", "plain", "nothing styled")]
     public void StyledWordsAreWrittenAsOneTag(string typed, string expected, string reason)
     {
@@ -32,18 +34,25 @@ public sealed class WGChatStyleWireTest
     public void ColorsComeBackAsTheyWere()
     {
         var random = new Random(20261215);
-        var parsed = WGChatStyle.Parse("[gradient=#ff0000,#ffff00,#00ff88,#2200ff]" + new string('x', 700) + "[/gradient]").Colors!;
-        var mixed = Enumerable.Range(0, 400).Select(_ => random.Next(4) == 0 ? -1 : random.Next(0x1000000));
-        foreach (var colors in new[] { parsed, mixed.ToArray(), parsed.Concat(mixed).Concat(parsed).ToArray() })
+        var parsed = WGChatStyle.Parse("[gradient=#ff0000,#ffff00,#00ff88,#2200ff]" + new string('x', 700) + "[/gradient]").Styles!;
+        var mixed = Enumerable.Range(0, 400).Select(_ => random.Next(4) switch
         {
-            var back = WGChatStyleWire.Decode(WGChatStyleWire.Encode(colors));
-            Assert.That(back, Has.Length.EqualTo(colors.Length));
-            for (var i = 0; i < colors.Length; i++)
+            0 => default,
+            1 => default(WGCharStyle).WithRainbow().WithMotion(WGMotion.Wave),
+            _ => WGCharStyle.Colored(random.Next(0x1000000)).WithMotion((WGMotion) random.Next(4)),
+        }).ToArray();
+        foreach (var styles in new[] { parsed, mixed, parsed.Concat(mixed).Concat(parsed).ToArray() })
+        {
+            var back = WGChatStyleWire.Decode(WGChatStyleWire.Encode(styles));
+            Assert.That(back, Has.Length.EqualTo(styles.Length));
+            for (var i = 0; i < styles.Length; i++)
             {
-                Assert.That(back[i] < 0, Is.EqualTo(colors[i] < 0), $"Character {i}");
-                for (var shift = 0; shift <= 16 && colors[i] >= 0; shift += 8)
+                Assert.That(back[i].HasColor, Is.EqualTo(styles[i].HasColor), $"Character {i}");
+                Assert.That(back[i].Rainbow, Is.EqualTo(styles[i].Rainbow), $"Character {i}");
+                Assert.That(back[i].Motion, Is.EqualTo(styles[i].Motion), $"Character {i}");
+                for (var shift = 0; shift <= 16; shift += 8)
                 {
-                    Assert.That(Math.Abs((back[i] >> shift & 0xFF) - (colors[i] >> shift & 0xFF)), Is.LessThanOrEqualTo(1), $"Character {i}");
+                    Assert.That(Math.Abs((back[i].Color >> shift & 0xFF) - (styles[i].Color >> shift & 0xFF)), Is.LessThanOrEqualTo(1), $"Character {i}");
                 }
             }
         }
@@ -61,6 +70,7 @@ public sealed class WGChatStyleWireTest
     [TestCase("x")]
     [TestCase("-5:ff0000")]
     [TestCase("3:nothex")]
+    [TestCase("3z:ff0000")]
     [TestCase("2147483647:ff0000")]
     [TestCase("3:ff0000:0000ff:00ff00")]
     public void UnreadableRunsColorNothing(string runs)

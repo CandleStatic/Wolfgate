@@ -1099,6 +1099,11 @@ namespace Content.Server.Database.Migrations.Sqlite
                         .HasColumnType("TEXT")
                         .HasColumnName("typing_indicator");
 
+                    b.Property<string>("VoiceColor")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("voice_color");
+
                     b.Property<float>("Width")
                         .HasColumnType("REAL")
                         .HasColumnName("width");

@@ -147,7 +147,7 @@ writes colors as colored spans and leaves motion out.
 | Muffled whisper | Style on the letters that got through. |
 | Deaf listener | No style. |
 | Radio | The words are styled. Channel, name and quotes keep the channel's color. |
-| Radio speakers, intercoms, handhelds, telephones | The repeated line is styled too, never printed as code. |
+| Radio speakers, intercoms, handhelds, telephones, camera monitors, other decks | The repeated line is styled too, never printed as code. |
 | Quotes in an emote | Styled. An unstyled quote keeps the speech color. |
 | Typed action before speech (`sighs*Hey`) | The words are styled; the action is not. |
 | Admin log | The message as typed, tags included, so staff can see what was sent. |
@@ -183,7 +183,7 @@ Beside Bold, Italic and Small:
 
 - **Color**, **Gradient** and **Effect** buttons that wrap the selection, or add a pair to type between, as the
   existing buttons do. Pressing one again on styled text takes it off.
-- Color and Gradient open a small picker with the saved palettes in it.
+- Color and Gradient open a small picker window with the saved palettes in it.
 - **Palettes:** up to 16 named sets of one to eight colors, saved on the player's computer. A set can be copied
   and pasted as text, so players can trade them.
 - The preview draws the message as others will see it, motion included, and uses the viewer's own settings.
@@ -205,7 +205,7 @@ line. It is saved with the profile, like the chat font, in one new database colu
 
 ## Order of work
 
-Each is its own pull request against `main`, opened after the one before it has merged.
+All of it ships in one pull request, at the owner's request. It was built in this order.
 
 1. **Color and gradients everywhere.** Parser, alignment, wire tag, drawing, every channel, the `[` fix, both listener
    settings, the block command, help text and the composer preview. This alone answers the report.

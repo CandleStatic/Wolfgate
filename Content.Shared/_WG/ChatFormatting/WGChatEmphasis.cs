@@ -56,16 +56,16 @@ public static class WGChatEmphasis
     }
 
     /// <summary>
-    /// As <see cref="Safe(string, bool)"/>, with the colours the player gave the words. Each stretch of one emphasis holds
-    /// its own colour tag, since an emphasis tag inside one would lose its font size. Later lines of a styled message are
+    /// As <see cref="Safe(string, bool)"/>, with the styling the player gave the words. Each stretch of one emphasis holds
+    /// its own style tag, since an emphasis tag inside one would lose its font size. Later lines of a styled message are
     /// indented, so one can't pass for a chat line of its own.
     /// </summary>
     public static string Safe(WGStyledText words, bool italic = false)
     {
-        if (words.Colors != null)
+        if (words.Styles != null)
             words = Indent(words);
 
-        return Write(words.Text, words.Colors, italic, escape: true);
+        return Write(words.Text, words.Styles, italic, escape: true);
     }
 
     /// <summary>Converts |italic|, +bold+ and ^small^ to BBCode. <paramref name="italic"/> is as in <see cref="Safe(string, bool)"/>.</summary>
@@ -74,15 +74,15 @@ public static class WGChatEmphasis
         return Write(message, null, italic, escape: false);
     }
 
-    private static string Write(string message, int[]? colors, bool italic, bool escape)
+    private static string Write(string message, WGCharStyle[]? styles, bool italic, bool escape)
     {
         var partners = Pair(message);
         var outer = italic ? Style.Italic : Style.None;
         var result = new StringBuilder(message.Length + 32);
 
-        // Text waits here until a tag or the end of the message, so a stretch of one emphasis takes one colour tag.
+        // Text waits here until a tag or the end of the message, so a stretch of one emphasis takes one style tag.
         var text = new StringBuilder();
-        var textColors = new List<int>();
+        var textStyles = new List<WGCharStyle>();
 
         // The delimiters open here, outermost first, and how many of them have had their tag written. A tag is only
         // written before text, so a stretch closed and opened again where two cross leaves no empty pair of tags.
@@ -131,8 +131,8 @@ public static class WGChatEmphasis
             }
 
             text.Append(message[i]);
-            if (colors != null)
-                textColors.Add(colors[i]);
+            if (styles != null)
+                textStyles.Add(styles[i]);
         }
 
         Flush();
@@ -144,42 +144,42 @@ public static class WGChatEmphasis
                 return;
 
             var plain = text.ToString();
-            var styled = textColors.Exists(color => color >= 0);
+            var styled = textStyles.Exists(style => !style.IsNone);
             if (styled)
-                result.Append('[').Append(WGChatStyleWire.TagName).Append("=\"").Append(WGChatStyleWire.Encode(textColors)).Append("\"]");
+                result.Append('[').Append(WGChatStyleWire.TagName).Append("=\"").Append(WGChatStyleWire.Encode(textStyles)).Append("\"]");
 
             result.Append(escape ? FormattedMessage.EscapeText(plain) : plain);
             if (styled)
                 result.Append("[/").Append(WGChatStyleWire.TagName).Append(']');
 
             text.Clear();
-            textColors.Clear();
+            textStyles.Clear();
         }
     }
 
     /// <summary>The words with every line after the first set in from the edge.</summary>
     private static WGStyledText Indent(WGStyledText words)
     {
-        if (words.Colors == null || !words.Text.Contains('\n'))
+        if (words.Styles == null || !words.Text.Contains('\n'))
             return words;
 
         var text = new StringBuilder(words.Text.Length + 16);
-        var colors = new List<int>(words.Text.Length + 16);
+        var styles = new List<WGCharStyle>(words.Text.Length + 16);
         for (var i = 0; i < words.Text.Length; i++)
         {
             text.Append(words.Text[i]);
-            colors.Add(words.Colors[i]);
+            styles.Add(words.Styles[i]);
             if (words.Text[i] != '\n')
                 continue;
 
             text.Append(LineIndent);
             for (var j = 0; j < LineIndent.Length; j++)
             {
-                colors.Add(WGStyledText.None);
+                styles.Add(default);
             }
         }
 
-        return new WGStyledText(text.ToString(), colors.ToArray());
+        return new WGStyledText(text.ToString(), styles.ToArray());
     }
     /// <summary>The emphasised stretches of <paramref name="message"/> as <see cref="Convert"/> reads them, in the order they open.</summary>
     public static List<WGEmphasisSpan> Spans(string message)

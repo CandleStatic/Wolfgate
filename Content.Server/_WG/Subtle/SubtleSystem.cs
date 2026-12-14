@@ -177,6 +177,7 @@ public sealed partial class SubtleSystem : EntitySystem
             ("entityName", name),
             ("entity", identity),
             ("message", message));
+        message = ChatSystem.WgUnstyled(message);
         return true;
     }
 

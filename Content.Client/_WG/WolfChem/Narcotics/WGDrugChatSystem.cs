@@ -41,11 +41,13 @@ public sealed class WGDrugChatSystem : EntitySystem
         if ((msg.Channel & Distorted) == 0 || string.IsNullOrEmpty(msg.Message))
             return;
 
-        var start = msg.WrappedMessage.LastIndexOf(msg.Message, StringComparison.Ordinal);
+        // A line seen through a high shows the high's colours, not the speaker's.
+        var wrapped = WGChatStyleWire.Strip(msg.WrappedMessage);
+        var start = wrapped.LastIndexOf(msg.Message, StringComparison.Ordinal);
         if (start < 0 || DistortMarkup(msg.Message, msg.WrappedMessage.GetHashCode()) is not { } body)
             return;
 
-        msg.WrappedMessage = msg.WrappedMessage.Remove(start, msg.Message.Length).Insert(start, body);
+        msg.WrappedMessage = wrapped.Remove(start, msg.Message.Length).Insert(start, body);
     }
 
     /// <summary>
@@ -63,7 +65,7 @@ public sealed class WGDrugChatSystem : EntitySystem
             return Kaleidoscope(markup, high, new Random(seed));
 
         if (Tints.TryGetValue(high.Family, out var tint))
-            return $"[color={Color.InterpolateBetween(Color.White, tint, 0.35f + 0.65f * high.Strength).ToHex()}]{WGChatStyleWire.Strip(markup)}[/color]"; // the tint shows, not the speaker's colours
+            return $"[color={Color.InterpolateBetween(Color.White, tint, 0.35f + 0.65f * high.Strength).ToHex()}]{markup}[/color]";
 
         return null;
     }

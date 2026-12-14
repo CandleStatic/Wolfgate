@@ -25,12 +25,13 @@ public static class WGChatPreview
 
     private static readonly ProtoId<SpeechVerbPrototype> DefaultVerb = "Default";
 
-    /// <summary>Whether the channel turns |italic|, +bold+ and ^small^ into formatting; the others show them as typed.</summary>
+    /// <summary>Whether the channel takes |italic|, +bold+, ^small^ and the style tags; the others show them as typed.</summary>
     public static bool TakesEmphasis(ChatSelectChannel channel)
     {
         return channel is ChatSelectChannel.Local
             or ChatSelectChannel.Whisper
             or ChatSelectChannel.Radio
+            or ChatSelectChannel.CollectiveMind
             or ChatSelectChannel.Emotes
             or ChatSelectChannel.Subtle;
     }

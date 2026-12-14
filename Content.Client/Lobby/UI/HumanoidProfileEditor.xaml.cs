@@ -708,6 +708,7 @@ namespace Content.Client.Lobby.UI
             InitializeMismatchedParts(); // WOLFGATE(Species)
             InitializeBiotype(); // WOLFGATE(Biotype)
             InitializeChatFont(); // WOLFGATE(ChatFont)
+            InitializeVoiceColor(); // WOLFGATE(ChatFormatting)
             InitializeTypingBubble(); // WOLFGATE(TypingBubble)
             InitializeLegStyle(); // WOLFGATE(LegStyle)
             InitializeBodyRig(); // WOLFGATE(BodyRig)
@@ -1448,6 +1449,7 @@ namespace Content.Client.Lobby.UI
             UpdateBodyRig(); // WOLFGATE(BodyRig)
             UpdateAugments(); // WOLFGATE(Augments)
             UpdateChatFont(); // WOLFGATE(ChatFont)
+            UpdateVoiceColor(); // WOLFGATE(ChatFormatting)
             UpdateTypingBubble(); // WOLFGATE(TypingBubble)
             UpdateSexControls();
             UpdateGenderControls();
@@ -2100,6 +2102,7 @@ namespace Content.Client.Lobby.UI
             PreviewDummy = EntityUid.Invalid;
             _anatomySaveConfirm?.Close(); // WOLFGATE(Genitals): the editor left the lobby, so there is nothing left to save
             StopEmoteVoicePreview(); // WOLFGATE(EmoteVoices): a closed editor stops its voice preview
+            CloseVoiceColor(); // WOLFGATE(ChatFormatting): the picker goes with the editor
         }
 
         private void SetAge(int newAge)

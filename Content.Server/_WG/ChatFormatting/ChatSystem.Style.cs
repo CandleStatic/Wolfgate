@@ -1,4 +1,5 @@
 using Content.Server._WG.ChatFormatting;
+using Content.Shared._EinsteinEngines.Language;
 using Content.Shared._WG.ChatFormatting;
 using Content.Shared.Chat;
 using Content.Shared.Database;
@@ -6,7 +7,7 @@ using Robust.Shared.Player;
 
 namespace Content.Server.Chat.Systems;
 
-// Typed colour: the tags come off as a message is sent, and go back on as each listener's line is wrapped.
+// Typed colours and effects: the tags come off as a message is sent, and go back on as each listener's line is wrapped.
 public sealed partial class ChatSystem
 {
     [Dependency] private WGChatStyleBlockSystem _wgStyleBlocks = default!;
@@ -17,12 +18,15 @@ public sealed partial class ChatSystem
     /// <summary>The styling a device is about to say a line again in, in place of reading tags from it.</summary>
     private (EntityUid Speaker, WGStyledText Words)? _wgRepeatedStyle;
 
-    /// <summary>A message being sent: who sends it, what was typed, and its words with their colours.</summary>
+    /// <summary>A message being sent: who sends it, what was typed, and its words with their styling.</summary>
     private sealed class WGHeldStyle
     {
         public EntityUid Source;
         public string Typed = string.Empty;
         public WGStyledText Words;
+
+        /// <summary>The markup already made from <see cref="Words"/>, since many listeners hear the same version.</summary>
+        public readonly Dictionary<(string Words, bool Italic), string> Written = new();
     }
 
     /// <summary>Puts back, when disposed, the styling that was held before a send.</summary>
@@ -47,7 +51,7 @@ public sealed partial class ChatSystem
     }
 
     /// <summary>
-    /// Takes the style tags off <paramref name="message"/> and holds what they colour until the scope is disposed, for
+    /// Takes the style tags off <paramref name="message"/> and holds what they style until the scope is disposed, for
     /// <see cref="WgStyledSpeech"/>. The tags of a blocked player, or of anyone while styling is off, are only taken off.
     /// </summary>
     public WGStyleScope WgBeginStyle(EntityUid source, ref string message, ICommonSession? player = null, bool hideLog = false)
@@ -65,6 +69,10 @@ public sealed partial class ChatSystem
             player ??= CompOrNull<ActorComponent>(source)?.PlayerSession;
             if (!_configurationManager.GetCVar(WGChatStyleCVars.Enabled) || player != null && _wgStyleBlocks.IsBlocked(player.UserId))
                 words = new WGStyledText(message);
+
+            words = WGChatStyle.LimitMotion(words, _configurationManager.GetCVar(WGChatStyleCVars.Motion)
+                ? _configurationManager.GetCVar(WGChatStyleCVars.MotionLetters)
+                : 0);
 
             // The other log lines have the words alone.
             if (typed != message && player != null && !hideLog)
@@ -86,7 +94,7 @@ public sealed partial class ChatSystem
     }
 
     /// <summary>
-    /// Until disposed, the next line <paramref name="speaker"/> says is <paramref name="message"/> in the colours
+    /// Until disposed, the next line <paramref name="speaker"/> says is <paramref name="message"/> in the styling
     /// <paramref name="from"/> is saying it in now, for a radio or telephone that says it again.
     /// </summary>
     public WGStyleScope WgRepeatStyle(EntityUid speaker, EntityUid from, string message)
@@ -94,11 +102,12 @@ public sealed partial class ChatSystem
         return WgRepeatStyle(speaker, WgStyleFor(from, message));
     }
 
-    /// <summary>Until disposed, the next line <paramref name="speaker"/> says takes the colours of <paramref name="words"/>.</summary>
+    /// <summary>Until disposed, the next line <paramref name="speaker"/> says takes the styling of <paramref name="words"/>.</summary>
     public WGStyleScope WgRepeatStyle(EntityUid speaker, WGStyledText words)
     {
         var scope = new WGStyleScope(this, _wgStyles.Count, _wgRepeatedStyle);
-        _wgRepeatedStyle = (speaker, words);
+        // A default has no words, and nothing to match its styling to.
+        _wgRepeatedStyle = (speaker, words.Text == null ? new WGStyledText(string.Empty) : words);
         return scope;
     }
 
@@ -106,10 +115,13 @@ public sealed partial class ChatSystem
     private void WgRebaseStyle(EntityUid source, string words)
     {
         if (_wgStyles.Count > 0 && _wgStyles[^1].Source == source)
+        {
             _wgStyles[^1].Words = _wgStyles[^1].Words.AlignTo(words);
+            _wgStyles[^1].Written.Clear();
+        }
     }
 
-    /// <summary><paramref name="words"/>, a version of what <paramref name="source"/> is saying, with its colours.</summary>
+    /// <summary><paramref name="words"/>, a version of what <paramref name="source"/> is saying, with its styling.</summary>
     public WGStyledText WgStyleFor(EntityUid source, string words)
     {
         return _wgStyles.Count > 0 && _wgStyles[^1].Source == source
@@ -117,31 +129,73 @@ public sealed partial class ChatSystem
             : new WGStyledText(words);
     }
 
-    /// <summary>As <see cref="WgSafeSpeech"/>, with the colours <paramref name="source"/> typed the message in.</summary>
+    /// <summary>As <see cref="WgSafeSpeech"/>, with the styling <paramref name="source"/> typed the message in.</summary>
     public string WgStyledSpeech(EntityUid source, string words, bool italic = false)
     {
-        return WGChatEmphasis.Safe(WgStyleFor(source, words), italic);
+        if (_wgStyles.Count == 0 || _wgStyles[^1].Source != source || _wgStyles[^1].Words.Styles == null)
+            return WgSafeSpeech(words, italic);
+
+        var written = _wgStyles[^1].Written;
+        if (!written.TryGetValue((words, italic), out var markup))
+            written[(words, italic)] = markup = WGChatEmphasis.Safe(WgStyleFor(source, words), italic);
+
+        return markup;
+    }
+
+    /// <summary>
+    /// The voice colours <paramref name="source"/> is heard in, or null for none. They are left off a voice that isn't
+    /// the speaker's own, since they would give it away, and under a language's colour, which says what is spoken.
+    /// </summary>
+    private int[]? WgVoiceColors(EntityUid source, LanguagePrototype language, TransformSpeakerNameEvent heard)
+    {
+        if (heard.WgDisguised
+            || language.SpeechOverride.Color != null
+            || !TryComp<WGVoiceColorComponent>(source, out var voice)
+            || !_configurationManager.GetCVar(WGChatStyleCVars.Enabled)
+            || TryComp<ActorComponent>(source, out var actor) && _wgStyleBlocks.IsBlocked(actor.PlayerSession.UserId))
+            return null;
+
+        return voice.Colors;
+    }
+
+    /// <summary>As <see cref="WgStyledSpeech"/>, with the speaker's <paramref name="voice"/> colours where none were typed.</summary>
+    private string WgVoicedSpeech(EntityUid source, string words, int[]? voice)
+    {
+        return voice == null
+            ? WgStyledSpeech(source, words)
+            : WGChatEmphasis.Safe(WGChatStyle.Underlay(WgStyleFor(source, words), voice));
+    }
+
+    /// <summary>
+    /// Markup without its style tag, for a message's plain text: voices, the broadcast tower and the logs read that, and
+    /// the styling is only for the wrapped line.
+    /// </summary>
+    public static string WgUnstyled(string markup)
+    {
+        return WGChatStyleWire.Strip(markup);
     }
 
     /// <summary>A hive message with its tags as typed, since hive chat shows them as text.</summary>
     private string WgHiveText(EntityUid source, string message)
     {
         if (_wgStyles.Count == 0 || _wgStyles[^1].Source != source || message.Length == 0)
-            return message;
+            return WgOneLine(message);
 
         var typed = _wgStyles[^1].Typed.Trim();
-        return typed.Contains('[') && typed[0] == message[0] ? typed : message;
+        return WgOneLine(typed.Contains('[') && typed[0] == message[0] ? typed : message);
     }
 
     /// <summary>
     /// A player's message on one line, unless it is an emote, which may span several. The client does this before
-    /// sending; a modified one might not.
+    /// sending; a modified one might not. A radio or hive message that started as an emote is joined when it is found.
     /// </summary>
     private static string WgFoldLines(string message, InGameICChatType type)
     {
-        var onRadio = message.Length > 0 && message[0] is RadioCommonPrefix or RadioChannelPrefix or RadioChannelAltPrefix;
-        return type == InGameICChatType.Emote && !onRadio
-            ? message
-            : message.Replace("\r", string.Empty).Replace('\n', ' ');
+        return type == InGameICChatType.Emote ? message : WgOneLine(message);
+    }
+
+    private static string WgOneLine(string message)
+    {
+        return message.Replace("\r", string.Empty).Replace('\n', ' ');
     }
 }

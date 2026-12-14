@@ -1,23 +1,24 @@
 namespace Content.Shared._WG.ChatFormatting;
 
 /// <summary>
-/// Words and the colour a player gave each character of them: <c>0xRRGGBB</c>, or <see cref="None"/> for a character
-/// with no colour of its own. <see cref="Colors"/> is null when the message has no styling at all.
+/// Words and the styling a player gave each character of them. <see cref="Styles"/> is null when the message has none.
 /// </summary>
-public readonly record struct WGStyledText(string Text, int[]? Colors = null)
+public readonly record struct WGStyledText(string Text, WGCharStyle[]? Styles = null)
 {
-    /// <summary>The colour of a character that has none.</summary>
-    public const int None = -1;
-
-    /// <summary>Part of the words, with their colours.</summary>
+    /// <summary>Part of the words, with their styling.</summary>
     public WGStyledText Slice(int start, int length)
     {
-        return new WGStyledText(Text.Substring(start, length), Colors?.AsSpan(start, length).ToArray());
+        if (Styles == null)
+            return new WGStyledText(Text.Substring(start, length));
+
+        var styles = new WGCharStyle[length];
+        Array.Copy(Styles, start, styles, 0, length);
+        return new WGStyledText(Text.Substring(start, length), styles);
     }
 
     /// <summary>The same styling over <paramref name="text"/>, what the words became; see <see cref="WGStyleAlign"/>.</summary>
     public WGStyledText AlignTo(string text)
     {
-        return new WGStyledText(text, Colors == null ? null : WGStyleAlign.Map(Text, Colors, text));
+        return new WGStyledText(text, Styles == null ? null : WGStyleAlign.Map(Text, Styles, text));
     }
 }

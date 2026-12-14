@@ -198,7 +198,8 @@ public sealed partial class RadioSystem : EntitySystem
         // var chatMsg = new MsgChatMessage { Message = chat };
         // var ev = new RadioReceiveEvent(message, messageSource, channel, radioSource, chatMsg);
 
-        var msg = new ChatMessage(ChatChannel.Radio, content, wrappedMessage, NetEntity.Invalid, null); // Einstein Engines - Language
+        // WOLFGATE(ChatFormatting): the colours are only in the wrap; voices and the broadcast tower read the text
+        var msg = new ChatMessage(ChatChannel.Radio, ChatSystem.WgUnstyled(content), wrappedMessage, NetEntity.Invalid, null); // Einstein Engines - Language
 
         // Einstein Engines - Language begin
         // WOLFGATE(ChatFormatting) START: the plain words are scrambled, then marked up, so the scrambler never meets a tag
@@ -208,8 +209,8 @@ public sealed partial class RadioSystem : EntitySystem
         obfuscated = escapeMarkup ? _chat.WgStyledSpeech(wgSpeaker, obfuscated) : ChatSystem.ConvertCustomEmphasisToBBCode(obfuscated);
         // WOLFGATE END
         var obfuscatedWrapped = WrapRadioMessage(messageSource, channel, name, obfuscated, language, true);
-        var notUdsMsg = new ChatMessage(ChatChannel.Radio, obfuscated, obfuscatedWrapped, NetEntity.Invalid, null);
-        var ev = new RadioReceiveEvent(messageSource, channel, msg, notUdsMsg, language, radioSource, message); // WOLFGATE(ChatFormatting): the raw words, for speakers
+        var notUdsMsg = new ChatMessage(ChatChannel.Radio, ChatSystem.WgUnstyled(obfuscated), obfuscatedWrapped, NetEntity.Invalid, null); // WOLFGATE(ChatFormatting): as above
+        var ev = new RadioReceiveEvent(messageSource, channel, msg, notUdsMsg, language, radioSource, message, _chat.WgStyleFor(wgSpeaker, message)); // WOLFGATE(ChatFormatting): the raw words and their styling, for speakers
         // Einstein Engines - Language end
 
         var transmitFrequency = frequency ?? GetFrequency(messageSource, channel);

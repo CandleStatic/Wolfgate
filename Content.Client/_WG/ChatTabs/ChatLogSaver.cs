@@ -131,7 +131,7 @@ public static class ChatLogSaver
             {
                 if (styled && node.Name == WGChatStyleWire.TagName && node.Value.StringValue is { } runs)
                 {
-                    colors = WGStyleTag.Read(runs, brighten);
+                    colors = WGStyleTag.Read(runs, brighten).Colors;
                     colorAt = 0;
                 }
 

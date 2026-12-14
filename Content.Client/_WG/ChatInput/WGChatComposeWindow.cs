@@ -214,6 +214,7 @@ public sealed partial class WGChatComposeWindow : DefaultWindow
             Children =
             {
                 toolbar,
+                StyleRow(),
                 new PanelContainer
                 {
                     VerticalExpand = true,
@@ -349,6 +350,7 @@ public sealed partial class WGChatComposeWindow : DefaultWindow
         if (_subtleSystem != null)
             _subtleSystem.TargetsChanged += FillReaches;
         OnClose += KeepDraft;
+        OnClose += CloseStyleWindows;
 
         SetSubtle(subtle);
     }
@@ -432,14 +434,7 @@ public sealed partial class WGChatComposeWindow : DefaultWindow
     /// <summary>Puts one kind of emphasis on the selection, or takes it off; see <see cref="WGChatFormatEdit"/>.</summary>
     public void Format(char delimiter)
     {
-        var result = WGChatFormatEdit.Toggle(Text, _text.SelectionLower.Index, _text.SelectionUpper.Index, delimiter);
-        _text.TextRope = new Rope.Leaf(result.Text);
-        // Setting the cursor collapses the selection onto it, so the cursor goes first.
-        _text.CursorPosition = new TextEdit.CursorPos(result.SelectionEnd, TextEdit.LineBreakBias.Top);
-        _text.SelectionStart = new TextEdit.CursorPos(result.SelectionStart, TextEdit.LineBreakBias.Top);
-        // The button took the focus when it was clicked.
-        _text.GrabKeyboardFocus();
-        Refresh();
+        SetText(WGChatFormatEdit.Toggle(Text, _text.SelectionLower.Index, _text.SelectionUpper.Index, delimiter));
     }
 
     /// <summary>

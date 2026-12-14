@@ -1,28 +1,33 @@
 using System.Numerics;
 using System.Text;
+using Content.Shared._WG.ChatFormatting;
 using Robust.Client.Graphics;
 
 namespace Content.Client._WG.ChatFormatting;
 
 /// <summary>
-/// Another font that gives each character drawn its own colour, counting them as they come. It measures as the font
-/// inside it does, so text wraps the same. One is made for each time a tag is drawn.
+/// Another font that draws each character in its own style, counting them as they come. It measures as the font inside it
+/// does, so text wraps the same however its letters move. One is made for each time a tag is drawn.
 /// </summary>
 public sealed class WGStyleFont : Font
 {
     private readonly Font _inner;
-    private readonly Color?[] _colors;
+    private readonly WGDrawnStyles _styles;
 
     /// <summary>The colour the words have without the styling.</summary>
     private readonly Color _plain;
 
+    /// <summary>The time the letters have moved to, or null to hold them still.</summary>
+    private readonly float? _time;
+
     private int _at;
 
-    public WGStyleFont(Font inner, Color?[] colors, Color plain)
+    public WGStyleFont(Font inner, WGDrawnStyles styles, Color plain, float? time = null)
     {
         _inner = inner;
-        _colors = colors;
+        _styles = styles;
         _plain = plain;
+        _time = time;
     }
 
     public override int GetAscent(float scale) => _inner.GetAscent(scale);
@@ -37,22 +42,37 @@ public sealed class WGStyleFont : Font
         => _inner.GetCharMetrics(rune, scale, fallback);
 
     public override float DrawChar(DrawingHandleBase handle, Rune rune, Vector2 baseline, float scale, Color color, bool fallback = true)
-        => _inner.DrawChar(handle, rune, baseline, scale, Next(rune, color), fallback);
+    {
+        var next = Next(rune, color);
+        var advance = _inner.DrawChar(handle, next.Rune, baseline + next.Offset * scale, scale, next.Color, fallback);
+        // A letter standing in for another takes up the other's room, so the line doesn't jump.
+        return next.Rune == rune ? advance : _inner.GetCharMetrics(rune, scale, fallback)?.Advance ?? advance;
+    }
 
     public override float DrawCharOutline(DrawingHandleBase handle, Rune rune, Vector2 baseline, float scale, TextOutline outline, bool fallback = true)
         => _inner.DrawCharOutline(handle, rune, baseline, scale, outline, fallback);
 
     /// <summary>
-    /// The colour to draw the next character in, given the one the markup asks for. One put inside the words, such as a
-    /// filter's highlight, wins. The line's opacity is kept, for the chat's fade.
+    /// What to draw for the next character, given the colour the markup asks for. A colour put inside the words by
+    /// something else, such as a filter's highlight, wins. The line's opacity is kept, for the chat's fade.
     /// </summary>
-    public Color Next(Rune rune, Color color)
+    public (Rune Rune, Vector2 Offset, Color Color) Next(Rune rune, Color color)
     {
         var at = _at;
-        // The colours are by UTF-16 character; a rune outside the basic plane takes two.
+        // The styles are by UTF-16 character; a rune outside the basic plane takes two.
         _at += rune.Utf16SequenceLength;
-        return color == _plain && at < _colors.Length && _colors[at] is { } styled
-            ? styled.WithAlpha(color.A)
-            : color;
+        if (at >= _styles.Styles.Length)
+            return (rune, Vector2.Zero, color);
+
+        var style = _styles.Styles[at];
+        if (color == _plain && _styles.Colors[at] is { } styled)
+            color = (style.Rainbow && _time is { } turned ? WGTextMotion.Rainbow(at, turned) : styled).WithAlpha(color.A);
+
+        if (_time is not { } time || style.Motion == WGMotion.None)
+            return (rune, Vector2.Zero, color);
+
+        return style.Motion == WGMotion.Scramble
+            ? (WGTextMotion.Scramble(rune, at, time), Vector2.Zero, color)
+            : (rune, WGTextMotion.Offset(style.Motion, at, time), color);
     }
 }

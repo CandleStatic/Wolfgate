@@ -1153,6 +1153,11 @@ namespace Content.Server.Database.Migrations.Postgres
                         .HasColumnType("text")
                         .HasColumnName("typing_indicator");
 
+                    b.Property<string>("VoiceColor")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("voice_color");
+
                     b.Property<float>("Width")
                         .HasColumnType("real")
                         .HasColumnName("width");

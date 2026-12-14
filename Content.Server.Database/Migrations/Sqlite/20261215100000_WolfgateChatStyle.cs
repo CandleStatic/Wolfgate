@@ -2,10 +2,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Content.Server.Database.Migrations.Postgres
+namespace Content.Server.Database.Migrations.Sqlite
 {
     /// <inheritdoc />
-    public partial class WolfgateChatStyleBlock : Migration
+    public partial class WolfgateChatStyle : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -13,9 +13,16 @@ namespace Content.Server.Database.Migrations.Postgres
             migrationBuilder.AddColumn<bool>(
                 name: "chat_style_blocked",
                 table: "player",
-                type: "boolean",
+                type: "INTEGER",
                 nullable: false,
                 defaultValue: false);
+
+            migrationBuilder.AddColumn<string>(
+                name: "voice_color",
+                table: "profile",
+                type: "TEXT",
+                nullable: false,
+                defaultValue: "");
         }
 
         /// <inheritdoc />
@@ -24,6 +31,10 @@ namespace Content.Server.Database.Migrations.Postgres
             migrationBuilder.DropColumn(
                 name: "chat_style_blocked",
                 table: "player");
+
+            migrationBuilder.DropColumn(
+                name: "voice_color",
+                table: "profile");
         }
     }
 }

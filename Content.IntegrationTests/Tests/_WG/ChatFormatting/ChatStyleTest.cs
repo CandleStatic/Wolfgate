@@ -1,13 +1,20 @@
 #nullable enable
 using System.Linq;
 using System.Threading.Tasks;
+using Content.Client.Gameplay;
 using Content.Client.UserInterface.Systems.Chat;
 using Content.IntegrationTests.Pair;
 using Content.IntegrationTests.Tests._WG.Genitals;
 using Content.Server._WG.ChatFormatting;
 using Content.Server.Chat.Systems;
+using Content.Server.Radio.EntitySystems;
+using Content.Server.Speech.Components;
 using Content.Shared._WG.ChatFormatting;
 using Content.Shared.Chat;
+using Content.Shared.Humanoid;
+using Content.Shared.Preferences;
+using Content.Shared.Radio.Components;
+using Robust.Client.State;
 using Robust.Client.UserInterface;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Utility;
@@ -37,16 +44,16 @@ public sealed class ChatStyleTest
         return raw!;
     }
 
-    /// <summary>The colour each letter of a word in the line was sent with.</summary>
+    /// <summary>The colour each letter of a word in the line was sent with, or -1 for a letter with none.</summary>
     private static int[] ColorsOf(string markup, string word)
     {
-        int[] colors = [];
+        WGCharStyle[] styles = [];
         foreach (var node in FormattedMessage.FromMarkupOrThrow(markup).Nodes)
         {
             if (node.Name == WGChatStyleWire.TagName)
-                colors = node.Closing ? [] : WGChatStyleWire.Decode(node.Value.StringValue!);
+                styles = node.Closing ? [] : WGChatStyleWire.Decode(node.Value.StringValue!);
             else if (node.Name == null && node.Value.StringValue!.IndexOf(word, StringComparison.OrdinalIgnoreCase) is >= 0 and var at)
-                return colors.Skip(at).Take(word.Length).ToArray();
+                return Enumerable.Range(at, word.Length).Select(i => i < styles.Length && styles[i].HasColor ? styles[i].Color : -1).ToArray();
         }
 
         return [];
@@ -70,8 +77,8 @@ public sealed class ChatStyleTest
             var raw = await LastLine(pair, channel);
             Assert.Multiple(() =>
             {
-                Assert.That(ColorsOf(raw, "crimson"), Is.All.EqualTo(0xFF0000).And.Length.EqualTo(7), $"{type}: {raw}");
-                Assert.That(ColorsOf(raw, "words"), Is.All.EqualTo(WGStyledText.None), $"{type}: {raw}");
+                Assert.That(ColorsOf(raw, "crimson"), Is.EqualTo(Enumerable.Repeat(0xFF0000, 7)), $"{type}: {raw}");
+                Assert.That(ColorsOf(raw, "words"), Is.EqualTo(Enumerable.Repeat(-1, 5)), $"{type}: {raw}");
             });
         }
 
@@ -81,8 +88,8 @@ public sealed class ChatStyleTest
         var emote = await LastLine(pair, ChatChannel.Emotes);
         Assert.Multiple(() =>
         {
-            Assert.That(ColorsOf(emote, "Hello"), Is.All.EqualTo(0x00FF00).And.Length.EqualTo(5), emote);
-            Assert.That(ColorsOf(emote, "bows"), Is.All.EqualTo(0x0000FF).And.Length.EqualTo(4), emote);
+            Assert.That(ColorsOf(emote, "Hello"), Is.EqualTo(Enumerable.Repeat(0x00FF00, 5)), emote);
+            Assert.That(ColorsOf(emote, "bows"), Is.EqualTo(Enumerable.Repeat(0x0000FF, 4)), emote);
         });
 
         await pair.CleanReturnAsync();
@@ -107,17 +114,17 @@ public sealed class ChatStyleTest
                     chat.TrySendInGameICMessage(device, message, InGameICChatType.Speak, ChatTransmitRange.Normal, nameOverride: "radio", ignoreActionBlocker: true);
                 }
 
-                Assert.That(chat.WgStyleFor(player.Body, message).Colors, Is.Not.Null, "The line it repeats keeps its colors.");
+                Assert.That(chat.WgStyleFor(player.Body, message).Styles, Is.Not.Null, "The line it repeats keeps its colors.");
             }
 
-            Assert.That(chat.WgStyleFor(player.Body, message).Colors, Is.Null, "Nothing is held once the message is sent.");
+            Assert.That(chat.WgStyleFor(player.Body, message).Styles, Is.Null, "Nothing is held once the message is sent.");
         });
 
         var raw = await LastLine(pair, ChatChannel.Local);
         Assert.Multiple(() =>
         {
             Assert.That(raw, Does.Contain("radio"));
-            Assert.That(ColorsOf(raw, "crimson"), Is.All.EqualTo(0xFF0000).And.Length.EqualTo(7), raw);
+            Assert.That(ColorsOf(raw, "crimson"), Is.EqualTo(Enumerable.Repeat(0xFF0000, 7)), raw);
             Assert.That(raw, Does.Not.Contain("[color=#ff0000]"), "The device must not print the tag.");
         });
 
@@ -160,10 +167,88 @@ public sealed class ChatStyleTest
     }
 
     [Test]
+    public async Task AVoiceColorShowsUntilTheVoiceIsDisguised()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
+        var player = await GenitalConsentTestHelpers.AttachToNewBody(pair);
+        var chat = pair.Server.System<ChatSystem>();
+        var entMan = pair.Server.EntMan;
+
+        async Task<string> Say(string text)
+        {
+            await pair.Server.WaitPost(() => chat.TrySendInGameICMessage(player.Body, text, InGameICChatType.Speak, ChatTransmitRange.Normal));
+            return await LastLine(pair, ChatChannel.Local);
+        }
+
+        await pair.Server.WaitPost(() => entMan.System<SharedHumanoidAppearanceSystem>()
+            .LoadProfile(player.Body, HumanoidCharacterProfile.RandomWithSpecies("Human").WithVoiceColor("#0000ff")));
+        Assert.That(entMan.HasComponent<WGVoiceColorComponent>(player.Body), Is.True, "The profile's voice color didn't reach the body.");
+
+        var plain = await Say("hello there");
+        Assert.That(ColorsOf(plain, "there"), Is.EqualTo(Enumerable.Repeat(0x0000FF, 5)), plain);
+
+        var typed = await Say("[color=#ff0000]crimson[/color] words");
+        Assert.Multiple(() =>
+        {
+            Assert.That(ColorsOf(typed, "crimson"), Is.EqualTo(Enumerable.Repeat(0xFF0000, 7)), "A typed color wins.");
+            Assert.That(ColorsOf(typed, "words"), Is.EqualTo(Enumerable.Repeat(0x0000FF, 5)), typed);
+        });
+
+        await pair.Server.WaitPost(() =>
+        {
+            var voice = entMan.EnsureComponent<VoiceOverrideComponent>(player.Body);
+            voice.NameOverride = "Someone Else";
+        });
+        var disguised = await Say("guess who");
+        Assert.Multiple(() =>
+        {
+            Assert.That(disguised, Does.Contain("Someone Else"));
+            Assert.That(disguised, Does.Not.Contain(WGChatStyleWire.TagName), "The voice color gives the speaker away.");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task ARadioLineKeepsItsColorsOutOfThePlainText()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
+        var player = await GenitalConsentTestHelpers.AttachToNewBody(pair);
+        var chat = pair.Server.System<ChatSystem>();
+        var radio = pair.Server.System<RadioSystem>();
+
+        await pair.Server.WaitPost(() =>
+        {
+            // The player hears their own channel without a headset or a telecom server.
+            pair.Server.EntMan.EnsureComponent<IntrinsicRadioReceiverComponent>(player.Body);
+            pair.Server.EntMan.EnsureComponent<ActiveRadioComponent>(player.Body).ReceiveAllChannels = true;
+            pair.Server.EntMan.EnsureComponent<TelecomExemptComponent>(player.Body);
+
+            var message = Typed;
+            using var style = chat.WgBeginStyle(player.Body, ref message);
+            radio.SendRadioMessage(player.Body, message, SharedChatSystem.CommonChannel, player.Body);
+        });
+
+        var raw = await LastLine(pair, ChatChannel.Radio);
+        Assert.That(ColorsOf(raw, "crimson"), Is.EqualTo(Enumerable.Repeat(0xFF0000, 7)), raw);
+
+        await pair.Client.WaitAssertion(() =>
+        {
+            var line = Controller(pair).History.Select(h => h.Msg).Last(m => m.Channel == ChatChannel.Radio);
+            Assert.That(line.Message, Is.EqualTo("crimson words"), "Voices and the broadcast tower read this text.");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
     public async Task AStyleTagAtTheStartIsNotOoc()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
         await GenitalConsentTestHelpers.AttachToNewBody(pair);
+        // Emotes are only offered in the game's own screen, which a test pair doesn't open by itself.
+        await pair.Client.WaitPost(() => pair.Client.ResolveDependency<IStateManager>().RequestStateChange<GameplayState>());
+        await pair.RunTicksSync(5);
 
         await pair.Client.WaitAssertion(() =>
         {

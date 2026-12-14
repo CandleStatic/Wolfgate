@@ -1,4 +1,6 @@
-# Styled chat, pull request 1: implementation plan
+# Styled chat: implementation plan for color and gradients
+
+The composer tools, effects and voice color were added to the same pull request afterward; `DESIGN.md` covers them.
 
 **Goal:** typed color and gradients work in every in-character channel, and each listener decides whether to see them.
 

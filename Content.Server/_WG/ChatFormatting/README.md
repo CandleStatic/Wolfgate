@@ -14,16 +14,22 @@ Each delimiter pairs with the next one like it, read in one pass without a regul
 emphasis may cross (`+a |b+ c|`): the tags are closed and opened again where they cross, so the markup always nests.
 A pair with no text between (`C++`, `|+|`) and a delimiter left without a pair show as typed; `~` before a delimiter makes it text.
 
-Players can color their words with `[color=red]words[/color]` and `[gradient=#f00,#00f]words[/gradient]` in speech,
-whispers, emotes, subtle emotes, collective minds and on the radio. `ChatSystem.WgBeginStyle` takes the tags off as a
-message comes in and holds a color for each character, so accents, languages, voices and radios only meet plain words.
-`WgStyledSpeech` matches the colors back to each listener's version of the words (`WGStyleAlign`) and sends them as one
-`[wgstyle]` tag (`WGChatStyleWire`) with the words whole inside it, so filters and codewords still match. Radios,
-telephones and the decks above and below say a line again in its colors through `WgRepeatStyle`. On the client
-`WGStyleTag` draws the tag through a font that colors each character. A message that starts with a style tag isn't taken
-for OOC. Options > Wolfgate > Chat hides other players' colors or stops dark ones being brightened. Staff stop a player
-from coloring their chat with `chatstyleblock <player> [true/false]`, which lasts across rounds, and
-`wg.chat.style_enabled` turns it off for everyone. The design is in `Docs/_WG/ChatFormatting/DESIGN.md`.
+Players style their words with `[color=red]words[/color]`, `[gradient=#f00,#00f]`, `[rainbow]`, `[shake]`, `[wave]` and
+`[scramble]` in speech, whispers, emotes, subtle emotes, collective minds and on the radio. The composer has buttons for
+them (`WGChatStyleEdit`), with a picker that saves palettes players can trade as text (`WGStylePickerWindow`,
+`WGChatPalette`). A character can also have a voice color, picked under the chat font in the creator (`WGVoiceColor`,
+`WGVoiceColorComponent`): it colors speech and whispers where nothing was typed, except in a language with its own
+color, on the radio, or when a voice mask or the like hides the voice (`TransformSpeakerNameEvent.WgDisguised`). `ChatSystem.WgBeginStyle` takes the tags off as a
+message comes in and holds a style for each character (`WGCharStyle`), so accents, languages, voices and radios only meet plain words.
+`WgStyledSpeech` matches the styles back to each listener's version of the words (`WGStyleAlign`) and sends them as one
+`[wgstyle]` tag (`WGChatStyleWire`) with the words whole inside it, so filters and codewords still match. The tag is only
+in a message's wrapped line, never its plain text, which voices and the broadcast tower read. Radios, telephones, camera
+monitors and the decks above and below say a line again in its style through `WgRepeatStyle`. On the client `WGStyleTag`
+draws the tag through a font that colors and moves each character (`WGStyleFont`, `WGTextMotion`). A message that starts with a style tag isn't taken
+for OOC. Options > Wolfgate > Chat shows colors and motion, colors only or neither, and brightens dark colors; Reduced
+Motion holds all letters still. Staff stop a player from styling their chat with `chatstyleblock <player> [true/false]`,
+which lasts across rounds. `wg.chat.style_enabled` and `wg.chat.style_motion` turn styling or motion off for everyone, and
+at most `wg.chat.style_motion_letters` (300) letters of a message move. The design is in `Docs/_WG/ChatFormatting/DESIGN.md`.
 
 Any other markup a player types is escaped, so `[font size=40]` in speech shows as text rather than styling other
 players' chat. `ChatSystem.WgSafeSpeech` escapes the words and then converts emphasis; speech,
@@ -54,23 +60,33 @@ Entry points: `ChatSystem.WgSafeSpeech` and `ChatSystem.ConvertCustomEmphasisToB
 - [`Content.Server/_WG/ChatFormatting/ServerDbManager.ChatStyle.cs`](ServerDbManager.ChatStyle.cs)
 - [`Content.Server/_WG/ChatFormatting/WGChatStyleBlockCommand.cs`](WGChatStyleBlockCommand.cs)
 - [`Content.Server/_WG/ChatFormatting/WGChatStyleBlockSystem.cs`](WGChatStyleBlockSystem.cs)
+- [`Content.Server/_WG/ChatFormatting/WGVoiceColorComponent.cs`](WGVoiceColorComponent.cs)
 
 ### Shared
 
+- [`Content.Shared/_WG/ChatFormatting/HumanoidCharacterProfile.VoiceColor.cs`](../../../Content.Shared/_WG/ChatFormatting/HumanoidCharacterProfile.VoiceColor.cs)
 - [`Content.Shared/_WG/ChatFormatting/SharedChatSystem.TagLookup.cs`](../../../Content.Shared/_WG/ChatFormatting/SharedChatSystem.TagLookup.cs)
+- [`Content.Shared/_WG/ChatFormatting/WGCharStyle.cs`](../../../Content.Shared/_WG/ChatFormatting/WGCharStyle.cs)
 - [`Content.Shared/_WG/ChatFormatting/WGChatContrast.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatContrast.cs)
 - [`Content.Shared/_WG/ChatFormatting/WGChatEmphasis.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatEmphasis.cs)
+- [`Content.Shared/_WG/ChatFormatting/WGChatPalette.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatPalette.cs)
 - [`Content.Shared/_WG/ChatFormatting/WGChatStyle.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatStyle.cs)
 - [`Content.Shared/_WG/ChatFormatting/WGChatStyleCVars.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatStyleCVars.cs)
+- [`Content.Shared/_WG/ChatFormatting/WGChatStyleEdit.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatStyleEdit.cs)
 - [`Content.Shared/_WG/ChatFormatting/WGChatStyleWire.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatStyleWire.cs)
 - [`Content.Shared/_WG/ChatFormatting/WGStyleAlign.cs`](../../../Content.Shared/_WG/ChatFormatting/WGStyleAlign.cs)
 - [`Content.Shared/_WG/ChatFormatting/WGStyledText.cs`](../../../Content.Shared/_WG/ChatFormatting/WGStyledText.cs)
+- [`Content.Shared/_WG/ChatFormatting/WGVoiceColor.cs`](../../../Content.Shared/_WG/ChatFormatting/WGVoiceColor.cs)
 
 ### Client
 
 - [`Content.Client/_WG/ChatFormatting/ChatUIController.Style.cs`](../../../Content.Client/_WG/ChatFormatting/ChatUIController.Style.cs)
+- [`Content.Client/_WG/ChatFormatting/HumanoidProfileEditor.VoiceColor.cs`](../../../Content.Client/_WG/ChatFormatting/HumanoidProfileEditor.VoiceColor.cs)
+- [`Content.Client/_WG/ChatFormatting/WGColorStops.cs`](../../../Content.Client/_WG/ChatFormatting/WGColorStops.cs)
 - [`Content.Client/_WG/ChatFormatting/WGStyleFont.cs`](../../../Content.Client/_WG/ChatFormatting/WGStyleFont.cs)
+- [`Content.Client/_WG/ChatFormatting/WGStylePickerWindow.cs`](../../../Content.Client/_WG/ChatFormatting/WGStylePickerWindow.cs)
 - [`Content.Client/_WG/ChatFormatting/WGStyleTag.cs`](../../../Content.Client/_WG/ChatFormatting/WGStyleTag.cs)
+- [`Content.Client/_WG/ChatFormatting/WGTextMotion.cs`](../../../Content.Client/_WG/ChatFormatting/WGTextMotion.cs)
 
 ### Integration tests
 
@@ -81,10 +97,12 @@ Entry points: `ChatSystem.WgSafeSpeech` and `ChatSystem.ConvertCustomEmphasisToB
 ### Unit tests
 
 - [`Content.Tests/_WG/ChatFormatting/WGChatEmphasisTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatEmphasisTest.cs)
+- [`Content.Tests/_WG/ChatFormatting/WGChatStyleEditTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatStyleEditTest.cs)
 - [`Content.Tests/_WG/ChatFormatting/WGChatStyleTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatStyleTest.cs)
 - [`Content.Tests/_WG/ChatFormatting/WGChatStyleWireTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatStyleWireTest.cs)
 - [`Content.Tests/_WG/ChatFormatting/WGStyleAlignTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGStyleAlignTest.cs)
 - [`Content.Tests/_WG/ChatFormatting/WGStyleFontTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGStyleFontTest.cs)
+- [`Content.Tests/_WG/ChatFormatting/WGVoiceColorTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGVoiceColorTest.cs)
 
 ### Localization
 
@@ -98,10 +116,14 @@ Entry points: `ChatSystem.WgSafeSpeech` and `ChatSystem.ConvertCustomEmphasisToB
 ## Non-modular edits
 
 - [`Content.Client/Chat/UI/SpeechBubble.cs`](../../../Content.Client/Chat/UI/SpeechBubble.cs): an emote's typed colours
+- [`Content.Client/Lobby/UI/HumanoidProfileEditor.xaml`](../../../Content.Client/Lobby/UI/HumanoidProfileEditor.xaml): the colour of the character's speech (HumanoidProfileEditor.VoiceColor.cs)
+- [`Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs`](../../../Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs): the picker goes with the editor
 - [`Content.Client/UserInterface/Systems/Chat/ChatUIController.cs`](../../../Content.Client/UserInterface/Systems/Chat/ChatUIController.cs)
   - a style tag at the start isn't OOC's prefix
   - the length is checked before the input is cleared, so a long message isn't lost
-- [`Content.Server.Database/Model.cs`](../../../Content.Server.Database/Model.cs): staff stopped the player from styling their chat
+- [`Content.Server.Database/Model.cs`](../../../Content.Server.Database/Model.cs)
+  - the colours of the character's speech, hex with commas between, empty for none.
+  - staff stopped the player from styling their chat
 - [`Content.Server/_CE/ZLevels/Chat/CEZLevelsSpeakingSystem.cs`](../../_CE/ZLevels/Chat/CEZLevelsSpeakingSystem.cs)
   - taken now, since the other decks hear it after a delay
   - the speaker's colours
@@ -111,31 +133,46 @@ Entry points: `ChatSystem.WgSafeSpeech` and `ChatSystem.ConvertCustomEmphasisToB
   - typed style tags come off here, and the wraps put the colours back on
   - the colours belong to the words, not the emote
   - hive chat shows typed tags as text
+  - a radio line is one line
   - typed markup escaped before the wraps take it, with its colours
+  - the colours are only in the wraps
   - the colours follow the accented words
+  - the character's voice colours, unless the voice is disguised
   - typed markup escaped, then emphasis and colours; with the speech style
   - typed markup escaped, then emphasis converted, after obfuscation (so ~ replacement doesn't corrupt tags)
   - emphasis now goes on the escaped words above, never on the whole wrap
   - typed markup escaped, then emphasis converted, after obfuscation
+  - the colours are only in the wrap
   - typed markup escaped, with its colours; with the speech style
   - permissive, so a stray [ no longer throws and drops the message
   - markup stripped without throwing, what's left escaped, then emphasis converted
   - the verb reads the words, not their emphasis tags
   - callers pass player text through WgSafeSpeech first, so its only tags are emphasis
+- [`Content.Server/Database/ServerDbBase.cs`](../../Database/ServerDbBase.cs)
 - [`Content.Server/Radio/EntitySystems/RadioDeviceSystem.cs`](../../Radio/EntitySystems/RadioDeviceSystem.cs)
   - the raw words; the chat message's text is already escaped and converted to markup,
   - said again in the speaker's colours
 - [`Content.Server/Radio/EntitySystems/RadioSystem.cs`](../../Radio/EntitySystems/RadioSystem.cs)
   - who the typed colours are held under, before a radio renames the source
   - emphasis delimiters convert to BBCode after escape (so ~ replacement doesn't corrupt tags)
+  - the colours are only in the wrap; voices and the broadcast tower read the text
   - the plain words are scrambled, then marked up, so the scrambler never meets a tag
-  - the raw words, for speakers
+  - as above
+  - the raw words and their styling, for speakers
   - the verb reads the words, not their tags
-- [`Content.Server/Radio/RadioEvent.cs`](../../Radio/RadioEvent.cs): the words as spoken, for a speaker that says them again
+- [`Content.Server/Radio/RadioEvent.cs`](../../Radio/RadioEvent.cs)
+  - the words as spoken, for a speaker that says them again
+  - the same words with their styling
+- [`Content.Server/Speech/EntitySystems/VoiceOverrideSystem.cs`](../../Speech/EntitySystems/VoiceOverrideSystem.cs): the speaker's voice colour would show through
+- [`Content.Server/SurveillanceCamera/Systems/SurveillanceCameraSpeakerSystem.cs`](../../SurveillanceCamera/Systems/SurveillanceCameraSpeakerSystem.cs): said again in the speaker's colours
 - [`Content.Server/Telephone/TelephoneSystem.cs`](../../Telephone/TelephoneSystem.cs): said again in the caller's colours
+- [`Content.Server/VoiceMask/VoiceMaskSystem.cs`](../../VoiceMask/VoiceMaskSystem.cs): the speaker's voice colour would show through
+- [`Content.Shared/ChangeNameInContainer/ChangeNameInContainerSystem.cs`](../../../Content.Shared/ChangeNameInContainer/ChangeNameInContainerSystem.cs): the speaker's voice colour would show through
+- [`Content.Shared/Chat/SharedChatEvents.cs`](../../../Content.Shared/Chat/SharedChatEvents.cs): the voice heard isn't the speaker's own, so their voice colour is left off
 - [`Content.Shared/Chat/SharedChatSystem.cs`](../../../Content.Shared/Chat/SharedChatSystem.cs)
   - the first close that isn't escaped text from the message
   - was tagEnd \< 0
+- [`Content.Shared/Preferences/HumanoidCharacterProfile.cs`](../../../Content.Shared/Preferences/HumanoidCharacterProfile.cs): colours that can't be read become none
 - [`Resources/Locale/en-US/chat/managers/chat-manager.ftl`](../../../Resources/Locale/en-US/chat/managers/chat-manager.ftl): unescaped message for emphasis BBCode
 
 <!-- WOLFGATE-GENERATED END -->

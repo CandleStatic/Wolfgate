@@ -5,9 +5,9 @@ using System.Text.RegularExpressions;
 namespace Content.Shared._WG.ChatFormatting;
 
 /// <summary>
-/// The one tag styled words are sent in, <c>[wgstyle="5:ff0000:0000ff,3"]</c>, with the words whole inside it so
-/// filters and codewords still match. Its runs are a length alone, a length and a colour, or a length and the two
-/// colours it blends between. Only the server writes it; one a player types is escaped.
+/// The one tag styled words are sent in, <c>[wgstyle="5:ff0000:0000ff,3w"]</c>, with the words whole inside it so
+/// filters and codewords still match. Each run is a length, a letter for the rainbow (r) and for a motion (s, w or x),
+/// and a colour or the two colours it blends between. Only the server writes it; one a player types is escaped.
 /// </summary>
 public static class WGChatStyleWire
 {
@@ -22,32 +22,54 @@ public static class WGChatStyleWire
     /// <summary>How far a channel may be from the blend it is sent as.</summary>
     private const int Tolerance = 1;
 
+    private const char Rainbow = 'r';
+    private const char Shake = 's';
+    private const char Wave = 'w';
+    private const char Scramble = 'x';
+
     // An escaped character is matched first, so a tag a player typed, which is escaped, is never taken for a real one.
     private static readonly Regex Tags = new(@"\\.|\[/?" + TagName + @"[^\]]*\]", RegexOptions.Singleline);
 
-    /// <summary>The colours as the tag's runs.</summary>
-    public static string Encode(IReadOnlyList<int> colors)
+    /// <summary>The styles as the tag's runs.</summary>
+    public static string Encode(IReadOnlyList<WGCharStyle> styles)
     {
         var runs = new StringBuilder();
-        for (var start = 0; start < colors.Count;)
+        for (var start = 0; start < styles.Count;)
         {
+            var style = styles[start];
             var flat = 1;
-            while (start + flat < colors.Count && colors[start + flat] == colors[start])
+            while (start + flat < styles.Count && styles[start + flat] == style)
             {
                 flat++;
             }
 
-            var blend = BlendLength(colors, start);
+            var blend = BlendLength(styles, start);
+            var length = Math.Max(flat, blend);
             if (runs.Length > 0)
                 runs.Append(',');
 
-            var length = Math.Max(flat, blend);
             runs.Append(length.ToString(CultureInfo.InvariantCulture));
-            if (colors[start] >= 0)
+            if (style.Rainbow)
+                runs.Append(Rainbow);
+
+            switch (style.Motion)
             {
-                runs.Append(':').Append(colors[start].ToString("x6", CultureInfo.InvariantCulture));
+                case WGMotion.Shake:
+                    runs.Append(Shake);
+                    break;
+                case WGMotion.Wave:
+                    runs.Append(Wave);
+                    break;
+                case WGMotion.Scramble:
+                    runs.Append(Scramble);
+                    break;
+            }
+
+            if (style.HasColor)
+            {
+                runs.Append(':').Append(style.Color.ToString("x6", CultureInfo.InvariantCulture));
                 if (blend > flat)
-                    runs.Append(':').Append(colors[start + length - 1].ToString("x6", CultureInfo.InvariantCulture));
+                    runs.Append(':').Append(styles[start + length - 1].Color.ToString("x6", CultureInfo.InvariantCulture));
             }
 
             start += length;
@@ -56,19 +78,26 @@ public static class WGChatStyleWire
         return runs.ToString();
     }
 
-    /// <summary>The colour of every character the runs cover; what can't be read ends them.</summary>
-    public static int[] Decode(string runs)
+    /// <summary>The style of every character the runs cover; what can't be read ends them.</summary>
+    public static WGCharStyle[] Decode(string runs)
     {
-        var colors = new List<int>();
+        var styles = new List<WGCharStyle>();
         foreach (var run in runs.Split(','))
         {
             var parts = run.Split(':');
-            if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var length)
+            var digits = 0;
+            while (digits < parts[0].Length && char.IsAsciiDigit(parts[0][digits]))
+            {
+                digits++;
+            }
+
+            if (!int.TryParse(parts[0].Substring(0, digits), NumberStyles.None, CultureInfo.InvariantCulture, out var length)
                 || parts.Length > 3
-                || length > MaxLength - colors.Count)
+                || length > MaxLength - styles.Count
+                || !TryReadLetters(parts[0], digits, out var style))
                 break;
 
-            var from = WGStyledText.None;
+            var from = 0;
             if (parts.Length > 1 && !TryReadColor(parts[1], out from))
                 break;
 
@@ -78,11 +107,11 @@ public static class WGChatStyleWire
 
             for (var i = 0; i < length; i++)
             {
-                colors.Add(from == to ? from : Step(from, to, i, length));
+                styles.Add(parts.Length == 1 ? style : style.WithColor(from == to ? from : Step(from, to, i, length)));
             }
         }
 
-        return colors.ToArray();
+        return styles.ToArray();
     }
 
     /// <summary><paramref name="markup"/> without its style tags; the words inside them stay.</summary>
@@ -93,15 +122,44 @@ public static class WGChatStyleWire
             : markup;
     }
 
+    private static bool TryReadLetters(string run, int start, out WGCharStyle style)
+    {
+        style = default;
+        for (var i = start; i < run.Length; i++)
+        {
+            switch (run[i])
+            {
+                case Rainbow:
+                    style = style.WithRainbow();
+                    break;
+                case Shake:
+                    style = style.WithMotion(WGMotion.Shake);
+                    break;
+                case Wave:
+                    style = style.WithMotion(WGMotion.Wave);
+                    break;
+                case Scramble:
+                    style = style.WithMotion(WGMotion.Scramble);
+                    break;
+                default:
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>How many characters from <paramref name="start"/> one even blend covers.</summary>
-    private static int BlendLength(IReadOnlyList<int> colors, int start)
+    private static int BlendLength(IReadOnlyList<WGCharStyle> styles, int start)
     {
         var length = 1;
-        if (colors[start] < 0)
+        if (!styles[start].HasColor)
             return length;
 
-        while (length < MaxBlend && start + length < colors.Count && colors[start + length] >= 0
-               && IsBlend(colors, start, length + 1))
+        while (length < MaxBlend && start + length < styles.Count
+               && styles[start + length].HasColor
+               && styles[start + length].Motion == styles[start].Motion
+               && IsBlend(styles, start, length + 1))
         {
             length++;
         }
@@ -109,14 +167,14 @@ public static class WGChatStyleWire
         return length;
     }
 
-    private static bool IsBlend(IReadOnlyList<int> colors, int start, int length)
+    private static bool IsBlend(IReadOnlyList<WGCharStyle> styles, int start, int length)
     {
-        var from = colors[start];
-        var to = colors[start + length - 1];
+        var from = styles[start].Color;
+        var to = styles[start + length - 1].Color;
         for (var i = 1; i < length - 1; i++)
         {
             var sent = Step(from, to, i, length);
-            var actual = colors[start + i];
+            var actual = styles[start + i].Color;
             for (var shift = 0; shift <= 16; shift += 8)
             {
                 if (Math.Abs((sent >> shift & 0xFF) - (actual >> shift & 0xFF)) > Tolerance)
@@ -134,7 +192,7 @@ public static class WGChatStyleWire
 
     private static bool TryReadColor(string hex, out int color)
     {
-        color = WGStyledText.None;
+        color = 0;
         return hex.Length == 6
                && int.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out color);
     }
