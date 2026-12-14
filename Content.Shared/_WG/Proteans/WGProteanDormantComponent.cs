@@ -18,14 +18,11 @@ public sealed partial class WGProteanDormantComponent : Component
     [DataField, AutoNetworkedField]
     public EntityUid Seed;
 
-    /// <summary>
-    /// When it collapsed; a lone seed whose player can still return reforms by itself some time after this. Moves on
-    /// while the seed is held, see <see cref="HeldFor"/>.
-    /// </summary>
+    /// <summary>When it collapsed; a lone seed whose player can still return reforms by itself some time after this.</summary>
     [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
     public TimeSpan CollapsedAt;
 
-    /// <summary>How much waiting being inside something has added so far.</summary>
+    /// <summary>How much being inside something has added to the wait so far.</summary>
     [DataField]
     public TimeSpan HeldFor;
 

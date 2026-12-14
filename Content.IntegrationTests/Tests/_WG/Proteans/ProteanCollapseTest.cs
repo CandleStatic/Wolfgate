@@ -244,6 +244,7 @@ public sealed class ProteanCollapseTest
         var cfg = server.ResolveDependency<IConfigurationManager>();
         var old = cfg.GetCVar(WGProteanCVars.SelfReformMinutes);
         EntityUid mob = default, seed = default;
+        var collapsedAt = TimeSpan.Zero;
 
         await server.WaitAssertion(() =>
         {
@@ -253,6 +254,7 @@ public sealed class ProteanCollapseTest
             seed = entities.System<WGNanomassSystem>().GetSeed(mob)!.Value;
             entities.GetComponent<WGProteanSeedComponent>(seed).ReformTime = TimeSpan.FromSeconds(1);
             Assert.That(entities.System<WGProteanCollapseSystem>().TryCollapse(mob));
+            collapsedAt = entities.GetComponent<WGProteanDormantComponent>(mob).CollapsedAt;
             var box = entities.SpawnEntity("ToolboxMechanical", map.GridCoords);
             Assert.That(entities.System<SharedStorageSystem>().Insert(box, seed, out _, playSound: false), Is.True, "the toolbox would not take the seed");
         });
@@ -263,7 +265,9 @@ public sealed class ProteanCollapseTest
             var alerts = entities.System<AlertsSystem>();
             Assert.Multiple(() =>
             {
-                Assert.That(entities.GetComponent<WGProteanDormantComponent>(mob).ReformAt, Is.Null, "a held seed's clock ran on");
+                var dormant = entities.GetComponent<WGProteanDormantComponent>(mob);
+                Assert.That(dormant.ReformAt, Is.Null, "a held seed's clock ran on");
+                Assert.That(dormant.CollapsedAt, Is.EqualTo(collapsedAt), "how long it has been down is not the clock's to change");
                 Assert.That(alerts.IsShowingAlert(mob, "WGProteanSeed"), Is.True, "the player can't see how far along they are");
                 Assert.That(alerts.IsShowingAlert(mob, "WGProteanMassLow"), Is.False, "a seed is told its plates shut off");
             });
