@@ -39,6 +39,10 @@ wg-protean-trace-plasma-desc = You heal fast and catch fire easily.
 wg-protean-trace-uranium-name = Self-sustaining
 wg-protean-trace-uranium-desc = Your upkeep is lower. You glow a little.
 
+## Nanomass, from the critique (draft, not yet seen by Moon)
+wg-protean-mass-no-heal = You are too thin to heal. Absorb some material.
+wg-protean-slurry-mopped = You mop up the slurry.
+
 ## Feeding a Protean, from the critique (draft, not yet seen by Moon)
 wg-protean-feed-full = They cannot hold any more.
 wg-protean-feed-refuse-living = They won't take that. It is alive.
@@ -61,11 +65,20 @@ wg-protean-reform-self = You are whole again, and soft. Give it a moment.
 wg-protean-fresh-name = Freshly reformed
 wg-protean-fresh-desc = Your body has not set. You are slow, and anything that hits you hits twice as hard.
 
+## Collapse and reform, from the critique (draft, not yet seen by Moon)
+wg-protean-seed-stuck-fed-only = Only being fed will bring you back.
+wg-protean-reform-start = You begin to draw a body. You will stand up in about { $seconds } seconds.
+wg-protean-seed-alert-name = Dormant
+wg-protean-seed-alert-desc = You are waiting in your seed. The level is how much of the mass you need has gathered, from being fed or from slurry close by. The clock runs until you gather yourself, then until you stand up. It stops for a while when someone carries you off.
+
 ## Ported from Meridian Rift
 wg-protean-seed-examine-quiet = They have gone quiet and have not answered anything for { $minutes } minutes. They may come round soon.
 wg-protean-seed-examine-adrift = They are adrift, but still tethered. Feeding the seed may yet draw them back.
 wg-protean-seed-examine-listless = They are listless. Life out here must have been too much for them. Any recovery is unlikely.
-wg-protean-seed-stuck = There is not enough of you to gather. Someone has to feed you.
+wg-protean-seed-stuck = Being fed will bring you back. If nobody comes, you will gather yourself in about { $minutes ->
+        [one] a minute
+       *[other] { $minutes } minutes
+    }.
 wg-protean-emp-light = Your nanites feel fuzzy and slow to answer.
 wg-protean-mass-full = You are all there again.
 
@@ -97,6 +110,10 @@ wg-protean-not-enough = There is not enough of you for that.
 wg-protean-module-overflow = { $module } no longer fits and drops into your storage.
 wg-protean-plates-drop = Your plates slide off. There is not enough of you to hold them.
 wg-protean-recharger-refuse = The charger does nothing for you. You run on material, not current.
+
+## Harness, from the critique (draft, not yet seen by Moon)
+wg-protean-harness-search-verb = Search harness
+wg-protean-harness-search-alert = { $user } is searching your harness!
 
 ## Worn
 wg-protean-offer-verb = Offer yourself as a suit
