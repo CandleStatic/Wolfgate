@@ -1,3 +1,4 @@
+using System;
 using Content.IntegrationTests.Tests._WG.Drydock;
 using Content.Server._NF.Bank;
 using Content.Server._WG.Drydock;
@@ -70,9 +71,12 @@ public sealed class ProteanKilledTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>A Protean shipbreaker beaten into its seed pays its warrant to the player who did it.</summary>
+    /// <summary>
+    /// A Protean shipbreaker beaten into its seed pays its warrant to the player who did it only once it has stayed
+    /// down long enough. One that stands up first stays wanted, and the claim on it holds for the next collapse.
+    /// </summary>
     [Test]
-    public async Task CollapsePaysShipbreakerWarrant()
+    public async Task StayingDownPaysShipbreakerWarrant()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
         var server = pair.Server;
@@ -94,17 +98,45 @@ public sealed class ProteanKilledTest
         });
         await pair.RunTicksSync(5);
 
+        var collapse = entities.System<WGProteanCollapseSystem>();
+        await server.WaitAssertion(() =>
+        {
+            AssertUnpaid("just after it collapsed");
+            entities.GetComponent<WGShipbreakerWarrantComponent>(breaker).ProteanDownTime = TimeSpan.FromSeconds(3);
+            Assert.That(collapse.Reform((breaker, entities.GetComponent<WGProteanDormantComponent>(breaker))), "it should stand up");
+        });
+        await pair.RunSeconds(5);
+
+        await server.WaitAssertion(() =>
+        {
+            AssertUnpaid("after it stood up");
+            Assert.That(collapse.TryCollapse(breaker), "it should collapse again, at nobody's hand");
+        });
+        await pair.RunSeconds(1);
+        await server.WaitAssertion(() => AssertUnpaid("before it has stayed down long enough"));
+        await pair.RunSeconds(4);
+
         await server.WaitAssertion(() =>
         {
             Assert.That(bank.TryGetBalance(hunter, out var after), "the hunter should still have an account");
             Assert.Multiple(() =>
             {
-                Assert.That(entities.HasComponent<WGProteanDormantComponent>(breaker), "the breaker should have collapsed");
+                Assert.That(entities.HasComponent<WGProteanDormantComponent>(breaker), "the breaker should still be down");
                 Assert.That(after - before, Is.EqualTo(Reward), "the hunter should be paid the warrant");
                 Assert.That(entities.HasComponent<WGShipbreakerWarrantComponent>(breaker), Is.False, "a paid warrant should be gone");
             });
         });
 
         await pair.CleanReturnAsync();
+
+        void AssertUnpaid(string when)
+        {
+            Assert.That(bank.TryGetBalance(hunter, out var now), "the hunter should still have an account");
+            Assert.Multiple(() =>
+            {
+                Assert.That(now, Is.EqualTo(before), $"nothing should be paid {when}");
+                Assert.That(entities.HasComponent<WGShipbreakerWarrantComponent>(breaker), $"the warrant should stand {when}");
+            });
+        }
     }
 }
