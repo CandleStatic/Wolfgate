@@ -131,7 +131,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
         var suit = profile.KeptSuit;
         if (!suit.Owned)
         {
-            Log.Warning($"User {owner.User}'s {profile.Name} spawned with a kept harness they don't own; it was removed.");
+            Log.Warning($"User {owner.User}'s {profile.Name} spawned with a bonded harness they don't own; it was removed.");
             QueueDel(harness);
             return;
         }
@@ -147,7 +147,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
         if (!WGKeptSuitRules.Owns(suit, plate, shop))
             plate = shop.Standard;
         if ((suitComp.Pattern ?? shop.Standard) != plate && !_kept.TrySetPattern(harness, plate))
-            Log.Warning($"Couldn't put plate {plate} on the kept harness of user {owner.User}'s {profile.Name}.");
+            Log.Warning($"Couldn't put plate {plate} on the bonded harness of user {owner.User}'s {profile.Name}.");
 
         var coords = Transform(harness).Coordinates;
         foreach (var id in suit.Modules)
@@ -159,7 +159,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
             if (_modSuit.TryFitModule((harness, suitComp), module))
                 continue;
 
-            Log.Warning($"Saved module {id} didn't fit the kept harness of user {owner.User}'s {profile.Name}.");
+            Log.Warning($"Saved module {id} didn't fit the bonded harness of user {owner.User}'s {profile.Name}.");
             Del(module);
         }
 
@@ -244,7 +244,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
         var pattern = suit.Pattern ?? shop.Standard;
         harness.Comp.Buyer = holder.Owner;
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium,
-            $"kept harness {ToPrettyString(harness):harness} ended the round with {ToPrettyString(holder.Body):player}, so it passes from user {owner.User} slot {owner.Slot} to them");
+            $"bonded harness {ToPrettyString(harness):harness} ended the round with {ToPrettyString(holder.Body):player}, so it passes from user {owner.User} slot {owner.Slot} to them");
 
         return Task.WhenAll(
             Write(owner, profile => profile.KeptSuit.Owned ? profile.WithKeptSuit(WGKeptSuitRules.Lost()) : null, "wg-kept-suit-stolen"),
@@ -364,7 +364,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
         {
             ent.Comp.Buyer = null;
             _adminLog.Add(LogType.WGProtean, LogImpact.Medium,
-                $"kept harness {ToPrettyString(ent.Owner):harness} starved {collapses} times; user {owner.User} slot {owner.Slot} loses the purchase");
+                $"bonded harness {ToPrettyString(ent.Owner):harness} starved {collapses} times; user {owner.User} slot {owner.Slot} loses the purchase");
         }
 
         Write(owner,
@@ -394,7 +394,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
 
         ent.Comp.Buyer = null;
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium,
-            $"kept harness {ToPrettyString(ent.Owner):harness} was freed; user {owner.User} slot {owner.Slot} loses the purchase");
+            $"bonded harness {ToPrettyString(ent.Owner):harness} was freed; user {owner.User} slot {owner.Slot} loses the purchase");
         Write(owner, profile => profile.KeptSuit.Owned ? profile.WithKeptSuit(WGKeptSuitRules.Lost()) : null, "wg-kept-suit-freed");
     }
 
@@ -445,7 +445,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
         }
         catch (Exception e)
         {
-            Log.Error($"Failed to write the kept suit of user {owner.User}'s character {owner.Slot}: {e}");
+            Log.Error($"Failed to write the bonded suit of user {owner.User}'s character {owner.Slot}: {e}");
         }
     }
 }

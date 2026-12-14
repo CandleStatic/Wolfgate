@@ -125,7 +125,7 @@ public sealed partial class WGKeptSuitSystem
         if (!_kept.TrySetPattern(ent, plate, dropped))
             return false;
 
-        _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"{ToPrettyString(user):player} changed the plates of kept harness {ToPrettyString(ent.Owner):harness} to {plate}");
+        _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"{ToPrettyString(user):player} changed the plates of bonded harness {ToPrettyString(ent.Owner):harness} to {plate}");
         var done = Loc.GetString("wg-kept-suit-swap-done", ("plate", PlateName(plate)));
         foreach (var module in dropped)
         {

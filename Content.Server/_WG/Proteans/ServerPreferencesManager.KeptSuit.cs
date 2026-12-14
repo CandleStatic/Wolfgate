@@ -32,9 +32,9 @@ public sealed partial class ServerPreferencesManager
             return false;
 
         if (settled.Spent > 0)
-            _sawmill.Info($"User {userId} bought a kept suit or plates on {profile.Name} for {settled.Spent}.");
+            _sawmill.Info($"User {userId} bought a bonded suit or plates on {profile.Name} for {settled.Spent}.");
         if (settled.Refunded > 0)
-            _sawmill.Info($"User {userId} sold a kept suit or plates off {profile.Name} for {settled.Refunded}.");
+            _sawmill.Info($"User {userId} sold a bonded suit or plates off {profile.Name} for {settled.Refunded}.");
 
         profile = profile.WithBankBalance(settled.Balance).WithKeptSuit(settled.Suit);
         if (sent.Wanted != settled.Suit.Wanted || sent.Plates.Count != settled.Suit.Plates.Count)

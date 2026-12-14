@@ -90,6 +90,6 @@ public sealed partial class WGProteanKeptSystem
         if (answered && CompOrNull<ModSuitComponent>(ent)?.Wearer is { } wearer && wearer != args.User)
             _popup.PopupEntity(Loc.GetString("wg-protean-kept-reach-wearer"), wearer, wearer);
 
-        _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"{ToPrettyString(args.User):player} reached for the kept Protean in {ToPrettyString(ent.Owner):harness}");
+        _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"{ToPrettyString(args.User):player} reached for the bonded Protean in {ToPrettyString(ent.Owner):harness}");
     }
 }

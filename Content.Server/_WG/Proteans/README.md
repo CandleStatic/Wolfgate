@@ -164,7 +164,8 @@ What a Protean is now:
   body end the pet first, so the seed or ghost rules apply as usual. Ghosting from the pet un-visits too (`GameTicker.OnGhostAttempt`). Splits and focus swaps are admin
   logged. The sprite is the tinted baby slime from `Mobs/Aliens/slimes.rsi` (CC-BY-SA-3.0, tgstation), borrowed
   until the sprite pass.
-- Kept Proteans (`WGProteanKeptSystem`, `kept.yml`; draft): the luxury modsuit, bought in the creator (below).
+- Kept Proteans (`WGProteanKeptSystem`, `kept.yml`): the luxury modsuit, bought in the creator (below). Players and
+  logs read "bonded"; the code, prototype IDs and saved columns say kept.
   `WGKeptHarness`, a child of the Protean harness, spawns `MobWGProteanKept` into its rider slot at map init. The mob is
   `BaseMobWGProteanBody` only (`mobs.yml` splits the body from the player layer in `BaseMobWGProtean`): no plates to
   learn, no abilities, forms, pets, actions, mind or binding. The harness is a plain modsuit for whoever wears it, who
@@ -192,8 +193,8 @@ What a Protean is now:
     6 s. The mob loses its marker and gets the player layer from `MobWGProtean`, a ghost role and an ordinary
     collapse into its own seed, wearing the harness as its own (`ReleaseKept`). `WGProteanKeptFreedEvent` goes out on
     the harness and as a broadcast; admin log High.
-- Buying a kept suit (`WGKeptSuitSystem`, `ServerPreferencesManager.KeptSuit.cs`, `kept_shop.yml`; draft): its own
-  Kept suit tab in the creator, after Augments (`WGKeptSuitEditor`, added by `HumanoidProfileEditor.KeptSuit.cs`), in
+- Buying a kept suit (`WGKeptSuitSystem`, `ServerPreferencesManager.KeptSuit.cs`, `kept_shop.yml`): its own
+  Bonded suit tab in the creator, after Augments (`WGKeptSuitEditor`, added by `HumanoidProfileEditor.KeptSuit.cs`), in
   the augments' cards and bill. Proteans see one line saying they grow their own.
   - Paid once, like augments: the profile's `KeptSuit` (`WGKeptSuit`) holds what the creator asks for (`Wanted`,
     `Plates`, the starting `Plate`) and what the server says is owned (`Owned`, `OwnedPlates`, `Modules`, `Neglect`).

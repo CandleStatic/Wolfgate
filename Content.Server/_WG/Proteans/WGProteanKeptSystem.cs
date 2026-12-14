@@ -258,7 +258,7 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
         keptHarness.Comp.NeglectCollapses++;
         Dirty(keptHarness);
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium,
-            $"kept Protean {ToPrettyString(mob):protean} in {ToPrettyString(keptHarness.Owner):harness} starved; neglect collapses now {keptHarness.Comp.NeglectCollapses}");
+            $"bonded Protean {ToPrettyString(mob):protean} in {ToPrettyString(keptHarness.Owner):harness} starved; neglect collapses now {keptHarness.Comp.NeglectCollapses}");
 
         var ev = new WGProteanKeptNeglectedEvent(mob, keptHarness.Comp.NeglectCollapses);
         RaiseLocalEvent(keptHarness, ref ev);
@@ -386,7 +386,7 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
             return false;
 
         _popup.PopupEntity(Loc.GetString("wg-protean-kept-free-start", ("user", Identity.Entity(user, EntityManager))), ent, PopupType.Medium);
-        _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(user):player} started freeing the kept Protean in {ToPrettyString(ent.Owner):harness}");
+        _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(user):player} started freeing the bonded Protean in {ToPrettyString(ent.Owner):harness}");
         return true;
     }
 
@@ -451,7 +451,7 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
         _popup.PopupEntity(Loc.GetString("wg-protean-kept-free-others", ("user", Identity.Entity(freer, EntityManager))),
             freer, Filter.PvsExcept(freer), true);
         _adminLog.Add(LogType.WGProtean, LogImpact.High,
-            $"{ToPrettyString(freer):player} freed kept Protean {ToPrettyString(mob):protean} from {ToPrettyString(ent.Owner):harness}; it is a ghost role and the harness is its own");
+            $"{ToPrettyString(freer):player} freed bonded Protean {ToPrettyString(mob):protean} from {ToPrettyString(ent.Owner):harness}; it is a ghost role and the harness is its own");
 
         var ev = new WGProteanKeptFreedEvent(ent, mob, freer);
         RaiseLocalEvent(ent, ref ev, broadcast: true);

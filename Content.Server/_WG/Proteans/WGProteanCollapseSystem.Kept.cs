@@ -67,7 +67,7 @@ public sealed partial class WGProteanCollapseSystem
         }
 
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium,
-            $"kept Protean {ToPrettyString(uid):protean} in {ToPrettyString(harness):harness} worn by {ToPrettyString(wearer):wearer} collapsed at {coords:coordinates}");
+            $"bonded Protean {ToPrettyString(uid):protean} in {ToPrettyString(harness):harness} worn by {ToPrettyString(wearer):wearer} collapsed at {coords:coordinates}");
         return true;
     }
 
@@ -79,7 +79,7 @@ public sealed partial class WGProteanCollapseSystem
         if (CompOrNull<ModSuitComponent>(harness)?.Wearer is { } wearer)
             _popup.PopupEntity(Loc.GetString("wg-protean-kept-reform-wearer"), wearer, wearer);
 
-        _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"kept Protean {ToPrettyString(ent.Owner):protean} in {ToPrettyString(harness):harness} reformed");
+        _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"bonded Protean {ToPrettyString(ent.Owner):protean} in {ToPrettyString(harness):harness} reformed");
         return true;
     }
 
