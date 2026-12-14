@@ -935,6 +935,29 @@ namespace Content.Server.Database.Migrations.Sqlite
                         .HasColumnType("TEXT")
                         .HasColumnName("body_rig");
 
+                    b.Property<string>("BondedModules")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("bonded_modules");
+
+                    b.Property<int>("BondedNeglect")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("bonded_neglect");
+
+                    b.Property<string>("BondedPlate")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("bonded_plate");
+
+                    b.Property<string>("BondedPlates")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("bonded_plates");
+
+                    b.Property<bool>("BondedSuit")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("bonded_suit");
+
                     b.Property<string>("CharacterName")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -1023,29 +1046,6 @@ namespace Content.Server.Database.Migrations.Sqlite
                     b.Property<float>("Height")
                         .HasColumnType("REAL")
                         .HasColumnName("height");
-
-                    b.Property<string>("KeptModules")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("kept_modules");
-
-                    b.Property<int>("KeptNeglect")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("kept_neglect");
-
-                    b.Property<string>("KeptPlate")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("kept_plate");
-
-                    b.Property<string>("KeptPlates")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("kept_plates");
-
-                    b.Property<bool>("KeptSuit")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("kept_suit");
 
                     b.Property<string>("LaughVoice")
                         .IsRequired()

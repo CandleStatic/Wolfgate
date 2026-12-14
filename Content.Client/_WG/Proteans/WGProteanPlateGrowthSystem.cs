@@ -14,7 +14,7 @@ namespace Content.Client._WG.Proteans;
 
 /// <summary>
 /// Draws a plate growing out of a Protean as it deploys, onto the Protean or its host. On a host the grown plate keeps
-/// the Protean's colour in its seams. A kept Protean's seams flicker while it goes hungry, until it runs thin and the
+/// the Protean's colour in its seams. A bonded Protean's seams flicker while it goes hungry, until it runs thin and the
 /// plates drop; with reduced motion they dim instead.
 /// </summary>
 public sealed partial class WGProteanPlateGrowthSystem : EntitySystem
@@ -27,7 +27,7 @@ public sealed partial class WGProteanPlateGrowthSystem : EntitySystem
     private static readonly ProtoId<ShaderPrototype> SeamShader = "WGProteanSeam";
     private static readonly TimeSpan GrowTime = TimeSpan.FromSeconds(0.7);
 
-    /// <summary>How bright a hungry kept Protean's seams are, at the middle of the flicker and with reduced motion.</summary>
+    /// <summary>How bright a hungry bonded Protean's seams are, at the middle of the flicker and with reduced motion.</summary>
     private const float HungryGlow = 0.5f;
 
     private bool _still;
@@ -45,7 +45,7 @@ public sealed partial class WGProteanPlateGrowthSystem : EntitySystem
     private void OnVisualsUpdated(Entity<ModPartComponent> ent, ref EquipmentVisualsUpdatedEvent args)
     {
         if (Owner(ent) is not { } protean
-            || protean != args.Equipee && !HasComp<WGProteanHostComponent>(args.Equipee) && !HasComp<WGProteanKeptHarnessComponent>(ent.Comp.Suit)
+            || protean != args.Equipee && !HasComp<WGProteanHostComponent>(args.Equipee) && !HasComp<WGProteanBondedHarnessComponent>(ent.Comp.Suit)
             || !TryComp(args.Equipee, out SpriteComponent? sprite))
             return;
 
@@ -105,10 +105,10 @@ public sealed partial class WGProteanPlateGrowthSystem : EntitySystem
 
     private void Flicker(WGProteanPlateGrowthComponent growth)
     {
-        if (growth.Seam == null || !TryComp(growth.Protean, out WGProteanKeptComponent? kept))
+        if (growth.Seam == null || !TryComp(growth.Protean, out WGProteanBondedComponent? bonded))
             return;
 
-        var glow = SeamGlow(kept.Hungry, _still, _timing.RealTime.TotalSeconds);
+        var glow = SeamGlow(bonded.Hungry, _still, _timing.RealTime.TotalSeconds);
         if (MathHelper.CloseTo(glow, growth.Glow))
             return;
 
@@ -117,7 +117,7 @@ public sealed partial class WGProteanPlateGrowthSystem : EntitySystem
     }
 
     /// <summary>
-    /// How bright a kept Protean's seams are: whole while it is fed; hungry, an uneven flicker of about two a second,
+    /// How bright a bonded Protean's seams are: whole while it is fed; hungry, an uneven flicker of about two a second,
     /// slow enough not to strobe, or a steady dimness when motion is reduced.
     /// </summary>
     public static float SeamGlow(bool hungry, bool still, double time)

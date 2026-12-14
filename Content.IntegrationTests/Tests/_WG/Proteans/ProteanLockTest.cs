@@ -21,8 +21,8 @@ public sealed class ProteanLockTest
 {
     private const string Harness = "WGProteanHarness";
 
-    /// <summary>The kept harness: a control unit, but only with a stapled Protean in it.</summary>
-    private const string KeptHarness = "WGKeptHarness";
+    /// <summary>The bonded harness: a control unit, but only with a stapled Protean in it.</summary>
+    private const string BondedHarness = "WGBondedHarness";
 
     private static readonly ResPath Migration = new("/migration.yml");
 
@@ -40,7 +40,7 @@ public sealed class ProteanLockTest
         await server.WaitAssertion(() =>
         {
             var spawnable = server.ProtoMan.EnumeratePrototypes<EntityPrototype>()
-                .Where(p => !p.Abstract && !p.HideSpawnMenu && p.ID != Harness && p.ID != KeptHarness && p.TryComp<ModSuitComponent>(out _, factory))
+                .Where(p => !p.Abstract && !p.HideSpawnMenu && p.ID != Harness && p.ID != BondedHarness && p.TryComp<ModSuitComponent>(out _, factory))
                 .Select(p => p.ID)
                 .ToList();
 
@@ -72,7 +72,7 @@ public sealed class ProteanLockTest
             }
 
             var units = protoMan.EnumeratePrototypes<EntityPrototype>()
-                .Where(p => !p.Abstract && p.ID != Harness && p.ID != KeptHarness && p.TryComp<ModSuitComponent>(out _, factory))
+                .Where(p => !p.Abstract && p.ID != Harness && p.ID != BondedHarness && p.TryComp<ModSuitComponent>(out _, factory))
                 .Select(p => p.ID);
 
             Assert.Multiple(() =>
@@ -124,7 +124,7 @@ public sealed class ProteanLockTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>No loadout or starting gear hands out a control unit, but for the kept harness to a character who bought one.</summary>
+    /// <summary>No loadout or starting gear hands out a control unit, but for the bonded harness to a character who bought one.</summary>
     [Test]
     public async Task NoGearHandsOutASuit()
     {
@@ -139,8 +139,8 @@ public sealed class ProteanLockTest
             {
                 foreach (var loadout in protoMan.EnumeratePrototypes<LoadoutPrototype>())
                 {
-                    // A bought kept harness, gated on owning one.
-                    var bought = loadout.Effects.OfType<WGOwnsKeptSuitLoadoutEffect>().Any();
+                    // A bought bonded harness, gated on owning one.
+                    var bought = loadout.Effects.OfType<WGOwnsBondedSuitLoadoutEffect>().Any();
                     Check($"loadout {loadout.ID}", loadout, bought);
                 }
 
@@ -159,7 +159,7 @@ public sealed class ProteanLockTest
             var items = gear.Equipment.Values.Concat(gear.Inhand).Concat(gear.Storage.Values.SelectMany(s => s));
             foreach (var item in items)
             {
-                if (bought && item == KeptHarness)
+                if (bought && item == BondedHarness)
                     continue;
 
                 if (protoMan.TryIndex(item, out var proto) && proto.TryComp<ModSuitComponent>(out _, factory))

@@ -155,7 +155,7 @@ public sealed partial class TestPair : RobustIntegrationTest.TestPair, IAsyncDis
             entSysMan.LoadExtraSystemType<TestDestructibleListenerSystem>();
             entSysMan.LoadExtraSystemType<VehicleEventProbeSystem>(); // WOLFGATE(Vehicles): records the events the vehicle mover raises
             entSysMan.LoadExtraSystemType<RadioProbeSystem>(); // WOLFGATE(WolfChem): records radio sends for the narcotic heat test
-            entSysMan.LoadExtraSystemType<KeptFreedProbeSystem>(); // WOLFGATE(Proteans): records a kept Protean being freed
+            entSysMan.LoadExtraSystemType<BondedFreedProbeSystem>(); // WOLFGATE(Proteans): records a bonded Protean being freed
         };
         return opts;
     }

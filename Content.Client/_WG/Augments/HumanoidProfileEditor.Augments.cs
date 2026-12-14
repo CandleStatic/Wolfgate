@@ -21,7 +21,7 @@ public sealed partial class HumanoidProfileEditor
                 valid, implants, Profile.TraitPreferences, _prototypeManager, _entManager.ComponentFactory, Profile.Biotype, Profile.BodyRig != null));
             SetDirty();
             AugmentEditor.SetProfile(Profile);
-            UpdateKeptSuit();
+            UpdateBondedSuit();
             ReloadProfilePreview();
         };
 
@@ -61,6 +61,6 @@ public sealed partial class HumanoidProfileEditor
         }
 
         AugmentEditor.SetProfile(Profile);
-        UpdateKeptSuit();
+        UpdateBondedSuit();
     }
 }

@@ -9,7 +9,7 @@ using Robust.Shared.Prototypes;
 namespace Content.Shared._WG.Companies;
 
 /// <summary>
-/// The loadouts a company may issue its ranks: anything a ship crew job can pick in the character loadout, but a kept
+/// The loadouts a company may issue its ranks: anything a ship crew job can pick in the character loadout, but a bonded
 /// suit, which only its buyer brings in.
 /// </summary>
 public static class WGCompanyLoadouts
@@ -35,7 +35,7 @@ public static class WGCompanyLoadouts
             {
                 if (seen.Add(loadout)
                     && prototypes.TryIndex(loadout, out var proto)
-                    && !proto.Effects.OfType<WGOwnsKeptSuitLoadoutEffect>().Any())
+                    && !proto.Effects.OfType<WGOwnsBondedSuitLoadoutEffect>().Any())
                     result.Add((group, proto));
             }
             groups.AddRange(group.Subgroups);

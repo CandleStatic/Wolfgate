@@ -1,5 +1,5 @@
 # Not on BaseMobSpeciesOrganic, which brings blood, breathing, wounds and pain; nothing here eats, drinks or breathes.
-# The body alone: seed, mass, collapse. A kept Protean (kept.yml) is only this; a player's adds BaseMobWGProtean's layer.
+# The body alone: seed, mass, collapse. A bonded Protean (bonded.yml) is only this; a player's adds BaseMobWGProtean's layer.
 - type: entity
   save: false
   parent: [ BaseMobSpecies, MobAtmosStandard, MobFlammable ]

@@ -1,7 +1,7 @@
 // A host's plates, with the dark seams between panels showing the Protean's colour.
 
 uniform highp vec3 accent;
-// 1 for whole, less while a kept Protean goes hungry.
+// 1 for whole, less while a bonded Protean goes hungry.
 uniform highp float glow;
 
 void fragment() {

@@ -108,7 +108,7 @@ public sealed partial class WGAugmentEditor : BoxContainer
         var bill = new BoxContainer { Orientation = LayoutOrientation.Vertical, SeparationOverride = 3 };
         bill.AddChild(BillRow("wg-augments-bill-buying", _theme.Price, out _buying));
         bill.AddChild(_refundRow = BillRow("wg-augments-bill-refund", _theme.Good, out _refund));
-        bill.AddChild(_suitRow = BillRow("wg-kept-suit-bill-suit", _theme.Text, out _suit));
+        bill.AddChild(_suitRow = BillRow("wg-bonded-suit-bill-suit", _theme.Text, out _suit));
         bill.AddChild(_theme.Rule());
         bill.AddChild(BillRow("wg-augments-bill-total", _theme.Text, out _total, true));
         bill.AddChild(BillRow("wg-augments-bill-balance", _theme.Muted, out _balance));
@@ -239,7 +239,7 @@ public sealed partial class WGAugmentEditor : BoxContainer
         RebuildPart();
     }
 
-    /// <summary>What the Kept suit tab adds to the bill, which the same save pays.</summary>
+    /// <summary>What the Bonded suit tab adds to the bill, which the same save pays.</summary>
     public void SetSuitBill(WGCreatorBill bill)
     {
         _suitBill = bill;

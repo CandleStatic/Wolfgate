@@ -373,7 +373,7 @@ public sealed partial class WGAugmentSystem
 
     /// <summary>
     /// Runs a write to a player's profiles after the ones queued before it, so two that read the stored profile
-    /// first don't save over each other's change. The kept suit's writes share it.
+    /// first don't save over each other's change. The bonded suit's writes share it.
     /// </summary>
     internal Task Queued(NetUserId user, Func<Task> write)
     {

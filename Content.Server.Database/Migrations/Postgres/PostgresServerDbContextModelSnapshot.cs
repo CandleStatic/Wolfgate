@@ -989,6 +989,29 @@ namespace Content.Server.Database.Migrations.Postgres
                         .HasColumnType("character varying(64)")
                         .HasColumnName("body_rig");
 
+                    b.Property<string>("BondedModules")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("bonded_modules");
+
+                    b.Property<int>("BondedNeglect")
+                        .HasColumnType("integer")
+                        .HasColumnName("bonded_neglect");
+
+                    b.Property<string>("BondedPlate")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("bonded_plate");
+
+                    b.Property<string>("BondedPlates")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("bonded_plates");
+
+                    b.Property<bool>("BondedSuit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bonded_suit");
+
                     b.Property<string>("CharacterName")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1077,29 +1100,6 @@ namespace Content.Server.Database.Migrations.Postgres
                     b.Property<float>("Height")
                         .HasColumnType("real")
                         .HasColumnName("height");
-
-                    b.Property<string>("KeptModules")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("kept_modules");
-
-                    b.Property<int>("KeptNeglect")
-                        .HasColumnType("integer")
-                        .HasColumnName("kept_neglect");
-
-                    b.Property<string>("KeptPlate")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("kept_plate");
-
-                    b.Property<string>("KeptPlates")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("kept_plates");
-
-                    b.Property<bool>("KeptSuit")
-                        .HasColumnType("boolean")
-                        .HasColumnName("kept_suit");
 
                     b.Property<string>("LaughVoice")
                         .IsRequired()

@@ -2,7 +2,7 @@
 
 Proteans are a nanite-slime species: a swarm of machines around one solid seed. This module is the body,
 its collapse, its plates, being worn and its other shapes (PRs B1 to F2 of the Protean workplan). The species
-(`WGProtean`, mob `MobWGProtean`) is open at round start, and modsuits come only from Proteans, player ones or kept
+(`WGProtean`, mob `MobWGProtean`) is open at round start, and modsuits come only from Proteans, player ones or bonded
 ones: see the Modsuits README for the lock. Guidebook page: `Resources/ServerInfo/_WG/Proteans/Guidebook/Protean.xml`.
 
 What a Protean is now:
@@ -205,80 +205,80 @@ What a Protean is now:
   body end the pet first, so the seed or ghost rules apply as usual. Ghosting from the pet un-visits too (`GameTicker.OnGhostAttempt`). Splits and focus swaps are admin
   logged. The sprite is the tinted baby slime from `Mobs/Aliens/slimes.rsi` (CC-BY-SA-3.0, tgstation), borrowed
   until the sprite pass.
-- Kept Proteans (`WGProteanKeptSystem`, `kept.yml`): the luxury modsuit, bought in the creator (below). Players and
-  logs read "bonded"; the code, prototype IDs and saved columns say kept.
-  `WGKeptHarness`, a child of the Protean harness, spawns `MobWGProteanKept` into its rider slot at map init. The mob is
+- Bonded Proteans (`WGProteanBondedSystem`, `bonded.yml`): the luxury modsuit, bought in the creator (below). Players and
+  logs read "bonded", as do the code and prototype IDs.
+  `WGBondedHarness`, a child of the Protean harness, spawns `MobWGProteanBonded` into its rider slot at map init. The mob is
   `BaseMobWGProteanBody` only (`mobs.yml` splits the body from the player layer in `BaseMobWGProtean`): no plates to
   learn, no abilities, forms, pets, actions, mind or binding. The harness is a plain modsuit for whoever wears it, who
   becomes its `Host` and so feeds it by using material on it (`OnHostFeeds`, now ordered before storage). Upkeep is
   the usual 0.05 a second with plates out and a sixteenth with them stowed (`Pooled`); the suit draws a fifth more
   (`massPerJoule` 1/5000). Thin drops the plates and tells the wearer. At 0 mass it collapses in place
-  (`WGProteanCollapseSystem.Kept.cs`): suit off, plates in, the seed stays in the body and the body in the harness,
+  (`WGProteanCollapseSystem.Bonded.cs`): suit off, plates in, the seed stays in the body and the body in the harness,
   and the suit gets no power, until the wearer feeds it to 40; it never rebuilds by itself. A starvation counts as
-  neglect (`WGProteanKeptHarnessComponent.NeglectCollapses`, `WGProteanKeptNeglectedEvent`) only if it had been thin for
-  60 s and its buyer was the last to wear it (`WGProteanKeptNeglectAttemptEvent`), so an EMP, a beating or a thief, even
+  neglect (`WGProteanBondedHarnessComponent.NeglectCollapses`, `WGProteanBondedNeglectedEvent`) only if it had been thin for
+  60 s and its buyer was the last to wear it (`WGProteanBondedNeglectAttemptEvent`), so an EMP, a beating or a thief, even
   one who drops it, doesn't count. A buyer who puts it back on after someone else has 60 s before it can. The wearer is told of an EMP. A shield built into the plates (Aegis) costs the Protean behind it 0.2
   mass a point stopped, as the plates do, and stops nothing while it is thin (`WGEnergyShieldStoppedEvent`).
   - Framing is stapled: a damper in its seed. Examine says so, with its mass or its rebuild progress, and an extra line
     for a Protean. Its accent is a flat grey-white, so a wearer's plates show grey seams. They flicker while it is
     hungry (below 25; thin itself drops the plates), or only dim with reduced motion
-    (`WGProteanPlateGrowthSystem.SeamGlow`, `glow` in `seam.swsl`; `WGProteanKeptComponent.Hungry` is networked).
-  - Voice (`WGProteanKeptSystem.Voice.cs`): it reacts to being worn or taken off, fed, going hungry (below 25), thin,
+    (`WGProteanPlateGrowthSystem.SeamGlow`, `glow` in `seam.swsl`; `WGProteanBondedComponent.Hungry` is networked).
+  - Voice (`WGProteanBondedSystem.Voice.cs`): it reacts to being worn or taken off, fed, going hungry (below 25), thin,
     collapsing, reforming, its wearer being hit for 5 or more, vacuum around its wearer, and now and then while worn.
-    It answers with sounding emotes (Squish, Bubble, Pop, Sigh, Gasp; lists on `WGProteanKeptComponent`), each kind
+    It answers with sounding emotes (Squish, Bubble, Pop, Sigh, Gasp; lists on `WGProteanBondedComponent`), each kind
     20 s apart and any two 2 s apart, and with a 30% chance one short fixed line, no more than one every 4 minutes.
     There is no darkness reaction: nothing cheap measures light server-side. Starved twice, its idle sounds are only Sigh
     and Gasp and it speaks 5% of the time; it recovers as starvations come off. The wearer can quiet it with a verb, for
     the round: no idle, vacuum, hurt or reach sounds.
-  - Reach for it (`WGProteanKeptSystem.Reach.cs`): a verb on the harness for its wearer, or for a player
+  - Reach for it (`WGProteanBondedSystem.Reach.cs`): a verb on the harness for its wearer, or for a player
     Protean on a loose harness or on whoever wears it, over 2 s. It answers with the Reached reaction, or not at all if it
     just reacted, and about half the time once it has starved; nothing else changes.
   - Guardrails: it never leaves the harness, so nothing reaches it on the map; it has no mind, and at map init every
     consent toggle is set off on it, because a mob without `ConsentComponent` consents to everything. It is immune to
-    pressure and temperature while kept, as a contained mob otherwise feels the tile's air and vacuum would wear it down.
-  - Loosening (`WGProteanKeptSystem.Loosen.cs`): a player Protean's verb on a kept harness nobody wears whose Protean
+    pressure and temperature while bonded, as a contained mob otherwise feels the tile's air and vacuum would wear it down.
+  - Loosening (`WGProteanBondedSystem.Loosen.cs`): a player Protean's verb on a bonded harness nobody wears whose Protean
     hasn't collapsed, over 60 s beside it, with the harness shaking and everyone near told. Its mass spills as slurry and
     it collapses, which is no neglect, so the staple can be pulled. Admin log High.
-  - Freeing: a player Protean's Pull the staple verb, on a kept harness nobody wears whose Protean has collapsed, takes
+  - Freeing: a player Protean's Pull the staple verb, on a bonded harness nobody wears whose Protean has collapsed, takes
     6 s. The mob loses its marker and gets the player layer from `MobWGProtean`, a ghost role and an ordinary
-    collapse into its own seed, wearing the harness as its own (`ReleaseKept`). `WGProteanKeptFreedEvent` goes out on
+    collapse into its own seed, wearing the harness as its own (`ReleaseBonded`). `WGProteanBondedFreedEvent` goes out on
     the harness and as a broadcast; admin log High.
-- Buying a kept suit (`WGKeptSuitSystem`, `ServerPreferencesManager.KeptSuit.cs`, `kept_shop.yml`): its own
-  Bonded suit tab in the creator, after Augments (`WGKeptSuitEditor`, added by `HumanoidProfileEditor.KeptSuit.cs`), in
+- Buying a bonded suit (`WGBondedSuitSystem`, `ServerPreferencesManager.BondedSuit.cs`, `bonded_shop.yml`): its own
+  Bonded suit tab in the creator, after Augments (`WGBondedSuitEditor`, added by `HumanoidProfileEditor.BondedSuit.cs`), in
   the augments' cards and bill. Proteans see one line saying they grow their own.
-  - Paid once, like augments: the profile's `KeptSuit` (`WGKeptSuit`) holds what the creator asks for (`Wanted`,
+  - Paid once, like augments: the profile's `BondedSuit` (`WGBondedSuit`) holds what the creator asks for (`Wanted`,
     `Plates`, the starting `Plate`) and what the server says is owned (`Owned`, `OwnedPlates`, `Modules`, `Neglect`).
-    `SettleKeptSuit` runs after `SettleAugments` on a client save: what is owned only comes from the stored profile;
+    `SettleBondedSuit` runs after `SettleAugments` on a client save: what is owned only comes from the stored profile;
     a suit or plate no longer asked for sells back for `WGAugmentRules.RefundPercent`, then one asked for is bought
     from the bank or dropped, and a dropped purchase validates the profile again so its loadout goes too. Prices are
-    the owner's, in `WGKeptSuitShop`: 800,000 with Standard, 150,000 a civilian plate, and by tier a faction plate:
+    the owner's, in `WGBondedSuitShop`: 800,000 with Standard, 150,000 a civilian plate, and by tier a faction plate:
     400,000 for Volta, Varyag, Mercenary and ASF Field, 600,000 for Rogue, 800,000 for Zastavnik and ASF Aegis.
-    Antagonist plates are not sold. Stored in the `kept_*` columns (migration `WolfgateKeptSuit`).
-  - Not sold in the round (`WGKeptSuitSystem.InRound.cs`): a character slot counts from its spawn until the round
+    Antagonist plates are not sold. Stored in the `bonded_*` columns (migration `WolfgateBondedSuit`).
+  - Not sold in the round (`WGBondedSuitSystem.InRound.cs`): a character slot counts from its spawn until the round
     restarts, whether it is then dead, ghosted, in cryo, disconnected or back in the lobby, as its harness can still be
     worn or taken and is saved on the scoreboard. `Settle` then keeps everything owned, pays nothing and saves the rest;
-    buying still works. The player is sent their slots (`WGKeptSuitInRoundEvent`), and the tab locks what is owned.
+    buying still works. The player is sent their slots (`WGBondedSuitInRoundEvent`), and the tab locks what is owned.
   - One bill: a save settles augments first and the suit from what they left, so both tabs show and check the sum
-    (`WGKeptSuitRules.CreatorBill`, `WGCreatorBill.Covered`).
-  - Brought in from a back loadout at price 0, gated by `WGOwnsKeptSuitLoadoutEffect`: `WGLoadoutKeptHarness` in
+    (`WGBondedSuitRules.CreatorBill`, `WGCreatorBill.Covered`).
+  - Brought in from a back loadout at price 0, gated by `WGOwnsBondedSuitLoadoutEffect`: `WGLoadoutBondedHarness` in
     `ContractorBackpack` only, for the roles of no faction, and one loadout per faction plate listed only by that
     faction's groups (TSF, USSP, PDV and ASF). The Mercenary plate is in `MercenaryBackpack`, shown to contractors and
     mercenaries. The TSF's and PDV's civilians dress from those shared groups, so `factionRoles` on the plain loadout
     refuses them, with the reason on its tile, and each has its faction's plate in `MercenaryBackpack` as a loadout
-    hidden from every other role (`WGLoadoutKeptHarnessVoltaCivilian`, `WGLoadoutKeptHarnessRogueCivilian`). Companies can't issue one to their ranks (`WGCompanyLoadouts`). Judges
+    hidden from every other role (`WGLoadoutBondedHarnessVoltaCivilian`, `WGLoadoutBondedHarnessRogueCivilian`). Companies can't issue one to their ranks (`WGCompanyLoadouts`). Judges
     (`SecurityGuard`, `StationRepresentative`) list none. On spawn the harness takes the
     faction loadout's plate, else the starting plate (civilian or Standard), then the saved modules
     (`ModSuitSystem.TryFitModule`), the neglect count and a serial worked out from the player and slot, so it is the same
-    Protean every round, and is marked as the buyer's (`WGKeptSuitOwnerComponent`).
-  - One at a time (`WGKeptSuitSystem.OneOut.cs`): while a harness marked as theirs exists, a buyer who spawns gets their
+    Protean every round, and is marked as the buyer's (`WGBondedSuitOwnerComponent`).
+  - One at a time (`WGBondedSuitSystem.OneOut.cs`): while a harness marked as theirs exists, a buyer who spawns gets their
     back group's first free bag instead, with the harness's contents, and is told why. A deleted, freed or lapsed one
     doesn't count, nor one going with a cryo body; one aboard a sold ship is deleted, not copied with it.
   - Faction plates each have something of their own: Volta insulated gauntlets, Varyag flash protection, Mercenary a jump
     jet, Rogue and Zastavnik 20 module room, ASF Field insulation, void boots and 20 room, Aegis those and its shield. The
-    creator's cards say what a plate does, read off its prototypes (`WGKeptPlateText`).
-  - Change plates (`WGKeptSuitSystem.Swap.cs`): a verb on the harness for its buyer, in the body they spawned in,
+    creator's cards say what a plate does, read off its prototypes (`WGBondedPlateText`).
+  - Change plates (`WGBondedSuitSystem.Swap.cs`): a verb on the harness for its buyer, in the body they spawned in,
     wearing it with the suit off and its plates in, over 5 s. It offers the plates they own that their job's loadouts
-    could have brought (`WGKeptSuitRules.RolePlates`), so a faction role never reaches a civilian plate, nor anyone
+    could have brought (`WGBondedSuitRules.RolePlates`), so a faction role never reaches a civilian plate, nor anyone
     another faction's. It goes through `TrySetPattern`; modules that no longer fit drop into the storage.
   - Round end, as augments are kept: a marked harness worn or carried by a played character who is alive, uncuffed
     and in their own body (or ghosted out of it, or asleep in cryo) is saved. Held by its buyer, its modules and
@@ -323,13 +323,13 @@ Entry points: `WGProteanSystem` (shared: surgery, hardsuits, examine, seed EMP, 
 `WGProteanComponent`; `WGNanomassSystem` (server: everything that moves mass; `GetMass`, `SetMass`, `TryAbsorb`,
 `SpillSlurry`, `Reclaim`) on `WGNanomassComponent`; `WGProteanCollapseSystem` (`TryCollapse`, `Reform`);
 `WGProteanLookSystem` (profile look, `Shimmer`); `WGProteanHarnessSystem` (`GetHarness`);
-`WGProteanPlatesSystem` (`TryLearn`, `TryShift`); `WGProteanKeptSystem` (`React`, `CanFree`, `StartFree`, `TryFree`,
-`TrySetPattern`, `GetModules`, `IsFed`, `StartReach`, `StartLoosen`); `WGKeptSuitSystem` (`Outfit`, `Outstanding`, `SaveAllAtRoundEnd`, `InRound`,
-`TrySwap`) and `WGKeptSuitRules` (`Settle`, `Bill`, `CreatorBill`, `RolePlates`, `Validate`); `WGProteanWornSystem` (`TryWear`, `Leave`, `Contact`, `TryStartControl`, `EndControl`); `WGProteanFormsSystem` (`TryPuddle`,
+`WGProteanPlatesSystem` (`TryLearn`, `TryShift`); `WGProteanBondedSystem` (`React`, `CanFree`, `StartFree`, `TryFree`,
+`TrySetPattern`, `GetModules`, `IsFed`, `StartReach`, `StartLoosen`); `WGBondedSuitSystem` (`Outfit`, `Outstanding`, `SaveAllAtRoundEnd`, `InRound`,
+`TrySwap`) and `WGBondedSuitRules` (`Settle`, `Bill`, `CreatorBill`, `RolePlates`, `Validate`); `WGProteanWornSystem` (`TryWear`, `Leave`, `Contact`, `TryStartControl`, `EndControl`); `WGProteanFormsSystem` (`TryPuddle`,
 `Gather`, `FinishSeep`, `TrySelectAnimal`); `WGProteanPetSystem` (`TrySplit`, `Recall`, `TryFocus`, `Unfocus`, `Dissolve`); `WGProteanDietPrototype` (`wgProteanDiet`) and
 `WGProteanTraceComponent` for what materials give. Prototypes: `species.yml` (species, speech verb, damage set),
 `body.yml` (body, parts, seed), `mobs.yml` (mob and creator dummy), `nanomass.yml` (diet, slurry, traces, alerts),
-`collapse.yml` (lurch, Freshly reformed, the shimmer emote), `control.yml` (driving the host: actions, passenger, the private line), `harness.yml` (harness, weave), `kept.yml` (the kept harness and its Protean), `kept_shop.yml` (its prices, loadouts and display stand-ins), `hardsuits.yml` (hardsuits
+`collapse.yml` (lurch, Freshly reformed, the shimmer emote), `control.yml` (driving the host: actions, passenger, the private line), `harness.yml` (harness, weave), `bonded.yml` (the bonded harness and its Protean), `bonded_shop.yml` (its prices, loadouts and display stand-ins), `hardsuits.yml` (hardsuits
 for those who lost a modsuit), `worn.yml` (actions, the consent toggle), `forms.yml` (puddles, animal polymorphs, form
 actions), `pets.yml` (the sludge pet, its actions, the hum accent), `shaders.yml`, `loadouts.yml` (the Protean-only loadout gate), `guidebook.yml`, `wolfmed.yml` (excused from Wolfmed's wound host
 check). A Protean is never rolled as a medical bounty patient: hurt, it would collapse to its seed.
@@ -349,14 +349,14 @@ things, accent and speech, the body awake meanwhile), `ProteanControlTest` (a cr
 sleeping and knocked-out hosts, critical actions, the hidden view, the private line, a driver's warnings and tending,
 release, ask and take back, offer, upkeep and shared damage, running thin, collapsing, leaving, host deletion),
 `ProteanConsentTest` (consent checks and settings while driven and from a pet), `ProteanStackTest` (a Protean wearing a
-Protean, its rider's storage, line and gauge), `ProteanKeptTest` (the kept harness worn, upkeep and thin, feeding,
+Protean, its rider's storage, line and gauge), `ProteanBondedTest` (the bonded harness worn, upkeep and thin, feeding,
 collapse and reform, what counts as neglect, its neglected and hushed voice, the Aegis shield's cost, examine, reactions,
-reaching for it, seams, loosening and freeing, consent and verbs), `ProteanKeptShopTest`
+reaching for it, seams, loosening and freeing, consent and verbs), `ProteanBondedShopTest`
 (buying and selling back, no selling in the round, the shared bill, the loadout gate, each role's plates and judges,
 spawning, one at a time, a sold ship, plate cards, changing plates, round-end saving, theft, a Protean holder, neglect, freeing, the profile and database) with
-`KeptSuitSettleTest` in `Content.Tests`, `ProteanFormsTest` (puddle, seep, animals and what they don't feel, damage
-carried, what breaks a copy), `ProteanLockTest` (no spawnable control unit but the kept harness, every one migrates, no
-gear hands one out but the bought kept harness) and `ProteanKilledTest` (a collapse completes a kill objective, and pays
+`BondedSuitSettleTest` in `Content.Tests`, `ProteanFormsTest` (puddle, seep, animals and what they don't feel, damage
+carried, what breaks a copy), `ProteanLockTest` (no spawnable control unit but the bonded harness, every one migrates, no
+gear hands one out but the bought bonded harness) and `ProteanKilledTest` (a collapse completes a kill objective, and pays
 a shipbreaker warrant once it has stayed down).
 
 A new species makes `WolfmedRangeMapTest` fail until the range map is regenerated (`WolfmedRangeMapGenerator`,
@@ -371,29 +371,29 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 
 - [`Content.Server/_WG/Proteans/BarotraumaSystem.Proteans.cs`](BarotraumaSystem.Proteans.cs)
 - [`Content.Server/_WG/Proteans/HealingSystem.Proteans.cs`](HealingSystem.Proteans.cs)
-- [`Content.Server/_WG/Proteans/ServerPreferencesManager.KeptSuit.cs`](ServerPreferencesManager.KeptSuit.cs)
+- [`Content.Server/_WG/Proteans/ServerPreferencesManager.BondedSuit.cs`](ServerPreferencesManager.BondedSuit.cs)
 - [`Content.Server/_WG/Proteans/TemperatureSystem.Proteans.cs`](TemperatureSystem.Proteans.cs)
-- [`Content.Server/_WG/Proteans/WGKeptSuitOwnerComponent.cs`](WGKeptSuitOwnerComponent.cs)
-- [`Content.Server/_WG/Proteans/WGKeptSuitStore.cs`](WGKeptSuitStore.cs)
-- [`Content.Server/_WG/Proteans/WGKeptSuitSystem.cs`](WGKeptSuitSystem.cs)
-- [`Content.Server/_WG/Proteans/WGKeptSuitSystem.InRound.cs`](WGKeptSuitSystem.InRound.cs)
-- [`Content.Server/_WG/Proteans/WGKeptSuitSystem.OneOut.cs`](WGKeptSuitSystem.OneOut.cs)
-- [`Content.Server/_WG/Proteans/WGKeptSuitSystem.Swap.cs`](WGKeptSuitSystem.Swap.cs)
+- [`Content.Server/_WG/Proteans/WGBondedSuitOwnerComponent.cs`](WGBondedSuitOwnerComponent.cs)
+- [`Content.Server/_WG/Proteans/WGBondedSuitStore.cs`](WGBondedSuitStore.cs)
+- [`Content.Server/_WG/Proteans/WGBondedSuitSystem.cs`](WGBondedSuitSystem.cs)
+- [`Content.Server/_WG/Proteans/WGBondedSuitSystem.InRound.cs`](WGBondedSuitSystem.InRound.cs)
+- [`Content.Server/_WG/Proteans/WGBondedSuitSystem.OneOut.cs`](WGBondedSuitSystem.OneOut.cs)
+- [`Content.Server/_WG/Proteans/WGBondedSuitSystem.Swap.cs`](WGBondedSuitSystem.Swap.cs)
 - [`Content.Server/_WG/Proteans/WGNanomassSystem.cs`](WGNanomassSystem.cs)
 - [`Content.Server/_WG/Proteans/WGNanomassSystem.Mop.cs`](WGNanomassSystem.Mop.cs)
 - [`Content.Server/_WG/Proteans/WGNanomassSystem.Share.cs`](WGNanomassSystem.Share.cs)
 - [`Content.Server/_WG/Proteans/WGProteanAbilitiesSystem.cs`](WGProteanAbilitiesSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanAskEui.cs`](WGProteanAskEui.cs)
+- [`Content.Server/_WG/Proteans/WGProteanBondedSystem.cs`](WGProteanBondedSystem.cs)
+- [`Content.Server/_WG/Proteans/WGProteanBondedSystem.Loosen.cs`](WGProteanBondedSystem.Loosen.cs)
+- [`Content.Server/_WG/Proteans/WGProteanBondedSystem.Reach.cs`](WGProteanBondedSystem.Reach.cs)
+- [`Content.Server/_WG/Proteans/WGProteanBondedSystem.Voice.cs`](WGProteanBondedSystem.Voice.cs)
+- [`Content.Server/_WG/Proteans/WGProteanCollapseSystem.Bonded.cs`](WGProteanCollapseSystem.Bonded.cs)
 - [`Content.Server/_WG/Proteans/WGProteanCollapseSystem.cs`](WGProteanCollapseSystem.cs)
-- [`Content.Server/_WG/Proteans/WGProteanCollapseSystem.Kept.cs`](WGProteanCollapseSystem.Kept.cs)
 - [`Content.Server/_WG/Proteans/WGProteanFormsSystem.cs`](WGProteanFormsSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanGlowComponent.cs`](WGProteanGlowComponent.cs)
 - [`Content.Server/_WG/Proteans/WGProteanHarnessSystem.cs`](WGProteanHarnessSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanHarnessSystem.Search.cs`](WGProteanHarnessSystem.Search.cs)
-- [`Content.Server/_WG/Proteans/WGProteanKeptSystem.cs`](WGProteanKeptSystem.cs)
-- [`Content.Server/_WG/Proteans/WGProteanKeptSystem.Loosen.cs`](WGProteanKeptSystem.Loosen.cs)
-- [`Content.Server/_WG/Proteans/WGProteanKeptSystem.Reach.cs`](WGProteanKeptSystem.Reach.cs)
-- [`Content.Server/_WG/Proteans/WGProteanKeptSystem.Voice.cs`](WGProteanKeptSystem.Voice.cs)
 - [`Content.Server/_WG/Proteans/WGProteanLookSystem.cs`](WGProteanLookSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanPetSystem.cs`](WGProteanPetSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanPlatesSystem.cs`](WGProteanPlatesSystem.cs)
@@ -408,19 +408,20 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 
 ### Shared
 
-- [`Content.Shared/_WG/Proteans/HumanoidCharacterProfile.KeptSuit.cs`](../../../Content.Shared/_WG/Proteans/HumanoidCharacterProfile.KeptSuit.cs)
+- [`Content.Shared/_WG/Proteans/HumanoidCharacterProfile.BondedSuit.cs`](../../../Content.Shared/_WG/Proteans/HumanoidCharacterProfile.BondedSuit.cs)
 - [`Content.Shared/_WG/Proteans/HumanoidCharacterProfile.Proteans.cs`](../../../Content.Shared/_WG/Proteans/HumanoidCharacterProfile.Proteans.cs)
 - [`Content.Shared/_WG/Proteans/InventorySystem.Proteans.cs`](../../../Content.Shared/_WG/Proteans/InventorySystem.Proteans.cs)
 - [`Content.Shared/_WG/Proteans/MobStateSystem.Proteans.cs`](../../../Content.Shared/_WG/Proteans/MobStateSystem.Proteans.cs)
 - [`Content.Shared/_WG/Proteans/SharedArmorSystem.Proteans.cs`](../../../Content.Shared/_WG/Proteans/SharedArmorSystem.Proteans.cs)
 - [`Content.Shared/_WG/Proteans/SleepingSystem.Proteans.cs`](../../../Content.Shared/_WG/Proteans/SleepingSystem.Proteans.cs)
-- [`Content.Shared/_WG/Proteans/WGKeptSuit.cs`](../../../Content.Shared/_WG/Proteans/WGKeptSuit.cs)
-- [`Content.Shared/_WG/Proteans/WGKeptSuitRules.cs`](../../../Content.Shared/_WG/Proteans/WGKeptSuitRules.cs)
-- [`Content.Shared/_WG/Proteans/WGKeptSuitShopPrototype.cs`](../../../Content.Shared/_WG/Proteans/WGKeptSuitShopPrototype.cs)
+- [`Content.Shared/_WG/Proteans/WGBondedSuit.cs`](../../../Content.Shared/_WG/Proteans/WGBondedSuit.cs)
+- [`Content.Shared/_WG/Proteans/WGBondedSuitRules.cs`](../../../Content.Shared/_WG/Proteans/WGBondedSuitRules.cs)
+- [`Content.Shared/_WG/Proteans/WGBondedSuitShopPrototype.cs`](../../../Content.Shared/_WG/Proteans/WGBondedSuitShopPrototype.cs)
 - [`Content.Shared/_WG/Proteans/WGNanomassComponent.cs`](../../../Content.Shared/_WG/Proteans/WGNanomassComponent.cs)
-- [`Content.Shared/_WG/Proteans/WGOwnsKeptSuitLoadoutEffect.cs`](../../../Content.Shared/_WG/Proteans/WGOwnsKeptSuitLoadoutEffect.cs)
+- [`Content.Shared/_WG/Proteans/WGOwnsBondedSuitLoadoutEffect.cs`](../../../Content.Shared/_WG/Proteans/WGOwnsBondedSuitLoadoutEffect.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanAbilitiesComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanAbilitiesComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanAbsorbDoAfterEvent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanAbsorbDoAfterEvent.cs)
+- [`Content.Shared/_WG/Proteans/WGProteanBondedComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanBondedComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanControlledComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanControlledComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanControlledSystem.cs`](../../../Content.Shared/_WG/Proteans/WGProteanControlledSystem.cs)
@@ -430,7 +431,6 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Shared/_WG/Proteans/WGProteanEvents.cs`](../../../Content.Shared/_WG/Proteans/WGProteanEvents.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanFormsComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanFormsComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanHarnessComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanHarnessComponent.cs)
-- [`Content.Shared/_WG/Proteans/WGProteanKeptComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanKeptComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanPatternsComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanPatternsComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanPetsComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanPetsComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanReachSystem.cs`](../../../Content.Shared/_WG/Proteans/WGProteanReachSystem.cs)
@@ -443,11 +443,11 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 
 ### Client
 
-- [`Content.Client/_WG/Proteans/HumanoidProfileEditor.KeptSuit.cs`](../../../Content.Client/_WG/Proteans/HumanoidProfileEditor.KeptSuit.cs)
+- [`Content.Client/_WG/Proteans/HumanoidProfileEditor.BondedSuit.cs`](../../../Content.Client/_WG/Proteans/HumanoidProfileEditor.BondedSuit.cs)
 - [`Content.Client/_WG/Proteans/HumanoidProfileEditor.Proteans.cs`](../../../Content.Client/_WG/Proteans/HumanoidProfileEditor.Proteans.cs)
-- [`Content.Client/_WG/Proteans/UI/WGKeptPlateText.cs`](../../../Content.Client/_WG/Proteans/UI/WGKeptPlateText.cs)
-- [`Content.Client/_WG/Proteans/UI/WGKeptSuitEditor.cs`](../../../Content.Client/_WG/Proteans/UI/WGKeptSuitEditor.cs)
-- [`Content.Client/_WG/Proteans/WGKeptSuitInRoundSystem.cs`](../../../Content.Client/_WG/Proteans/WGKeptSuitInRoundSystem.cs)
+- [`Content.Client/_WG/Proteans/UI/WGBondedPlateText.cs`](../../../Content.Client/_WG/Proteans/UI/WGBondedPlateText.cs)
+- [`Content.Client/_WG/Proteans/UI/WGBondedSuitEditor.cs`](../../../Content.Client/_WG/Proteans/UI/WGBondedSuitEditor.cs)
+- [`Content.Client/_WG/Proteans/WGBondedSuitInRoundSystem.cs`](../../../Content.Client/_WG/Proteans/WGBondedSuitInRoundSystem.cs)
 - [`Content.Client/_WG/Proteans/WGProteanAskEui.cs`](../../../Content.Client/_WG/Proteans/WGProteanAskEui.cs)
 - [`Content.Client/_WG/Proteans/WGProteanLookPicker.cs`](../../../Content.Client/_WG/Proteans/WGProteanLookPicker.cs)
 - [`Content.Client/_WG/Proteans/WGProteanPetVisualsSystem.cs`](../../../Content.Client/_WG/Proteans/WGProteanPetVisualsSystem.cs)
@@ -456,18 +456,18 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 
 ### Integration tests
 
-- [`Content.IntegrationTests/Tests/_WG/Proteans/KeptFreedProbeSystem.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/KeptFreedProbeSystem.cs)
+- [`Content.IntegrationTests/Tests/_WG/Proteans/BondedFreedProbeSystem.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/BondedFreedProbeSystem.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanAbilitiesTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanAbilitiesTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanArmourTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanArmourTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanBodyTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanBodyTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanBondedShopTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanBondedShopTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanBondedTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanBondedTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanCallsTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanCallsTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanCollapseTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanCollapseTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanConsentTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanConsentTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanControlTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanControlTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanFormsTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanFormsTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanHarnessTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanHarnessTest.cs)
-- [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanKeptShopTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanKeptShopTest.cs)
-- [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanKeptTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanKeptTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanKilledTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanKilledTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanLockTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanLockTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanNanomassTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanNanomassTest.cs)
@@ -479,20 +479,20 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 
 ### Unit tests
 
-- [`Content.Tests/_WG/Proteans/KeptSuitSettleTest.cs`](../../../Content.Tests/_WG/Proteans/KeptSuitSettleTest.cs)
+- [`Content.Tests/_WG/Proteans/BondedSuitSettleTest.cs`](../../../Content.Tests/_WG/Proteans/BondedSuitSettleTest.cs)
 
 ### Prototypes
 
 - [`Resources/Prototypes/_WG/Proteans/abilities.yml`](../../../Resources/Prototypes/_WG/Proteans/abilities.yml)
 - [`Resources/Prototypes/_WG/Proteans/body.yml`](../../../Resources/Prototypes/_WG/Proteans/body.yml)
+- [`Resources/Prototypes/_WG/Proteans/bonded.yml`](../../../Resources/Prototypes/_WG/Proteans/bonded.yml)
+- [`Resources/Prototypes/_WG/Proteans/bonded_shop.yml`](../../../Resources/Prototypes/_WG/Proteans/bonded_shop.yml)
 - [`Resources/Prototypes/_WG/Proteans/collapse.yml`](../../../Resources/Prototypes/_WG/Proteans/collapse.yml)
 - [`Resources/Prototypes/_WG/Proteans/control.yml`](../../../Resources/Prototypes/_WG/Proteans/control.yml)
 - [`Resources/Prototypes/_WG/Proteans/forms.yml`](../../../Resources/Prototypes/_WG/Proteans/forms.yml)
 - [`Resources/Prototypes/_WG/Proteans/guidebook.yml`](../../../Resources/Prototypes/_WG/Proteans/guidebook.yml)
 - [`Resources/Prototypes/_WG/Proteans/hardsuits.yml`](../../../Resources/Prototypes/_WG/Proteans/hardsuits.yml)
 - [`Resources/Prototypes/_WG/Proteans/harness.yml`](../../../Resources/Prototypes/_WG/Proteans/harness.yml)
-- [`Resources/Prototypes/_WG/Proteans/kept.yml`](../../../Resources/Prototypes/_WG/Proteans/kept.yml)
-- [`Resources/Prototypes/_WG/Proteans/kept_shop.yml`](../../../Resources/Prototypes/_WG/Proteans/kept_shop.yml)
 - [`Resources/Prototypes/_WG/Proteans/loadouts.yml`](../../../Resources/Prototypes/_WG/Proteans/loadouts.yml)
 - [`Resources/Prototypes/_WG/Proteans/mobs.yml`](../../../Resources/Prototypes/_WG/Proteans/mobs.yml)
 - [`Resources/Prototypes/_WG/Proteans/nanomass.yml`](../../../Resources/Prototypes/_WG/Proteans/nanomass.yml)
@@ -523,12 +523,12 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Client/Lobby/UI/HumanoidProfileEditor.xaml`](../../../Content.Client/Lobby/UI/HumanoidProfileEditor.xaml): a Protean's accent and puddle look, filled in by HumanoidProfileEditor.Proteans.cs
 - [`Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs`](../../../Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs)
   - only Proteans have these controls
-  - a bought kept suit stays too, or the import would sell it back
+  - a bought bonded suit stays too, or the import would sell it back
 - [`Content.Client/SSDIndicator/SSDIndicatorSystem.cs`](../../../Content.Client/SSDIndicator/SSDIndicatorSystem.cs): a Protean focused on its sludge pet is awake
-- [`Content.IntegrationTests/Pair/TestPair.cs`](../../../Content.IntegrationTests/Pair/TestPair.cs): records a kept Protean being freed
+- [`Content.IntegrationTests/Pair/TestPair.cs`](../../../Content.IntegrationTests/Pair/TestPair.cs): records a bonded Protean being freed
 - [`Content.Server.Database/Model.cs`](../../../Content.Server.Database/Model.cs)
   - a Protean's accent colour as hex, null for the default, and its puddle look.
-  - the kept suit owned, its plates, the one it starts in, saved modules and neglect.
+  - the bonded suit owned, its plates, the one it starts in, saved modules and neglect.
 - [`Content.Server/_Common/Consent/ConsentSystem.cs`](../../_Common/Consent/ConsentSystem.cs)
   - a driven host, a sludge pet and a passenger aren't the player's own body
   - read by the player, not the body they drive
@@ -537,7 +537,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Server/Chat/Systems/ChatSystem.cs`](../../Chat/Systems/ChatSystem.cs): a host waiting inside their body and the Protean driving it talk between themselves
 - [`Content.Server/Database/ServerDbBase.cs`](../../Database/ServerDbBase.cs)
 - [`Content.Server/Medical/HealingSystem.cs`](../../Medical/HealingSystem.cs): a worn Protean's medical assist speeds its host's treatment
-- [`Content.Server/Preferences/Managers/ServerPreferencesManager.cs`](../../Preferences/Managers/ServerPreferencesManager.cs): the kept suit is bought and sold the same way, from what the augments left
+- [`Content.Server/Preferences/Managers/ServerPreferencesManager.cs`](../../Preferences/Managers/ServerPreferencesManager.cs): the bonded suit is bought and sold the same way, from what the augments left
 - [`Content.Server/Temperature/Systems/TemperatureSystem.cs`](../../Temperature/Systems/TemperatureSystem.cs): a worn Protean is as insulated as its host
 - [`Content.Shared.Database/LogType.cs`](../../../Content.Shared.Database/LogType.cs): what a Protean absorbs, and later its collapses and form changes
 - [`Content.Shared/Armor/SharedArmorSystem.cs`](../../../Content.Shared/Armor/SharedArmorSystem.cs): a Protean's armour covers only the part hit
@@ -565,22 +565,22 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Resources/Prototypes/_Mono/Loadouts/MedicalDispatch/role_loadouts_mdd.yml`](../../../Resources/Prototypes/_Mono/Loadouts/MedicalDispatch/role_loadouts_mdd.yml): the contractor outer group plus the ATU tacsuit, now the sanitater modsuit is Protean-only
 - [`Resources/Prototypes/_Mono/Loadouts/Mercenary/back.yml`](../../../Resources/Prototypes/_Mono/Loadouts/Mercenary/back.yml): modsuits come only from Proteans, so a Protean takes the plating instead
 - [`Resources/Prototypes/_Mono/Loadouts/outer.yml`](../../../Resources/Prototypes/_Mono/Loadouts/outer.yml): modsuits come only from Proteans, so a Protean takes the plating instead
-- [`Resources/Prototypes/_Mono/Loadouts/PDV/universal_groups.yml`](../../../Resources/Prototypes/_Mono/Loadouts/PDV/universal_groups.yml): the kept suit in the PDV's own plate, for a character who bought both
+- [`Resources/Prototypes/_Mono/Loadouts/PDV/universal_groups.yml`](../../../Resources/Prototypes/_Mono/Loadouts/PDV/universal_groups.yml): the bonded suit in the PDV's own plate, for a character who bought both
 - [`Resources/Prototypes/_Mono/Loadouts/TSFMC/bags.yml`](../../../Resources/Prototypes/_Mono/Loadouts/TSFMC/bags.yml): modsuits come only from Proteans, so a Protean takes the plating instead
 - [`Resources/Prototypes/_Mono/Loadouts/TSFMC/role_loadouts_tsfmc.yml`](../../../Resources/Prototypes/_Mono/Loadouts/TSFMC/role_loadouts_tsfmc.yml): the TSF outer group plus the engineering hardsuit, now the engineer modsuits are Protean-only
-- [`Resources/Prototypes/_Mono/Loadouts/TSFMC/universal_groups.yml`](../../../Resources/Prototypes/_Mono/Loadouts/TSFMC/universal_groups.yml): the kept suit in the TSF's own plate, for a character who bought both
+- [`Resources/Prototypes/_Mono/Loadouts/TSFMC/universal_groups.yml`](../../../Resources/Prototypes/_Mono/Loadouts/TSFMC/universal_groups.yml): the bonded suit in the TSF's own plate, for a character who bought both
 - [`Resources/Prototypes/_Mono/Loadouts/USSP/bags.yml`](../../../Resources/Prototypes/_Mono/Loadouts/USSP/bags.yml): modsuits come only from Proteans, so a Protean takes the plating instead
 - [`Resources/Prototypes/_Mono/Loadouts/USSP/universal_groups.yml`](../../../Resources/Prototypes/_Mono/Loadouts/USSP/universal_groups.yml)
-  - the kept suit in the USSP's own plates, for a character who bought it and one
+  - the bonded suit in the USSP's own plates, for a character who bought it and one
   - the UF-16 stands in for the Zastavnik modsuit
 - [`Resources/Prototypes/_Mono/Recipes/Lathes/Packs/Factions/ussp.yml`](../../../Resources/Prototypes/_Mono/Recipes/Lathes/Packs/Factions/ussp.yml): the UF-16 for whoever can't wear the platings
 - [`Resources/Prototypes/_Mono/Research/USSP/ussp_suits.yml`](../../../Resources/Prototypes/_Mono/Research/USSP/ussp_suits.yml): the UF-16 for whoever can't wear the platings
 - [`Resources/Prototypes/_NF/Entities/Mobs/Corpses/medical_corpse.yml`](../../../Resources/Prototypes/_NF/Entities/Mobs/Corpses/medical_corpse.yml): a hurt Protean collapses to its seed, so it can't be a patient
-- [`Resources/Prototypes/_NF/Loadouts/contractor_loadout_groups.yml`](../../../Resources/Prototypes/_NF/Loadouts/contractor_loadout_groups.yml): the kept suit, for a character who bought one
+- [`Resources/Prototypes/_NF/Loadouts/contractor_loadout_groups.yml`](../../../Resources/Prototypes/_NF/Loadouts/contractor_loadout_groups.yml): the bonded suit, for a character who bought one
 - [`Resources/Prototypes/_NF/Loadouts/mercenary_loadout_groups.yml`](../../../Resources/Prototypes/_NF/Loadouts/mercenary_loadout_groups.yml)
-  - the kept suit in the mercenary plate, for a contractor or mercenary who bought both
-  - the kept suit in the Volta plate, for TSF civilians, who share this group
-  - the kept suit in the Rogue plate, for PDV civilians, who share this group
+  - the bonded suit in the mercenary plate, for a contractor or mercenary who bought both
+  - the bonded suit in the Volta plate, for TSF civilians, who share this group
+  - the bonded suit in the Rogue plate, for PDV civilians, who share this group
 - [`Resources/Prototypes/_NF/Loadouts/role_loadouts.yml`](../../../Resources/Prototypes/_NF/Loadouts/role_loadouts.yml): the contractor outer group plus the ATU tacsuit, now the sanitater modsuit is Protean-only
 - [`Resources/Prototypes/_NF/Loadouts/stationrep_loadout_groups.yml`](../../../Resources/Prototypes/_NF/Loadouts/stationrep_loadout_groups.yml): the plating for a Protean, else a backpack; the overseer's hardsuit stands in for the Bulwark
 - [`Resources/Prototypes/_RMC14/Entities/Mobs/Customization/Markings/undershirt.yml`](../../../Resources/Prototypes/_RMC14/Entities/Mobs/Customization/Markings/undershirt.yml): WGProtean added wherever SlimePerson is listed, as it has the same body art

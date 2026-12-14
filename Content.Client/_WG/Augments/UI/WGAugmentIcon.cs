@@ -184,7 +184,7 @@ public sealed class WGAugmentIcons
         }
     }
 
-    /// <summary>The visible sprite layers of an entity as it spawns; the kept suit's tab shows its display entities with it.</summary>
+    /// <summary>The visible sprite layers of an entity as it spawns; the bonded suit's tab shows its display entities with it.</summary>
     public IReadOnlyList<WGAugmentIconLayer> Of(EntProtoId id)
     {
         if (Entities.TryGetValue(id.Id, out var cached))
