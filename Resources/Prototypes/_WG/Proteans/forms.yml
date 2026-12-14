@@ -33,6 +33,12 @@
     damageContainer: Biological
     damageModifierSet: WGProtean
   - type: PressureImmunity
+  # No cold reaches it, as none reaches the body (mobs.yml).
+  - type: Temperature
+    coldDamageThreshold: -1000000
+    coldDamage:
+      types:
+        Cold: 0
   - type: Speech
     speechVerb: WGProtean
     speechSounds: Slime
@@ -67,6 +73,7 @@
     - state: splat0
       color: "#9aa2acd0"
 
+# None of these transfer damage themselves: polymorph scales it by what kills, and WGProteanFormsSystem by what collapses.
 - type: polymorph
   id: WGProteanPuddleSlime
   configuration:
@@ -74,7 +81,7 @@
     forced: true
     inventory: None
     transferName: true
-    transferDamage: true
+    transferDamage: false
     revertOnCrit: true
     revertOnDeath: true
     allowRepeatedMorphs: true
@@ -86,81 +93,121 @@
     forced: true
     inventory: None
     transferName: true
-    transferDamage: true
+    transferDamage: false
     revertOnCrit: true
     revertOnDeath: true
     allowRepeatedMorphs: true
 
+# Each spells its configuration out: a polymorph's configuration replaces its parent's whole.
 - type: polymorph
-  abstract: true
-  id: WGProteanAnimal
-  configuration:
-    forced: true
-    inventory: None
-    transferDamage: true
-    revertOnCrit: true
-    revertOnDeath: true
-    allowRepeatedMorphs: true
-
-- type: polymorph
-  parent: WGProteanAnimal
   id: WGProteanMouse
   configuration:
     entity: MobMouse
+    forced: true
+    inventory: None
+    transferDamage: false
+    revertOnCrit: true
+    revertOnDeath: true
+    allowRepeatedMorphs: true
 
 - type: polymorph
-  parent: WGProteanAnimal
   id: WGProteanLizard
   configuration:
     entity: MobLizard
+    forced: true
+    inventory: None
+    transferDamage: false
+    revertOnCrit: true
+    revertOnDeath: true
+    allowRepeatedMorphs: true
 
 - type: polymorph
-  parent: WGProteanAnimal
   id: WGProteanFrog
   configuration:
     entity: MobFrog
+    forced: true
+    inventory: None
+    transferDamage: false
+    revertOnCrit: true
+    revertOnDeath: true
+    allowRepeatedMorphs: true
 
 - type: polymorph
-  parent: WGProteanAnimal
   id: WGProteanSnake
   configuration:
     entity: MobSnake
+    forced: true
+    inventory: None
+    transferDamage: false
+    revertOnCrit: true
+    revertOnDeath: true
+    allowRepeatedMorphs: true
 
 - type: polymorph
-  parent: WGProteanAnimal
   id: WGProteanPossum
   configuration:
     entity: MobPossum
+    forced: true
+    inventory: None
+    transferDamage: false
+    revertOnCrit: true
+    revertOnDeath: true
+    allowRepeatedMorphs: true
 
 - type: polymorph
-  parent: WGProteanAnimal
   id: WGProteanRaccoon
   configuration:
     entity: MobRaccoon
+    forced: true
+    inventory: None
+    transferDamage: false
+    revertOnCrit: true
+    revertOnDeath: true
+    allowRepeatedMorphs: true
 
 - type: polymorph
-  parent: WGProteanAnimal
   id: WGProteanCrab
   configuration:
     entity: MobCrab
+    forced: true
+    inventory: None
+    transferDamage: false
+    revertOnCrit: true
+    revertOnDeath: true
+    allowRepeatedMorphs: true
 
 - type: polymorph
-  parent: WGProteanAnimal
   id: WGProteanParrot
   configuration:
     entity: MobParrot
+    forced: true
+    inventory: None
+    transferDamage: false
+    revertOnCrit: true
+    revertOnDeath: true
+    allowRepeatedMorphs: true
 
 - type: polymorph
-  parent: WGProteanAnimal
   id: WGProteanBat
   configuration:
     entity: MobBat
+    forced: true
+    inventory: None
+    transferDamage: false
+    revertOnCrit: true
+    revertOnDeath: true
+    allowRepeatedMorphs: true
 
 - type: polymorph
-  parent: WGProteanAnimal
   id: WGProteanButterfly
   configuration:
     entity: MobButterfly
+    forced: true
+    inventory: None
+    transferDamage: false
+    revertOnCrit: true
+    revertOnDeath: true
+    allowRepeatedMorphs: true
 
 # Copying an object goes through this, kept inside the Protean, so ending a copy removes only the copy's own actions.
 - type: entity

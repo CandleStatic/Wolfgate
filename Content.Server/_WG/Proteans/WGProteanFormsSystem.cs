@@ -1,8 +1,11 @@
 using System.Linq;
 using System.Numerics;
+using Content.Server.Atmos.Components;
+using Content.Server.Body.Components;
 using Content.Server.Mind;
 using Content.Server.Polymorph.Components;
 using Content.Server.Polymorph.Systems;
+using Content.Server.Temperature.Components;
 using Content.Shared._WG.Modsuits.Components;
 using Content.Shared._WG.Modsuits.RadialSelector;
 using Content.Shared._WG.Modsuits.Systems;
@@ -14,6 +17,7 @@ using Content.Shared.Database;
 using Content.Shared.Doors.Components;
 using Content.Shared.DoAfter;
 using Content.Shared.Examine;
+using Content.Shared.FixedPoint;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Humanoid;
 using Content.Shared.IdentityManagement;
@@ -22,6 +26,7 @@ using Content.Shared.Maps;
 using Content.Shared.Mind.Components;
 using Content.Shared.Mobs.Components;
 using Content.Shared.Mobs.Systems;
+using Content.Shared.Nutrition.Components;
 using Content.Shared.Physics;
 using Content.Shared.Polymorph;
 using Content.Shared.Polymorph.Components;
@@ -29,7 +34,10 @@ using Content.Shared.Polymorph.Systems;
 using Content.Shared.Popups;
 using Content.Shared.Storage;
 using Content.Shared.Stunnable;
+using Content.Shared.Throwing;
 using Content.Shared.Tools.Systems;
+using Content.Shared.Weapons.Melee.Events;
+using Content.Shared.Weapons.Ranged.Events;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Player;
@@ -76,10 +84,20 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
     private static readonly EntProtoId GatherAction = "ActionWGProteanGather";
     private static readonly EntProtoId SeepAction = "ActionWGProteanSeep";
     private static readonly TimeSpan UpkeepInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>Turns any pressure below one atmosphere into one.</summary>
+    private const float NoLowPressure = 10000f;
+
+    /// <summary>No temperature is this cold.</summary>
+    private const float NoCold = -1_000_000f;
+
     private TimeSpan _nextUpkeep;
 
     /// <summary>Bodies whose shape was destroyed this tick; they collapse on the next update, outside the deletion.</summary>
     private readonly HashSet<EntityUid> _shapeLost = new();
+
+    /// <summary>Copies given away this tick; they break on the next update, since the hit may still be running through the disguise.</summary>
+    private readonly HashSet<EntityUid> _givenAway = new();
 
     public override void Initialize()
     {
@@ -94,7 +112,12 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
         SubscribeLocalEvent<WGProteanFormComponent, WGProteanSeepDoAfterEvent>(OnSeeped);
         // Before the mind system ghosts whoever is in the shape, so the mind can go back to the body.
         SubscribeLocalEvent<WGProteanFormComponent, EntityTerminatingEvent>(OnFormTerminating, before: [typeof(MindSystem)]);
+        SubscribeLocalEvent<WGProteanFormComponent, PolymorphedEvent>(OnFormReverted);
         SubscribeLocalEvent<ChameleonDisguiseComponent, ExaminedEvent>(OnDisguiseExamined);
+        SubscribeLocalEvent<WGProteanMimicComponent, DamageChangedEvent>(OnMimicHurt);
+        SubscribeLocalEvent<WGProteanMimicComponent, MeleeAttackEvent>(OnMimicAttack);
+        SubscribeLocalEvent<WGProteanMimicComponent, SelfBeforeGunShotEvent>(OnMimicShoot);
+        SubscribeLocalEvent<WGProteanMimicComponent, BeforeThrowEvent>(OnMimicThrow);
     }
 
     private void OnMapInit(Entity<WGProteanFormsComponent> ent, ref MapInitEvent args)
@@ -121,6 +144,12 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
             _shapeLost.Clear();
         }
 
+        foreach (var uid in _givenAway.ToArray())
+        {
+            if (!TerminatingOrDeleted(uid))
+                _projector.TryReveal(uid);
+        }
+
         var now = _timing.CurTime;
         var broken = new List<EntityUid>();
         var mimics = EntityQueryEnumerator<WGProteanMimicComponent>();
@@ -132,9 +161,10 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
 
         foreach (var uid in broken)
         {
-            Broken(uid);
+            Broken(uid, _givenAway.Contains(uid) ? "wg-protean-mimic-break-given-away" : "wg-protean-mimic-break-self");
         }
 
+        _givenAway.Clear();
         if (now < _nextUpkeep)
             return;
 
@@ -162,7 +192,10 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
     /// <summary>Why the Protean can't change shape now, or null when it can.</summary>
     private LocId? ChangeRefusal(Entity<WGProteanFormsComponent> ent)
     {
-        if (HasComp<WGProteanWornComponent>(ent) || HasComp<WGProteanDormantComponent>(ent))
+        if (HasComp<WGProteanWornComponent>(ent))
+            return "wg-protean-shift-worn";
+
+        if (HasComp<WGProteanDormantComponent>(ent))
             return "wg-protean-shift-busy";
 
         if (_harness.GetHarness(ent) is { } harness
@@ -181,6 +214,16 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
         }
 
         _nanomass.SpendMass(ent.Owner, ent.Comp.ChangeCost);
+        return true;
+    }
+
+    /// <summary>A worn Protean can't change shape, and is told so before anything else gets in the way.</summary>
+    private bool RefusedWorn(EntityUid uid)
+    {
+        if (!HasComp<WGProteanWornComponent>(uid))
+            return false;
+
+        _popup.PopupEntity(Loc.GetString("wg-protean-shift-worn"), uid, uid);
         return true;
     }
 
@@ -281,6 +324,10 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
         var form = EnsureComp<WGProteanFormComponent>(shape);
         form.Body = ent;
         form.Pooled = pooled;
+        CarryInto(ent, (shape, form));
+        if (!pooled)
+            DropAnimalNeeds(shape);
+
         foreach (var proto in pooled ? new[] { GatherAction, SeepAction } : new[] { GatherAction })
         {
             EntityUid? action = null;
@@ -290,6 +337,103 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
 
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(ent.Owner):player} became {ToPrettyString(shape):shape}");
         return shape;
+    }
+
+    /// <summary>
+    /// What an animal feels and a Protean doesn't: breath, hunger, thirst, thin air and cold. Heat and high pressure
+    /// still reach it.
+    /// </summary>
+    private void DropAnimalNeeds(EntityUid animal)
+    {
+        RemComp<RespiratorComponent>(animal);
+        RemComp<HungerComponent>(animal);
+        RemComp<ThirstComponent>(animal);
+
+        // Without slots to cover, nothing it wears works these out again.
+        if (TryComp(animal, out BarotraumaComponent? barotrauma))
+        {
+            barotrauma.ProtectionSlots = new List<string>();
+            barotrauma.LowPressureMultiplier = NoLowPressure;
+        }
+
+        if (TryComp(animal, out TemperatureComponent? temperature))
+            temperature.ColdDamageThreshold = NoCold;
+    }
+
+    /// <summary>The damage that collapses the body, and the damage that takes the shape down; they count as equal.</summary>
+    private bool TryGetLimits(EntityUid body, EntityUid shape, out FixedPoint2 bodyLimit, out FixedPoint2 shapeLimit)
+    {
+        bodyLimit = shapeLimit = FixedPoint2.Zero;
+        if (!_mobThreshold.TryGetIncapThreshold(body, out var first) || !_mobThreshold.TryGetIncapThreshold(shape, out var second)
+            || first <= 0 || second <= 0)
+            return false;
+
+        bodyLimit = first.Value;
+        shapeLimit = second.Value;
+        return true;
+    }
+
+    /// <summary>Gives a fresh shape the same share of its health lost as the body has.</summary>
+    private void CarryInto(EntityUid body, Entity<WGProteanFormComponent> shape)
+    {
+        if (!TryComp(body, out DamageableComponent? from) || !TryComp(shape, out DamageableComponent? to)
+            || !TryGetLimits(body, shape, out var bodyLimit, out var shapeLimit))
+            return;
+
+        // Rounded down, so a shape taken to its limit always takes the body to its own.
+        var damage = new DamageSpecifier(to.Damage);
+        foreach (var (type, amount) in from.Damage.DamageDict)
+        {
+            damage.DamageDict[type] = FixedPoint2.FromCents((int) Math.Floor(amount.Value * shapeLimit.Double() / bodyLimit.Double()));
+        }
+
+        shape.Comp.Start = new DamageSpecifier(damage);
+        _damageable.SetDamage(shape, to, damage);
+    }
+
+    private void OnFormReverted(Entity<WGProteanFormComponent> ent, ref PolymorphedEvent args)
+    {
+        if (args.IsRevert)
+            CarryBack(ent, args.NewEntity);
+    }
+
+    /// <summary>
+    /// Adds what the shape took, or healed, to the damage the body went in with, by the same share. Changing back and
+    /// forth alone changes nothing. It stops at the body's limit: that collapses it, and past it lies dead.
+    /// </summary>
+    private void CarryBack(Entity<WGProteanFormComponent> shape, EntityUid body)
+    {
+        if (!TryComp(shape, out DamageableComponent? from) || !TryComp(body, out DamageableComponent? to)
+            || !TryGetLimits(body, shape, out var bodyLimit, out var shapeLimit))
+            return;
+
+        var damage = new DamageSpecifier(to.Damage);
+        foreach (var (type, amount) in from.Damage.DamageDict)
+        {
+            var change = amount - shape.Comp.Start.DamageDict.GetValueOrDefault(type);
+            if (change == FixedPoint2.Zero)
+                continue;
+
+            var carried = damage.DamageDict.GetValueOrDefault(type) + RoundedUp(change, bodyLimit, shapeLimit);
+            damage.DamageDict[type] = FixedPoint2.Max(carried, FixedPoint2.Zero);
+        }
+
+        var total = damage.GetTotal();
+        if (total > bodyLimit)
+        {
+            foreach (var (type, amount) in damage.DamageDict.ToArray())
+            {
+                damage.DamageDict[type] = RoundedUp(amount, bodyLimit, total);
+            }
+        }
+
+        _damageable.SetDamage(body, to, damage);
+    }
+
+    /// <summary>The amount times one limit over another, with any fraction of a hundredth counted against the Protean.</summary>
+    private static FixedPoint2 RoundedUp(FixedPoint2 amount, FixedPoint2 over, FixedPoint2 under)
+    {
+        return FixedPoint2.FromCents((int) Math.Ceiling(amount.Value * over.Double() / under.Double()));
     }
 
     private void OnGather(Entity<WGProteanFormComponent> ent, ref WGProteanGatherActionEvent args)
@@ -333,13 +477,6 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
             : _transform.ToCoordinates(map, at);
         _transform.SetCoordinates(body, coords);
 
-        if (TryComp(ent, out PolymorphedEntityComponent? polymorphed)
-            && polymorphed.Configuration.TransferDamage
-            && TryComp(body, out DamageableComponent? damageable)
-            && _mobThreshold.GetScaledDamage(ent, body, out var damage)
-            && damage != null)
-            _damageable.SetDamage(body, damageable, damage);
-
         if (_mind.TryGetMind(ent, out var mindId, out var mind))
             _mind.TransferTo(mindId, body, mind: mind);
 
@@ -362,6 +499,9 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
     /// <summary>Copies an object it can see; never a person. Everything is checked before it pays, so a refused copy is free.</summary>
     public bool TryMimic(Entity<WGProteanFormsComponent> ent, EntityUid target)
     {
+        if (RefusedWorn(ent))
+            return false;
+
         if (HasComp<HumanoidAppearanceComponent>(target) || HasComp<MindContainerComponent>(target))
         {
             _popup.PopupEntity(Loc.GetString("wg-protean-mimic-person"), ent, ent);
@@ -416,15 +556,38 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
         return (spawned.Value, projector);
     }
 
-    /// <summary>A touch or a hit broke the copy: the Protean stands up, staggered.</summary>
-    private void Broken(EntityUid uid)
+    private void OnMimicHurt(Entity<WGProteanMimicComponent> ent, ref DamageChangedEvent args)
+    {
+        if (args.DamageIncreased)
+            _givenAway.Add(ent);
+    }
+
+    private void OnMimicAttack(Entity<WGProteanMimicComponent> ent, ref MeleeAttackEvent args)
+    {
+        _givenAway.Add(ent);
+    }
+
+    private void OnMimicShoot(Entity<WGProteanMimicComponent> ent, ref SelfBeforeGunShotEvent args)
+    {
+        if (!args.Cancelled)
+            _givenAway.Add(ent);
+    }
+
+    private void OnMimicThrow(Entity<WGProteanMimicComponent> ent, ref BeforeThrowEvent args)
+    {
+        if (!args.Cancelled)
+            _givenAway.Add(ent);
+    }
+
+    /// <summary>A touch, a hit, or a blow, shot or throw of its own broke the copy: the Protean stands up, staggered.</summary>
+    private void Broken(EntityUid uid, LocId why)
     {
         RemComp<WGProteanMimicComponent>(uid);
         if (!TryComp(uid, out WGProteanFormsComponent? forms))
             return;
 
         _stun.TryKnockdown(uid, forms.MimicStagger, true);
-        _popup.PopupEntity(Loc.GetString("wg-protean-mimic-break-self"), uid, uid, PopupType.MediumCaution);
+        _popup.PopupEntity(Loc.GetString(why), uid, uid, PopupType.MediumCaution);
         _popup.PopupEntity(Loc.GetString("wg-protean-mimic-break-others", ("thing", Loc.GetString("wg-protean-mimic-thing")), ("name", Identity.Entity(uid, EntityManager))),
             uid, Filter.PvsExcept(uid), true);
     }
@@ -439,7 +602,7 @@ public sealed partial class WGProteanFormsSystem : EntitySystem
     /// <summary>Opens the animals on the harness's radial menu.</summary>
     private void OnMimicAnimal(Entity<WGProteanFormsComponent> ent, ref WGProteanMimicAnimalActionEvent args)
     {
-        if (args.Handled || _harness.GetHarness(ent) is not { } harness)
+        if (args.Handled || RefusedWorn(ent) || _harness.GetHarness(ent) is not { } harness)
             return;
 
         args.Handled = true;

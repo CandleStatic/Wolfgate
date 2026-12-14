@@ -254,7 +254,8 @@ public sealed partial class ModSuitSystem
         FinishActivation(ent, true);
     }
 
-    private void BreakSeal(Entity<ModSuitComponent> ent)
+    /// <summary>Cuts a suit off at once and tells its wearer loudly, with why on the next line if given.</summary>
+    public void BreakSeal(Entity<ModSuitComponent> ent, string? why = null)
     {
         var wearer = ent.Comp.Wearer;
         ForceDeactivate(ent, true);
@@ -262,7 +263,10 @@ public sealed partial class ModSuitSystem
         if (wearer == null)
             return;
 
-        _popup.PopupEntity(Loc.GetString("modsuit-seal-broken"), wearer.Value, wearer.Value, PopupType.LargeCaution);
+        var message = Loc.GetString("modsuit-seal-broken");
+        if (why != null)
+            message += "\n" + why;
+        _popup.PopupEntity(message, wearer.Value, wearer.Value, PopupType.LargeCaution);
         _audio.PlayPvs(ent.Comp.SealBrokenSound, ent);
     }
 

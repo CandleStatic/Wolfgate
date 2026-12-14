@@ -1,9 +1,12 @@
 using System.Linq;
+using Content.Server._WG.MappingMode;
 using Content.Server.Atmos.EntitySystems;
+using Content.Server.Ghost;
 using Content.Server.Sound;
 using Content.Shared._WG.Proteans;
 using Content.Shared.Actions;
 using Content.Shared.Administration.Logs;
+using Content.Shared.Alert;
 using Content.Shared.Body.Systems;
 using Content.Shared.Chasm;
 using Content.Shared.Damage;
@@ -37,9 +40,11 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
     [Dependency] private IConfigurationManager _cfg = default!;
     [Dependency] private IGameTiming _timing = default!;
     [Dependency] private ISharedAdminLogManager _adminLog = default!;
+    [Dependency] private AlertsSystem _alerts = default!;
     [Dependency] private DamageableSystem _damageable = default!;
     [Dependency] private EmitSoundSystem _emitSound = default!;
     [Dependency] private FlammableSystem _flammable = default!;
+    [Dependency] private GhostSystem _ghost = default!;
     [Dependency] private InventorySystem _inventory = default!;
     [Dependency] private PointLightSystem _lights = default!;
     [Dependency] private SharedActionsSystem _actions = default!;
@@ -59,6 +64,7 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
     private readonly HashSet<EntityUid> _collapsing = new();
 
     private TimeSpan _nextUpdate;
+    private TimeSpan _lastUpdate;
 
     public override void Initialize()
     {
@@ -70,6 +76,7 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
         SubscribeLocalEvent<WGProteanSeedComponent, InteractUsingEvent>(OnSeedInteractUsing);
         SubscribeLocalEvent<WGProteanSeedComponent, ExaminedEvent>(OnSeedExamined);
         SubscribeLocalEvent<WGProteanSeedComponent, EntityTerminatingEvent>(OnSeedTerminating);
+        SubscribeLocalEvent<GhostAttemptHandleEvent>(OnGhostAttempt, after: new[] { typeof(WGMappingModeSystem) });
     }
 
     private void OnMobStateChanged(Entity<WGProteanComponent> ent, ref MobStateChangedEvent args)
@@ -97,6 +104,8 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
             return;
 
         _nextUpdate = now + UpdateInterval;
+        var elapsed = now - _lastUpdate;
+        _lastUpdate = now;
 
         // Reforming removes the component being enumerated.
         var ready = new List<Entity<WGProteanDormantComponent>>();
@@ -106,8 +115,10 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
             if (HasComp<ActorComponent>(uid))
                 dormant.LastSeen = now;
 
-            if (UpdateDormant((uid, dormant), now, PlayerCanReturn(uid)))
+            if (UpdateDormant((uid, dormant), now, elapsed, PlayerCanReturn(uid)))
                 ready.Add((uid, dormant));
+            else
+                ShowWait((uid, dormant));
         }
 
         foreach (var ent in ready)
@@ -120,9 +131,10 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
     /// Starts rebuilding once there is enough mass; true when the rebuilt body should stand up. Only a seed with a
     /// player who can come back rebuilds by itself, so nobody leaves an empty body standing. Rebuilding by itself
     /// makes no mass: the seed draws in the slurry within <see cref="WGProteanSeedComponent.GatherRange"/> and stands
-    /// up with whatever that comes to, thin if it is little.
+    /// up with whatever that comes to, thin if it is little. Until then a loose one sips at that slurry, which can be
+    /// enough, and one someone holds has its clock stopped.
     /// </summary>
-    private bool UpdateDormant(Entity<WGProteanDormantComponent> ent, TimeSpan now, bool hasPlayer)
+    private bool UpdateDormant(Entity<WGProteanDormantComponent> ent, TimeSpan now, TimeSpan elapsed, bool hasPlayer)
     {
         if (!TryComp(ent.Comp.Seed, out WGProteanSeedComponent? seed))
             return false;
@@ -130,19 +142,62 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
         if (ent.Comp.ReformAt is { } at)
             return now >= at;
 
+        var minutes = _cfg.GetCVar(WGProteanCVars.SelfReformMinutes);
+        if (_container.IsEntityInContainer(ent.Comp.Seed))
+            HoldClock(ent, seed, elapsed);
+        else if (hasPlayer && minutes > 0f)
+            _nanomass.DrawSlurry(ent, _transform.GetMapCoordinates(ent.Comp.Seed), seed.GatherRange,
+                MathF.Min(seed.DrawRate * (float) elapsed.TotalSeconds, seed.ReformMass - _nanomass.GetMass(ent)));
+
+        var line = Loc.GetString("wg-protean-reform-start", ("seconds", (int) seed.ReformTime.TotalSeconds));
         if (_nanomass.GetMass(ent) < seed.ReformMass)
         {
-            var minutes = _cfg.GetCVar(WGProteanCVars.SelfReformMinutes);
-            if (!hasPlayer || minutes <= 0f || now < ent.Comp.CollapsedAt + TimeSpan.FromMinutes(minutes))
+            if (!hasPlayer || minutes <= 0f || now < ent.Comp.CollapsedAt + ent.Comp.HeldFor + TimeSpan.FromMinutes(minutes))
                 return false;
 
             _nanomass.GatherSlurry(ent.Owner, _transform.GetMapCoordinates(ent.Comp.Seed), seed.GatherRange);
-            _popup.PopupEntity(Loc.GetString("wg-protean-self-reform"), ent, ent);
+            line = Loc.GetString("wg-protean-self-reform") + "\n" + line;
         }
 
         ent.Comp.ReformAt = now + seed.ReformTime;
-        _popup.PopupEntity(Loc.GetString("wg-protean-reform-others"), ent.Comp.Seed, Filter.PvsExcept(ent), true);
+        var player = PlayerEntity(ent) ?? ent.Owner;
+        _popup.PopupEntity(line, player, player);
+        _popup.PopupEntity(Loc.GetString("wg-protean-reform-others"), ent.Comp.Seed,
+            Filter.Pvs(ent.Comp.Seed).RemoveWhereAttachedEntity(e => e == player), true);
         return false;
+    }
+
+    /// <summary>Puts off rebuilding by itself while the seed is inside something, up to the seed's limit for one collapse.</summary>
+    private void HoldClock(Entity<WGProteanDormantComponent> ent, WGProteanSeedComponent seed, TimeSpan elapsed)
+    {
+        var held = seed.HeldLimit - ent.Comp.HeldFor;
+        if (held > elapsed)
+            held = elapsed;
+        if (held <= TimeSpan.Zero)
+            return;
+
+        ent.Comp.HeldFor += held;
+    }
+
+    /// <summary>The player's alert: mass against what the seed needs, and a clock to gathering itself, then to standing up.</summary>
+    private void ShowWait(Entity<WGProteanDormantComponent> ent)
+    {
+        if (!TryComp(ent.Comp.Seed, out WGProteanSeedComponent? seed))
+            return;
+
+        (TimeSpan, TimeSpan)? clock = null;
+        var minutes = _cfg.GetCVar(WGProteanCVars.SelfReformMinutes);
+        if (ent.Comp.ReformAt is { } at)
+            clock = (at - seed.ReformTime, at);
+        else if (minutes > 0f)
+        {
+            // Both ends move while it is held, so the clock stands still.
+            var from = ent.Comp.CollapsedAt + ent.Comp.HeldFor;
+            clock = (from, from + TimeSpan.FromMinutes(minutes));
+        }
+
+        var level = (short) Math.Clamp(_nanomass.GetMass(ent) / seed.ReformMass * 10f, 0f, 10f);
+        _alerts.ShowAlert(ent, ent.Comp.Alert, level, clock);
     }
 
     /// <summary>Sheds the Protean's body and leaves it dormant inside its seed, where it stood.</summary>
@@ -190,8 +245,18 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
             _nanomass.SpillSlurry(coords, nanomass.SlurryPrototype, mass);
 
         EnterSeed((uid, dormant), (battery.Owner, seed));
-        _popup.PopupEntity(Loc.GetString("wg-protean-collapse-self") + "\n" + Loc.GetString("wg-protean-seed-stuck"), uid, uid, PopupType.LargeCaution);
+        _popup.PopupEntity(Loc.GetString("wg-protean-collapse-self") + "\n" + WaitLine(), uid, uid, PopupType.LargeCaution);
+        ShowWait((uid, dormant));
         return true;
+    }
+
+    /// <summary>What can bring a collapsed Protean back, and how long it takes if nobody does.</summary>
+    private string WaitLine()
+    {
+        var minutes = _cfg.GetCVar(WGProteanCVars.SelfReformMinutes);
+        return minutes > 0f
+            ? Loc.GetString("wg-protean-seed-stuck", ("minutes", (int) MathF.Ceiling(minutes)))
+            : Loc.GetString("wg-protean-seed-stuck-fed-only");
     }
 
     private void EnterSeed(Entity<WGProteanDormantComponent> ent, Entity<WGProteanSeedComponent> seed)
@@ -238,7 +303,8 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
 
         _status.TrySetStatusEffectDuration(ent, seed.FreshEffect, seed.FreshTime);
         _look.Shimmer(ent.Owner);
-        _popup.PopupEntity(Loc.GetString("wg-protean-reform-self"), ent, ent);
+        var player = PlayerEntity(ent) ?? ent.Owner;
+        _popup.PopupEntity(Loc.GetString("wg-protean-reform-self"), player, player);
         _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"{ToPrettyString(ent.Owner):player} reformed at {coords:coordinates}");
         return true;
     }
@@ -246,7 +312,11 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
     private void OnDormantShutdown(Entity<WGProteanDormantComponent> ent, ref ComponentShutdown args)
     {
         if (!TerminatingOrDeleted(ent))
+        {
             _actions.RemoveAction(ent.Owner, ent.Comp.LurchAction);
+            _alerts.ClearAlert(ent, ent.Comp.Alert);
+        }
+
         if (TerminatingOrDeleted(ent.Comp.Seed))
             return;
 
@@ -321,14 +391,41 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
     /// <summary>Whether a connected player is in the body, or ghosted from it and still able to return.</summary>
     private bool PlayerCanReturn(EntityUid uid)
     {
+        return PlayerEntity(uid) != null;
+    }
+
+    /// <summary>Where the body's connected player is: in it, or the ghost they can return from.</summary>
+    private EntityUid? PlayerEntity(EntityUid uid)
+    {
         if (HasComp<ActorComponent>(uid))
-            return true;
+            return uid;
 
         return _mind.TryGetMind(uid, out _, out var mind)
             && mind.VisitingEntity is { } ghost
             && HasComp<ActorComponent>(ghost)
             && TryComp(ghost, out GhostComponent? ghostComp)
-            && ghostComp.CanReturnToBody;
+            && ghostComp.CanReturnToBody
+            ? ghost
+            : null;
+    }
+
+    /// <summary>
+    /// A player who ghosts out of their seed only looks around: the body is alive, so the stock rule would cut them off
+    /// from it for good. Being made to ghost, by cryo or an admin, still does.
+    /// </summary>
+    private void OnGhostAttempt(GhostAttemptHandleEvent args)
+    {
+        if (args.Handled
+            || !args.CanReturnGlobal
+            || args.Mind.PreventGhosting
+            || args.Mind.VisitingEntity != null
+            || args.Mind.OwnedEntity is not { } body
+            || !TryComp(body, out WGProteanDormantComponent? dormant)
+            || !_mind.TryGetMind(body, out var mindId, out var mind))
+            return;
+
+        args.Handled = true;
+        args.Result = _ghost.SpawnGhost((mindId, mind), dormant.Seed, canReturn: true) != null;
     }
 
     /// <summary>The dormant Protean inside a seed, if there is one.</summary>
