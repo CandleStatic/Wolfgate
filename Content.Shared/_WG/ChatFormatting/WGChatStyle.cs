@@ -116,6 +116,32 @@ public static class WGChatStyle
         return end;
     }
 
+    /// <summary>
+    /// Whether <paramref name="typed"/> opens with a style tag's name, even if the tag isn't finished or can't be read, as
+    /// in <c>[color=red hi</c>. Such a message was never meant for a channel whose prefix is a bracket.
+    /// </summary>
+    public static bool OpensLikeTag(string typed)
+    {
+        if (!typed.StartsWith('['))
+            return false;
+
+        var end = 1;
+        while (end < typed.Length && typed[end] is '/' or ' ')
+        {
+            end++;
+        }
+
+        var start = end;
+        while (end < typed.Length && char.IsLetter(typed[end]))
+        {
+            end++;
+        }
+
+        var name = typed.Substring(start, end - start).ToLowerInvariant();
+        var after = typed.Substring(end).TrimStart();
+        return name is ColorTag or GradientTag && after.Length > 0 && after[0] is '=' or ']';
+    }
+
     /// <summary>The colour <paramref name="index"/> of <paramref name="length"/> steps along a row of colours.</summary>
     private static int Blend(int[] colors, int index, int length)
     {

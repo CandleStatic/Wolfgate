@@ -61,8 +61,8 @@ the tags themselves.
 - Tag characters count toward the message length, as all typed characters do now. A gradient costs about 40 characters
   however long its text is; coloring each letter by hand costs about 24 per letter.
 
-A message that starts with one of these tags stays on the selected channel instead of going to OOC. Any other leading
-`[` still means OOC.
+A message that starts with one of these tags stays on the selected channel instead of going to OOC, even if the tag
+isn't finished, as in `[color=red hi`. Any other leading `[` still means OOC.
 
 ## Approaches
 

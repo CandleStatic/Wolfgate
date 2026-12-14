@@ -12,7 +12,7 @@ namespace Content.Client._WG.ChatInput;
 
 /// <summary>
 /// Builds a draft the way the chat log will show it once sent: the channel's own wrap, colour and font around the
-/// text, with emphasis applied only on the channels that take it.
+/// text, with emphasis and typed colours applied only on the channels that take them.
 /// </summary>
 /// <remarks>
 /// The server still has the last word. Word replacements, accents, languages, a voice mask and the capital letter and
@@ -58,6 +58,9 @@ public static class WGChatPreview
     {
         body = ChatUIController.WgFoldNewlines(channel, body).Trim();
 
+        var styled = TakesEmphasis(channel) ? WGChatStyle.Parse(body) : new WGStyledText(body);
+        body = styled.Text;
+
         // An action typed before speech takes the verb's place; in an emote, the words after it are quoted.
         string? actionVerb = null;
         if (channel is ChatSelectChannel.Local or ChatSelectChannel.Radio
@@ -72,7 +75,7 @@ public static class WGChatPreview
         }
 
         var message = TakesEmphasis(channel)
-            ? WGChatEmphasis.Safe(FormattedMessage.RemoveMarkupPermissive(body), WrapIsItalic(channel))
+            ? WGChatEmphasis.Safe(styled.AlignTo(FormattedMessage.RemoveMarkupPermissive(body)), WrapIsItalic(channel))
             : FormattedMessage.EscapeText(body);
 
         if (channel == ChatSelectChannel.OOC && player.LocalSession is { } session)

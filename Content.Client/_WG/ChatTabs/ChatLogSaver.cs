@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using Content.Client._WG.ChatFormatting;
 using Content.Client.UserInterface.Systems.Chat;
+using Content.Shared._WG.ChatFormatting;
 using Content.Shared.Chat;
+using Robust.Shared.Configuration;
 using Robust.Shared.Maths;
 using Robust.Shared.Utility;
 
@@ -21,6 +24,9 @@ public static class ChatLogSaver
     public static async Task SaveChatLogAsync(Stream stream, ChatUIController controller, ChatTab tab)
     {
         var channels = tab.Channels;
+        var cfg = IoCManager.Resolve<IConfigurationManager>();
+        var styled = cfg.GetCVar(WGChatStyleCVars.Shown) != (int) WGChatStyleMode.Off;
+        var brighten = cfg.GetCVar(WGChatStyleCVars.Brighten);
         var sb = new StringBuilder();
 
         sb.Append(
@@ -70,7 +76,7 @@ public static class ChatLogSaver
 
             if (success && nodes != null)
             {
-                sb.Append(ConvertNodesToHtml(nodes));
+                sb.Append(ConvertNodesToHtml(nodes, styled, brighten));
             }
             else
             {
@@ -89,8 +95,11 @@ public static class ChatLogSaver
     /// <summary>
     ///     Converts a list of <see cref="MarkupNode"/> to HTML using a flat pass with a tag stack.
     /// </summary>
-    private static string ConvertNodesToHtml(IReadOnlyList<MarkupNode> nodes)
+    private static string ConvertNodesToHtml(IReadOnlyList<MarkupNode> nodes, bool styled, bool brighten)
     {
+        // The typed colours the text is under, and how far into them it is.
+        Color?[]? colors = null;
+        var colorAt = 0;
         var sb = new StringBuilder();
         var tagStack = new Stack<string>();
 
@@ -99,16 +108,33 @@ public static class ChatLogSaver
             if (node.IsPlainText)
             {
                 // Text node: HTML-encode the content.
-                sb.Append(HtmlEncode(node.Value.StringValue ?? ""));
+                var text = node.Value.StringValue ?? "";
+                if (colors == null)
+                {
+                    sb.Append(HtmlEncode(text));
+                    continue;
+                }
+
+                AppendStyled(sb, text, colors, colorAt);
+                colorAt += text.Length;
             }
             else if (node.Closing)
             {
+                if (node.Name == WGChatStyleWire.TagName)
+                    colors = null;
+
                 // Closing tag: pop the matching HTML closing tag from the stack.
                 if (tagStack.Count > 0)
                     sb.Append(tagStack.Pop());
             }
             else
             {
+                if (styled && node.Name == WGChatStyleWire.TagName && node.Value.StringValue is { } runs)
+                {
+                    colors = WGStyleTag.Read(runs, brighten);
+                    colorAt = 0;
+                }
+
                 // Opening tag: emit opening HTML tag and push its closing tag onto the stack.
                 var htmlTag = MarkupTagToHtml(node);
                 sb.Append(htmlTag.opening);
@@ -123,6 +149,34 @@ public static class ChatLogSaver
         while (tagStack.Count > 0)
             sb.Append(tagStack.Pop());
         return sb.ToString();
+    }
+
+    /// <summary>
+    ///     Adds text in the colours a player typed it in, a span for each stretch of one colour.
+    /// </summary>
+    private static void AppendStyled(StringBuilder sb, string text, Color?[] colors, int at)
+    {
+        for (var i = 0; i < text.Length;)
+        {
+            var color = ColorAt(i);
+            var start = i;
+            while (i < text.Length && ColorAt(i) == color)
+            {
+                i++;
+            }
+
+            // A character that takes two halves stays in one span.
+            if (i < text.Length && char.IsLowSurrogate(text[i]))
+                i++;
+
+            var words = HtmlEncode(text.Substring(start, i - start));
+            sb.Append(color is { } shown ? $"<span style=\"color:{shown.ToHex()}\">{words}</span>" : words);
+        }
+
+        Color? ColorAt(int index)
+        {
+            return at + index < colors.Length ? colors[at + index] : null;
+        }
     }
 
     /// <summary>

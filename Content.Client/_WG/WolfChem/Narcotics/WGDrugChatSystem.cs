@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
+using Content.Shared._WG.ChatFormatting;
 using Content.Shared._WG.WolfChem.Narcotics;
 using Content.Shared.Chat;
 using Robust.Client.Player;
@@ -62,7 +63,7 @@ public sealed class WGDrugChatSystem : EntitySystem
             return Kaleidoscope(markup, high, new Random(seed));
 
         if (Tints.TryGetValue(high.Family, out var tint))
-            return $"[color={Color.InterpolateBetween(Color.White, tint, 0.35f + 0.65f * high.Strength).ToHex()}]{markup}[/color]";
+            return $"[color={Color.InterpolateBetween(Color.White, tint, 0.35f + 0.65f * high.Strength).ToHex()}]{WGChatStyleWire.Strip(markup)}[/color]"; // the tint shows, not the speaker's colours
 
         return null;
     }

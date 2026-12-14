@@ -14,8 +14,19 @@ Each delimiter pairs with the next one like it, read in one pass without a regul
 emphasis may cross (`+a |b+ c|`): the tags are closed and opened again where they cross, so the markup always nests.
 A pair with no text between (`C++`, `|+|`) and a delimiter left without a pair show as typed; `~` before a delimiter makes it text.
 
-Any other markup a player types is escaped first, so `[color=red]` or `[font size=40]` in speech shows as text rather
-than styling other players' chat. `ChatSystem.WgSafeSpeech` escapes the words and then converts emphasis; speech,
+Players can color their words with `[color=red]words[/color]` and `[gradient=#f00,#00f]words[/gradient]` in speech,
+whispers, emotes, subtle emotes, collective minds and on the radio. `ChatSystem.WgBeginStyle` takes the tags off as a
+message comes in and holds a color for each character, so accents, languages, voices and radios only meet plain words.
+`WgStyledSpeech` matches the colors back to each listener's version of the words (`WGStyleAlign`) and sends them as one
+`[wgstyle]` tag (`WGChatStyleWire`) with the words whole inside it, so filters and codewords still match. Radios,
+telephones and the decks above and below say a line again in its colors through `WgRepeatStyle`. On the client
+`WGStyleTag` draws the tag through a font that colors each character. A message that starts with a style tag isn't taken
+for OOC. Options > Wolfgate > Chat hides other players' colors or stops dark ones being brightened. Staff stop a player
+from coloring their chat with `chatstyleblock <player> [true/false]`, which lasts across rounds, and
+`wg.chat.style_enabled` turns it off for everyone. The design is in `Docs/_WG/ChatFormatting/DESIGN.md`.
+
+Any other markup a player types is escaped, so `[font size=40]` in speech shows as text rather than styling other
+players' chat. `ChatSystem.WgSafeSpeech` escapes the words and then converts emphasis; speech,
 whispers, collective mind, emotes and the deaf path run player text through it before wrapping, and emphasis never
 touches the wrap itself. Emotes and direct messages strip typed markup permissively, so a stray `[` no longer throws.
 The speech verb reads the words without their emphasis tags, and a speech bubble's text runs to the last close tag.
@@ -38,46 +49,90 @@ Entry points: `ChatSystem.WgSafeSpeech` and `ChatSystem.ConvertCustomEmphasisToB
 ### Server
 
 - [`Content.Server/_WG/ChatFormatting/ChatSystem.Emphasis.cs`](ChatSystem.Emphasis.cs)
+- [`Content.Server/_WG/ChatFormatting/ChatSystem.Style.cs`](ChatSystem.Style.cs)
+- [`Content.Server/_WG/ChatFormatting/ServerDbBase.ChatStyle.cs`](ServerDbBase.ChatStyle.cs)
+- [`Content.Server/_WG/ChatFormatting/ServerDbManager.ChatStyle.cs`](ServerDbManager.ChatStyle.cs)
+- [`Content.Server/_WG/ChatFormatting/WGChatStyleBlockCommand.cs`](WGChatStyleBlockCommand.cs)
+- [`Content.Server/_WG/ChatFormatting/WGChatStyleBlockSystem.cs`](WGChatStyleBlockSystem.cs)
 
 ### Shared
 
 - [`Content.Shared/_WG/ChatFormatting/SharedChatSystem.TagLookup.cs`](../../../Content.Shared/_WG/ChatFormatting/SharedChatSystem.TagLookup.cs)
+- [`Content.Shared/_WG/ChatFormatting/WGChatContrast.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatContrast.cs)
 - [`Content.Shared/_WG/ChatFormatting/WGChatEmphasis.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatEmphasis.cs)
+- [`Content.Shared/_WG/ChatFormatting/WGChatStyle.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatStyle.cs)
+- [`Content.Shared/_WG/ChatFormatting/WGChatStyleCVars.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatStyleCVars.cs)
+- [`Content.Shared/_WG/ChatFormatting/WGChatStyleWire.cs`](../../../Content.Shared/_WG/ChatFormatting/WGChatStyleWire.cs)
+- [`Content.Shared/_WG/ChatFormatting/WGStyleAlign.cs`](../../../Content.Shared/_WG/ChatFormatting/WGStyleAlign.cs)
+- [`Content.Shared/_WG/ChatFormatting/WGStyledText.cs`](../../../Content.Shared/_WG/ChatFormatting/WGStyledText.cs)
+
+### Client
+
+- [`Content.Client/_WG/ChatFormatting/ChatUIController.Style.cs`](../../../Content.Client/_WG/ChatFormatting/ChatUIController.Style.cs)
+- [`Content.Client/_WG/ChatFormatting/WGStyleFont.cs`](../../../Content.Client/_WG/ChatFormatting/WGStyleFont.cs)
+- [`Content.Client/_WG/ChatFormatting/WGStyleTag.cs`](../../../Content.Client/_WG/ChatFormatting/WGStyleTag.cs)
 
 ### Integration tests
 
 - [`Content.IntegrationTests/Tests/_WG/ChatFormatting/ChatEmphasisTest.cs`](../../../Content.IntegrationTests/Tests/_WG/ChatFormatting/ChatEmphasisTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/ChatFormatting/ChatSpeechEscapeTest.cs`](../../../Content.IntegrationTests/Tests/_WG/ChatFormatting/ChatSpeechEscapeTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/ChatFormatting/ChatStyleTest.cs`](../../../Content.IntegrationTests/Tests/_WG/ChatFormatting/ChatStyleTest.cs)
 
 ### Unit tests
 
 - [`Content.Tests/_WG/ChatFormatting/WGChatEmphasisTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatEmphasisTest.cs)
+- [`Content.Tests/_WG/ChatFormatting/WGChatStyleTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatStyleTest.cs)
+- [`Content.Tests/_WG/ChatFormatting/WGChatStyleWireTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatStyleWireTest.cs)
+- [`Content.Tests/_WG/ChatFormatting/WGStyleAlignTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGStyleAlignTest.cs)
+- [`Content.Tests/_WG/ChatFormatting/WGStyleFontTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGStyleFontTest.cs)
+
+### Localization
+
+- [`Resources/Locale/en-US/_WG/ChatFormatting/chat-formatting.ftl`](../../../Resources/Locale/en-US/_WG/ChatFormatting/chat-formatting.ftl)
 
 ### Docs
 
 - [`Docs/_WG/ChatFormatting/DESIGN.md`](../../../Docs/_WG/ChatFormatting/DESIGN.md)
+- [`Docs/_WG/ChatFormatting/PLAN.md`](../../../Docs/_WG/ChatFormatting/PLAN.md)
 
 ## Non-modular edits
 
-- [`Content.Client/UserInterface/Systems/Chat/ChatUIController.cs`](../../../Content.Client/UserInterface/Systems/Chat/ChatUIController.cs): the length is checked before the input is cleared, so a long message isn't lost
+- [`Content.Client/Chat/UI/SpeechBubble.cs`](../../../Content.Client/Chat/UI/SpeechBubble.cs): an emote's typed colours
+- [`Content.Client/UserInterface/Systems/Chat/ChatUIController.cs`](../../../Content.Client/UserInterface/Systems/Chat/ChatUIController.cs)
+  - a style tag at the start isn't OOC's prefix
+  - the length is checked before the input is cleared, so a long message isn't lost
+- [`Content.Server.Database/Model.cs`](../../../Content.Server.Database/Model.cs): staff stopped the player from styling their chat
+- [`Content.Server/_CE/ZLevels/Chat/CEZLevelsSpeakingSystem.cs`](../../_CE/ZLevels/Chat/CEZLevelsSpeakingSystem.cs)
+  - taken now, since the other decks hear it after a delay
+  - the speaker's colours
+  - said again in the speaker's colours
 - [`Content.Server/_EinsteinEngines/Language/LanguageSystem.cs`](../../_EinsteinEngines/Language/LanguageSystem.cs): ^small^ text at the start isn't a language prefix
 - [`Content.Server/Chat/Systems/ChatSystem.cs`](../../Chat/Systems/ChatSystem.cs)
-  - typed markup escaped before the wraps take it
-  - typed markup escaped, then emphasis; with the speech style
+  - typed style tags come off here, and the wraps put the colours back on
+  - the colours belong to the words, not the emote
+  - hive chat shows typed tags as text
+  - typed markup escaped before the wraps take it, with its colours
+  - the colours follow the accented words
+  - typed markup escaped, then emphasis and colours; with the speech style
   - typed markup escaped, then emphasis converted, after obfuscation (so ~ replacement doesn't corrupt tags)
   - emphasis now goes on the escaped words above, never on the whole wrap
   - typed markup escaped, then emphasis converted, after obfuscation
-  - typed markup escaped; with the speech style
+  - typed markup escaped, with its colours; with the speech style
   - permissive, so a stray [ no longer throws and drops the message
   - markup stripped without throwing, what's left escaped, then emphasis converted
   - the verb reads the words, not their emphasis tags
   - callers pass player text through WgSafeSpeech first, so its only tags are emphasis
-- [`Content.Server/Radio/EntitySystems/RadioDeviceSystem.cs`](../../Radio/EntitySystems/RadioDeviceSystem.cs): the raw words; the chat message's text is already escaped and converted to markup,
+- [`Content.Server/Radio/EntitySystems/RadioDeviceSystem.cs`](../../Radio/EntitySystems/RadioDeviceSystem.cs)
+  - the raw words; the chat message's text is already escaped and converted to markup,
+  - said again in the speaker's colours
 - [`Content.Server/Radio/EntitySystems/RadioSystem.cs`](../../Radio/EntitySystems/RadioSystem.cs)
+  - who the typed colours are held under, before a radio renames the source
   - emphasis delimiters convert to BBCode after escape (so ~ replacement doesn't corrupt tags)
-  - emphasis delimiters convert to BBCode after obfuscation
+  - the plain words are scrambled, then marked up, so the scrambler never meets a tag
   - the raw words, for speakers
+  - the verb reads the words, not their tags
 - [`Content.Server/Radio/RadioEvent.cs`](../../Radio/RadioEvent.cs): the words as spoken, for a speaker that says them again
+- [`Content.Server/Telephone/TelephoneSystem.cs`](../../Telephone/TelephoneSystem.cs): said again in the caller's colours
 - [`Content.Shared/Chat/SharedChatSystem.cs`](../../../Content.Shared/Chat/SharedChatSystem.cs)
   - the first close that isn't escaped text from the message
   - was tagEnd \< 0

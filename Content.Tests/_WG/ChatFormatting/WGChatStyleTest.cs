@@ -90,4 +90,17 @@ public sealed class WGChatStyleTest
     {
         Assert.That(WGChatStyle.LeadingTags(typed), Is.EqualTo(expected));
     }
+
+    [Test]
+    [TestCase("[color=red hi", true)]
+    [TestCase("[color=notacolor]hi", true)]
+    [TestCase("[/gradient", false)]
+    [TestCase("[/gradient]hi", true)]
+    [TestCase("[color me impressed", false)]
+    [TestCase("[hi", false)]
+    [TestCase("hi", false)]
+    public void AnUnfinishedTagIsStillSeenAsOne(string typed, bool expected)
+    {
+        Assert.That(WGChatStyle.OpensLikeTag(typed), Is.EqualTo(expected));
+    }
 }
