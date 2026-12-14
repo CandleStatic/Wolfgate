@@ -39,6 +39,10 @@ wg-protean-trace-plasma-desc = You heal fast and catch fire easily.
 wg-protean-trace-uranium-name = Self-sustaining
 wg-protean-trace-uranium-desc = Your upkeep is lower. You glow a little.
 
+## Nanomass, from the critique (draft, not yet seen by Moon)
+wg-protean-mass-no-heal = You are too thin to heal. Absorb some material.
+wg-protean-slurry-mopped = You mop up the slurry.
+
 ## Ported from Meridian Rift
 wg-protean-emp-light = Your nanites feel fuzzy and slow to answer.
 wg-protean-mass-full = You are all there again.

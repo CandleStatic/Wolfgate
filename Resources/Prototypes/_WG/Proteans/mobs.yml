@@ -17,6 +17,15 @@
   - type: Damageable
     damageContainer: Biological
     damageModifierSet: WGProtean
+  # Space and cold do nothing: vacuum always feels like one atmosphere, and no temperature is cold enough to harm,
+  # slow or warn. High pressure and heat still hurt.
+  - type: PressureProtection
+    lowPressureMultiplier: 10000
+  - type: Temperature
+    coldDamageThreshold: -1000000
+    coldDamage:
+      types:
+        Cold: 0
   # Collapse replaces Critical and Dead in the next PR.
   - type: MobThresholds
     thresholds:

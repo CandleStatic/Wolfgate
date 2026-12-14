@@ -14,6 +14,7 @@ using Content.Shared.DoAfter;
 using Content.Shared.Emp;
 using Content.Shared.FixedPoint;
 using Content.Shared.IdentityManagement;
+using Content.Shared.Interaction;
 using Content.Shared.Materials;
 using Content.Shared.Mind.Components;
 using Content.Shared.Mobs.Components;
@@ -59,6 +60,7 @@ public sealed partial class WGNanomassSystem : EntitySystem
     [Dependency] private MovementSpeedModifierSystem _speed = default!;
     [Dependency] private PointLightSystem _lights = default!;
     [Dependency] private SharedBodySystem _body = default!;
+    [Dependency] private SharedContainerSystem _container = default!;
     [Dependency] private SharedDoAfterSystem _doAfter = default!;
     [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private SharedStackSystem _stacks = default!;
@@ -69,6 +71,12 @@ public sealed partial class WGNanomassSystem : EntitySystem
 
     /// <summary>Slurry this close to a new spill takes its mass instead of a second puddle.</summary>
     private const float SlurryMergeRange = 0.5f;
+
+    /// <summary>Slurry this close to a Protean standing still counts as under it.</summary>
+    private const float UnderfootRange = 0.4f;
+
+    /// <summary>A body this close to full takes no further bite by itself.</summary>
+    private const float FullMargin = 1f;
 
     /// <summary>Every MODsuit plating carries a tag with one of these prefixes naming its theme.</summary>
     private static readonly string[] PlatingTagPrefixes = { "ModsuitPlating", "WGModsuitPlating" };
@@ -92,6 +100,8 @@ public sealed partial class WGNanomassSystem : EntitySystem
         SubscribeLocalEvent<WGNanomassComponent, WGProteanAbsorbDoAfterEvent>(OnAbsorbDoAfter);
         SubscribeLocalEvent<WGProteanSlurryComponent, StepTriggerAttemptEvent>(OnSlurryStepAttempt);
         SubscribeLocalEvent<WGProteanSlurryComponent, StepTriggeredOffEvent>(OnSlurryStepped);
+        SubscribeLocalEvent<WGProteanSlurryComponent, InteractUsingEvent>(OnSlurryInteractUsing);
+        SubscribeLocalEvent<WGProteanSlurryComponent, WGProteanMopDoAfterEvent>(OnSlurryMopped);
         SubscribeLocalEvent<WGProteanTraceComponent, StatusEffectAppliedEvent>(OnTraceApplied);
         SubscribeLocalEvent<WGProteanTraceComponent, StatusEffectRemovedEvent>(OnTraceRemoved);
     }
@@ -161,6 +171,7 @@ public sealed partial class WGNanomassSystem : EntitySystem
             _battery.UseCharge(seed, healed * ent.Comp.HealCost, seed.Comp);
         }
 
+        ReclaimUnderfoot(ent, seed);
         Refresh(ent);
     }
 
@@ -240,25 +251,34 @@ public sealed partial class WGNanomassSystem : EntitySystem
 
     /// <summary>
     /// Sets running thin, the speed that goes with it and the HUD alert from the current mass. Called after every
-    /// change to the seed's charge. Returns true on the step into thin; with <paramref name="announce"/> it also
-    /// shows <c>wg-protean-mass-starving</c>, else the caller folds that line into its own popup so two don't stack.
+    /// change to the seed's charge. Returns the line for running thin, or for falling below the heal threshold, on the
+    /// step into it; with <paramref name="announce"/> it also shows it, else the caller folds that line into its own
+    /// popup so two don't stack.
     /// </summary>
-    private bool Refresh(Entity<WGNanomassComponent> ent, bool announce = true)
+    private LocId? Refresh(Entity<WGNanomassComponent> ent, bool announce = true)
     {
         if (GetSeed(ent) is not { } seed)
-            return false;
+            return null;
 
         var mass = seed.Comp.CurrentCharge;
         var thin = mass < ent.Comp.ThinThreshold;
-        var wentThin = thin && !ent.Comp.Thin;
+        LocId? fell = null;
         if (thin != ent.Comp.Thin)
         {
             ent.Comp.Thin = thin;
             Dirty(ent);
             _speed.RefreshMovementSpeedModifiers(ent);
-            if (wentThin && announce)
-                _popup.PopupEntity(Loc.GetString("wg-protean-mass-starving"), ent, ent, PopupType.MediumCaution);
+            if (thin)
+                fell = "wg-protean-mass-starving";
         }
+
+        var cannotHeal = mass < ent.Comp.HealThreshold;
+        if (cannotHeal && !ent.Comp.CannotHeal)
+            fell ??= "wg-protean-mass-no-heal";
+        ent.Comp.CannotHeal = cannotHeal;
+
+        if (fell is { } line && announce)
+            _popup.PopupEntity(Loc.GetString(line), ent, ent, PopupType.MediumCaution);
 
         if (thin)
         {
@@ -272,7 +292,7 @@ public sealed partial class WGNanomassSystem : EntitySystem
             _alerts.ShowAlert(ent, ent.Comp.MassAlert, (short) Math.Clamp(MathF.Round(mass / max * 10f), 0f, 10f));
         }
 
-        return wentThin;
+        return fell;
     }
 
     /// <summary>
@@ -324,7 +344,30 @@ public sealed partial class WGNanomassSystem : EntitySystem
 
     private void OnSlurryStepped(Entity<WGProteanSlurryComponent> ent, ref StepTriggeredOffEvent args)
     {
-        Reclaim(ent, args.Tripper);
+        if (TryComp(args.Tripper, out WGNanomassComponent? nanomass) && CanReclaim(nanomass))
+            Reclaim(ent, args.Tripper);
+    }
+
+    /// <summary>Nothing comes back until <see cref="WGNanomassComponent.ReclaimDelay"/> after the last hit.</summary>
+    private bool CanReclaim(WGNanomassComponent nanomass)
+    {
+        return _timing.CurTime >= nanomass.LastHit + nanomass.ReclaimDelay;
+    }
+
+    /// <summary>Takes back slurry a Protean was already standing on when it could first have it.</summary>
+    private void ReclaimUnderfoot(Entity<WGNanomassComponent> ent, Entity<BatteryComponent> seed)
+    {
+        if (!CanReclaim(ent.Comp) || _container.IsEntityInContainer(ent))
+            return;
+
+        _slurry.Clear();
+        _lookup.GetEntitiesInRange(Transform(ent).Coordinates, UnderfootRange, _slurry, LookupFlags.Uncontained);
+        foreach (var slurry in _slurry)
+        {
+            // A nearly full body would otherwise sip at it every second, as upkeep makes room.
+            if (seed.Comp.MaxCharge - seed.Comp.CurrentCharge >= MathF.Min(1f, slurry.Comp.Mass))
+                Reclaim(slurry, ent);
+        }
     }
 
     /// <summary>A Protean takes back the slurry's mass, as much as it holds; what's left stays on the floor.</summary>
@@ -342,7 +385,12 @@ public sealed partial class WGNanomassSystem : EntitySystem
         if (slurry.Comp.Mass <= 0.01f)
             QueueDel(slurry);
 
-        _popup.PopupEntity(Loc.GetString("wg-protean-slurry-reclaim"), protean, protean);
+        if (_timing.CurTime >= nanomass.NextReclaimPopup)
+        {
+            nanomass.NextReclaimPopup = _timing.CurTime + nanomass.ReclaimPopupInterval;
+            _popup.PopupEntity(Loc.GetString("wg-protean-slurry-reclaim"), protean, protean);
+        }
+
         Refresh((protean, nanomass));
         return true;
     }
@@ -372,8 +420,8 @@ public sealed partial class WGNanomassSystem : EntitySystem
 
         _stun.TryKnockdown(ent, ent.Comp.EmpStagger, true);
         var message = Loc.GetString(heavy ? "wg-protean-emp" : "wg-protean-emp-light");
-        if (Refresh(ent, announce: false))
-            message += "\n" + Loc.GetString("wg-protean-mass-starving");
+        if (Refresh(ent, announce: false) is { } fell)
+            message += "\n" + Loc.GetString(fell);
         _popup.PopupEntity(message, ent, ent, PopupType.MediumCaution);
     }
 
@@ -439,17 +487,17 @@ public sealed partial class WGNanomassSystem : EntitySystem
     }
 
     /// <summary>
-    /// Starts absorbing the item, which takes <see cref="WGNanomassComponent.AbsorbDelay"/>, or
+    /// Starts absorbing the item, which takes <see cref="WGNanomassComponent.AbsorbDelay"/> a bite, or
     /// <see cref="WGNanomassComponent.FeedDelay"/> when a feeder holds it out. <paramref name="at"/> is what the feeder
     /// reaches for, the Protean itself by default. Refusals are told at once.
     /// </summary>
     public bool StartAbsorb(Entity<WGNanomassComponent> ent, EntityUid item, EntityUid? feeder, EntityUid? at = null)
     {
-        if (!CanAbsorb(ent, item, feeder, out _, out _))
+        if (!CanAbsorb(ent, item, feeder, out var seed, out _))
             return false;
 
         var user = feeder ?? ent.Owner;
-        var args = new DoAfterArgs(EntityManager, user, feeder == null ? ent.Comp.AbsorbDelay : ent.Comp.FeedDelay,
+        var args = new DoAfterArgs(EntityManager, user, feeder == null ? BiteDelay(ent, item, seed) : ent.Comp.FeedDelay,
             new WGProteanAbsorbDoAfterEvent(), ent, target: feeder == null ? item : at ?? ent.Owner, used: item)
         {
             BreakOnMove = true,
@@ -476,7 +524,24 @@ public sealed partial class WGNanomassSystem : EntitySystem
             return;
 
         args.Handled = true;
-        TryAbsorb(ent, item, args.User == ent.Owner ? null : args.User);
+        if (args.User != ent.Owner)
+        {
+            TryAbsorb(ent, item, args.User);
+            return;
+        }
+
+        args.Repeat = TryAbsorb(ent, item, null, args)
+                      && !TerminatingOrDeleted(item)
+                      && !EntityManager.IsQueuedForDeletion(item)
+                      && GetSeed(ent) is { } seed
+                      && seed.Comp.MaxCharge - seed.Comp.CurrentCharge > FullMargin;
+    }
+
+    /// <summary>One bite's time, or as many as it takes to get through an item too big for one.</summary>
+    private TimeSpan BiteDelay(Entity<WGNanomassComponent> ent, EntityUid item, Entity<BatteryComponent> seed)
+    {
+        var mass = MathF.Min(YieldPerItem(ent, item, out _), seed.Comp.MaxCharge - seed.Comp.CurrentCharge);
+        return ent.Comp.AbsorbDelay * MathF.Max(1f, MathF.Ceiling(mass / ent.Comp.AbsorbBite));
     }
 
     /// <summary>
@@ -513,9 +578,10 @@ public sealed partial class WGNanomassSystem : EntitySystem
     /// <summary>
     /// Absorbs the item, or as much of a stack as fits, into the Protean at once; the do-after from
     /// <see cref="StartAbsorb"/> ends here. With a feeder it is someone else's hand, and the Protean digests
-    /// <see cref="WGNanomassComponent.FedHeal"/> healing over the next seconds.
+    /// <see cref="WGNanomassComponent.FedHeal"/> healing over the next seconds. With a <paramref name="bite"/> it takes
+    /// no more than <see cref="WGNanomassComponent.AbsorbBite"/> of a stack, and only the first bite says so.
     /// </summary>
-    public bool TryAbsorb(Entity<WGNanomassComponent> ent, EntityUid item, EntityUid? feeder)
+    public bool TryAbsorb(Entity<WGNanomassComponent> ent, EntityUid item, EntityUid? feeder, WGProteanAbsorbDoAfterEvent? bite = null)
     {
         if (!CanAbsorb(ent, item, feeder, out var seed, out var diet))
             return false;
@@ -524,6 +590,14 @@ public sealed partial class WGNanomassSystem : EntitySystem
         var room = seed.Comp.MaxCharge - seed.Comp.CurrentCharge;
         var count = _stacks.GetCount(item);
         var taken = Math.Clamp((int) MathF.Ceiling(room / perItem), 1, count);
+        if (bite != null)
+        {
+            // Whole sheets don't divide into bites, so what one falls short by goes on the next.
+            var allowed = ent.Comp.AbsorbBite + bite.Carry;
+            taken = Math.Clamp((int) MathF.Floor(allowed / perItem + 0.001f), 1, taken);
+            bite.Carry = MathF.Max(0f, allowed - perItem * taken);
+        }
+
         var gained = Math.Min(room, perItem * taken);
         var itemName = Identity.Entity(item, EntityManager);
 
@@ -534,7 +608,7 @@ public sealed partial class WGNanomassSystem : EntitySystem
         }
 
         // The Protean gets one popup: two at once on the same entity draw over each other.
-        string own;
+        string? own = null;
         if (feeder is { } user)
         {
             if (ent.Comp.Digesting <= 0f)
@@ -543,16 +617,20 @@ public sealed partial class WGNanomassSystem : EntitySystem
             own = Loc.GetString("wg-protean-fed-self", ("user", Identity.Entity(user, EntityManager)), ("item", itemName));
             _popup.PopupEntity(Loc.GetString("wg-protean-fed-user", ("item", itemName), ("target", Identity.Entity(ent, EntityManager))), ent, user);
         }
-        else
+        else if (bite is not { Bites: > 0 })
         {
             own = Loc.GetString("wg-protean-absorb-self", ("item", itemName));
             _popup.PopupEntity(Loc.GetString("wg-protean-absorb-others", ("user", Identity.Entity(ent, EntityManager)), ("item", itemName)),
                 ent, Filter.PvsExcept(ent), true);
         }
 
-        if (seed.Comp.CurrentCharge >= seed.Comp.MaxCharge - 0.01f)
-            own += "\n" + Loc.GetString("wg-protean-mass-full");
-        _popup.PopupEntity(own, ent, ent);
+        if (bite != null)
+            bite.Bites++;
+
+        if (seed.Comp.CurrentCharge >= seed.Comp.MaxCharge - (bite == null ? 0.01f : FullMargin))
+            own = (own == null ? "" : own + "\n") + Loc.GetString("wg-protean-mass-full");
+        if (own != null)
+            _popup.PopupEntity(own, ent, ent);
 
         _adminLog.Add(LogType.WGProtean, LogImpact.Low,
             $"{ToPrettyString(feeder ?? ent.Owner):user} had {ToPrettyString(ent.Owner):protean} absorb {taken} of {ToPrettyString(item):item} for {gained:F1} mass");

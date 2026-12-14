@@ -10,16 +10,19 @@ What a Protean is now:
 - Built on `BaseMobSpecies`, not the organic base, so it has no blood, breathing, hunger, thirst, wounds or pain.
   Slime sprites, markings and voice for now. Its body has the usual part layout with one organ, the seed
   (`WGProteanSeed`), and no part can be severed or destroyed.
-- Fragile: damage set `WGProtean` (Blunt 1.2, Slash and Piercing 1.3, Heat 1.2, Shock 1.5; Poison, Radiation,
-  Cellular, Asphyxiation and Bloodloss do nothing). Critical at 75, dead at 150 until collapse replaces both.
+- Fragile: damage set `WGProtean` (Blunt 1.2, Slash and Piercing 1.3, Heat and Shock 1.5; Cold, Poison, Radiation,
+  Cellular, Asphyxiation and Bloodloss do nothing). Space and cold do nothing to it (`PressureProtection` and
+  `Temperature` in `mobs.yml`); high pressure still hurts. Critical at 75, dead at 150 until collapse replaces both.
 - Synthetic and locked there: `biotypeLocked` on the species makes `WGBiotypeRules.Resolve` ignore a stored Organic,
   and the creator greys out the other button.
 - Nanomass is the charge of the seed's battery (0 to 100). `WGNanomassSystem` spends it on upkeep (a full load
   lasts about 33 minutes, 16 times longer as a puddle) and healing (above 30 mass, 30 s after the last hit),
-  sheds it as `WGProteanSlurry` on the floor under it when hurt, even while carried (0.3 a point, walked back up by any Protean), burns it on an EMP
-  (10 heavy, 5 light, and a knockdown; the seed itself ignores EMPs) and slows the Protean below 5.
-- It eats: the Absorb verb on anything whose materials are in the `WGProtean` diet (`nanomass.yml`), as much of a
-  stack as fits (ten steel sheets fill an empty body), over a 1 s do-after; someone else can Feed it the item in
+  sheds it as `WGProteanSlurry` on the floor under it when hurt, even while carried (0.3 a point), burns it on an EMP
+  (10 heavy, 5 light, and a knockdown; the seed itself ignores EMPs) and slows the Protean below 5. Falling below 30 is told once. Any Protean takes slurry back by moving onto it or
+  standing on it, but not within 5 s of its last hit; a mop destroys it in 2 s (`WGNanomassSystem.Mop.cs`).
+- It eats: the Absorb verb on anything whose materials are in the `WGProtean` diet (`nanomass.yml`), in bites
+  of 25 mass a second until it is full, the item is gone or it moves or is hit (ten steel sheets fill an empty body);
+  someone else can Feed it the item in
   their hand over 3 s, like force-feeding a drink. A feeding banks 20 healing (40 at most), digested at a rate that
   climbs to 2 a second over 10 s; a hit starts the climb over. Living things show the verb too, so the refusal can be read. It refuses the living, containers holding things, paid
   augments, keys, IDs and money, MODsuit modules and platings (any `ModsuitPlating*` or `WGModsuitPlating*` tag), and anything anchored
@@ -56,6 +59,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 ### Server
 
 - [`Content.Server/_WG/Proteans/WGNanomassSystem.cs`](WGNanomassSystem.cs)
+- [`Content.Server/_WG/Proteans/WGNanomassSystem.Mop.cs`](WGNanomassSystem.Mop.cs)
 - [`Content.Server/_WG/Proteans/WGProteanGlowComponent.cs`](WGProteanGlowComponent.cs)
 - [`Content.Server/_WG/Proteans/WGProteanSlurryComponent.cs`](WGProteanSlurryComponent.cs)
 
