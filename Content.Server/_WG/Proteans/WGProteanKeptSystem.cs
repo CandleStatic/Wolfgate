@@ -279,8 +279,8 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
 
     /// <summary>
     /// Collapses a kept Protean that ran out of mass. It counts as neglect if it had been thin for
-    /// <see cref="WGProteanKeptHarnessComponent.NeglectTime"/>, unless whoever wore it isn't its owner, so neither an
-    /// EMP, a beating nor a thief counts.
+    /// <see cref="WGProteanKeptHarnessComponent.NeglectTime"/>, unless whoever wears it, or wore it last, isn't its owner,
+    /// so neither an EMP, a beating nor a thief counts.
     /// </summary>
     private void Starve(Entity<WGProteanKeptHarnessComponent> keptHarness, Entity<WGProteanKeptComponent> mob, EntityUid? wearer, TimeSpan now)
     {

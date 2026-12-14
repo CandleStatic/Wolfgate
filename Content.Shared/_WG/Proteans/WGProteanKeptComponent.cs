@@ -255,7 +255,7 @@ public readonly record struct WGProteanKeptFreedEvent(EntityUid Harness, EntityU
 
 /// <summary>
 /// Raised on the harness when its kept Protean starves, before it counts as neglect. Cancelled when it wasn't thin for
-/// long, or when someone other than its owner was wearing it.
+/// long, or when someone other than its owner wears it, wore it last, or wore it until a moment ago.
 /// </summary>
 [ByRefEvent]
 public record struct WGProteanKeptNeglectAttemptEvent(EntityUid? Wearer, bool Cancelled);

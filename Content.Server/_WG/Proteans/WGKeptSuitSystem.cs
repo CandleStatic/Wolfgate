@@ -184,6 +184,11 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
     {
         ent.Comp.Wearer = args.Equipee;
         ent.Comp.WornSince = _timing.CurTime;
+
+        var strayed = ent.Comp.Buyer is { } owner && !IsBuyer(owner, args.Equipee);
+        if (ent.Comp.Strayed && !strayed)
+            ent.Comp.TakenBack = _timing.CurTime;
+        ent.Comp.Strayed = strayed;
     }
 
     private void OnUnequipped(Entity<WGKeptSuitOwnerComponent> ent, ref GotUnequippedEvent args)
@@ -292,6 +297,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
             return;
 
         harness.Comp.Buyer = holder.Owner;
+        harness.Comp.Strayed = false;
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium,
             $"bonded harness {name:harness} ended the round with {taker:player}, so it passes from user {owner.User} slot {owner.Slot} to them");
         await Write(owner, profile => profile.KeptSuit.Owned ? profile.WithKeptSuit(WGKeptSuitRules.Lost()) : null, "wg-kept-suit-stolen");
@@ -397,10 +403,18 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
                    || HasComp<GhostComponent>(mind.Value.Comp.OwnedEntity) && !_mind.TryGetMind(body, out _, out _));
     }
 
-    /// <summary>A starvation on someone else's back isn't the buyer's neglect.</summary>
+    /// <summary>
+    /// A starvation isn't the buyer's neglect on someone else's back, after someone else took it off, or before the buyer
+    /// has had it back for as long as neglect takes.
+    /// </summary>
     private void OnNeglectAttempt(Entity<WGKeptSuitOwnerComponent> ent, ref WGProteanKeptNeglectAttemptEvent args)
     {
-        if (ent.Comp.Buyer is { } owner && args.Wearer is { } wearer && !IsBuyer(owner, wearer))
+        if (ent.Comp.Buyer is not { } owner || !TryComp(ent, out WGProteanKeptHarnessComponent? harness))
+            return;
+
+        if (args.Wearer is { } wearer ? !IsBuyer(owner, wearer) : ent.Comp.Strayed)
+            args.Cancelled = true;
+        else if (_timing.CurTime < ent.Comp.TakenBack + harness.NeglectTime)
             args.Cancelled = true;
     }
 

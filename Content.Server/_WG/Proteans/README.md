@@ -216,8 +216,8 @@ What a Protean is now:
   (`WGProteanCollapseSystem.Kept.cs`): suit off, plates in, the seed stays in the body and the body in the harness,
   and the suit gets no power, until the wearer feeds it to 40; it never rebuilds by itself. A starvation counts as
   neglect (`WGProteanKeptHarnessComponent.NeglectCollapses`, `WGProteanKeptNeglectedEvent`) only if it had been thin for
-  60 s and its buyer or nobody was wearing it (`WGProteanKeptNeglectAttemptEvent`), so an EMP, a beating or a thief
-  doesn't count. The wearer is told of an EMP. A shield built into the plates (Aegis) costs the Protean behind it 0.2
+  60 s and its buyer was the last to wear it (`WGProteanKeptNeglectAttemptEvent`), so an EMP, a beating or a thief, even
+  one who drops it, doesn't count. A buyer who puts it back on after someone else has 60 s before it can. The wearer is told of an EMP. A shield built into the plates (Aegis) costs the Protean behind it 0.2
   mass a point stopped, as the plates do, and stops nothing while it is thin (`WGEnergyShieldStoppedEvent`).
   - Framing is stapled: a damper in its seed. Examine says so, with its mass or its rebuild progress, and an extra line
     for a Protean. Its accent is a flat grey-white, so a wearer's plates show grey seams. They flicker while it is

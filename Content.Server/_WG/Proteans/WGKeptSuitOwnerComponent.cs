@@ -46,4 +46,12 @@ public sealed partial class WGKeptSuitOwnerComponent : Component
 
     [ViewVariables]
     public TimeSpan WornSince;
+
+    /// <summary>The last body to wear it wasn't its buyer's.</summary>
+    [ViewVariables]
+    public bool Strayed;
+
+    /// <summary>When its buyer last put it back on after someone else had worn it.</summary>
+    [ViewVariables]
+    public TimeSpan? TakenBack;
 }

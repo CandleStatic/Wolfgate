@@ -1242,6 +1242,91 @@ public sealed class ProteanKeptShopTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>
+    /// One a thief wore last starves at nobody's cost, on the ground or just after its buyer puts it back on; once its
+    /// buyer has had it back a minute, it is theirs to neglect again, worn or not.
+    /// </summary>
+    [Test]
+    public async Task ThiefDropsItTest()
+    {
+        var (pair, userId) = await Lobby();
+        await using var _ = pair;
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var prefs = server.ResolveDependency<IServerPreferencesManager>();
+        var kept = entities.System<WGKeptSuitSystem>();
+        var inventory = entities.System<InventorySystem>();
+        var godmode = entities.System<SharedGodmodeSystem>();
+        var map = await pair.CreateTestMap();
+        const int slot = 0;
+        var owner = new WGKeptSuitOwner(userId, slot);
+
+        HumanoidCharacterProfile Stored() => (HumanoidCharacterProfile) prefs.GetPreferences(userId).Characters[slot];
+
+        await Run(pair, () => prefs.SetProfile(userId, slot, Human().WithKeptSuit(Owned())));
+        EntityUid buyer = default, thief = default;
+        await server.WaitPost(() =>
+        {
+            buyer = entities.SpawnEntity("MobHuman", map.GridCoords);
+            thief = entities.SpawnEntity("MobHuman", map.GridCoords);
+            godmode.EnableGodmode(buyer);
+            godmode.EnableGodmode(thief);
+            kept.Track(new WGKeptSuitSystem.KeptCharacter(owner, EntityUid.Invalid, buyer, null));
+        });
+
+        // Puts a harness on each of them in turn, taking it off the last, then starves its Protean. Gives what it counted.
+        async Task<int> Starve(bool dropped, bool longBack, params EntityUid[] wearers)
+        {
+            EntityUid harness = default, protean = default;
+            await server.WaitPost(() =>
+            {
+                harness = entities.SpawnEntity(Harness, map.GridCoords);
+                kept.Outfit(harness, owner, Stored(), null);
+                protean = entities.GetComponent<WGProteanHarnessComponent>(harness).Protean!.Value;
+                for (var i = 0; i < wearers.Length; i++)
+                {
+                    Assert.That(inventory.TryEquip(wearers[i], harness, "back", silent: true, force: true));
+                    if (dropped || i < wearers.Length - 1)
+                        Assert.That(inventory.TryUnequip(wearers[i], "back", silent: true, force: true));
+                }
+
+                var mark = entities.GetComponent<WGKeptSuitOwnerComponent>(harness);
+                if (longBack)
+                {
+                    Assert.That(mark.TakenBack, Is.Not.Null, "it should know its buyer took it back");
+                    mark.TakenBack -= TimeSpan.FromSeconds(61);
+                }
+            });
+            await ProteanKeptTest.Starve(pair, protean, 61);
+
+            var count = 0;
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(entities.HasComponent<WGProteanDormantComponent>(protean), "it should collapse either way");
+                count = entities.GetComponent<WGProteanKeptHarnessComponent>(harness).NeglectCollapses;
+                entities.DeleteEntity(harness);
+            });
+            return count;
+        }
+
+        Assert.That(await Starve(true, false, thief), Is.Zero, "dropped by a thief");
+        Assert.That(await Starve(true, false, buyer, thief), Is.Zero, "dropped by a thief who took it off its buyer");
+        Assert.That(await Starve(false, false, thief, buyer), Is.Zero, "only just taken back");
+        Assert.That(Stored().KeptSuit.Neglect, Is.Zero);
+
+        Assert.That(await Starve(false, true, thief, buyer), Is.EqualTo(1), "its buyer has had it back a while");
+        await PoolManager.WaitUntil(server, () => Stored().KeptSuit.Neglect == 1, maxTicks: 600);
+        Assert.That(await Starve(true, false, buyer), Is.EqualTo(2), "dropped by its buyer");
+        await PoolManager.WaitUntil(server, () => Stored().KeptSuit.Neglect == 2, maxTicks: 600);
+
+        await server.WaitPost(() =>
+        {
+            entities.DeleteEntity(buyer);
+            entities.DeleteEntity(thief);
+        });
+        await pair.CleanReturnAsync();
+    }
+
     /// <summary>A freed kept Protean takes the purchase with it.</summary>
     [Test]
     public async Task FreedTest()
