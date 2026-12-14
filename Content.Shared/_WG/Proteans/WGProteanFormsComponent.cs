@@ -1,4 +1,5 @@
 using Content.Shared.Actions;
+using Content.Shared.Damage;
 using Content.Shared.DoAfter;
 using Content.Shared.Polymorph;
 using Robust.Shared.Prototypes;
@@ -62,6 +63,10 @@ public sealed partial class WGProteanFormComponent : Component
     /// <summary>A puddle costs a sixteenth of the body's upkeep; an animal costs it all.</summary>
     [DataField]
     public bool Pooled;
+
+    /// <summary>The damage the shape started with, so only what changed since goes back to the body.</summary>
+    [DataField]
+    public DamageSpecifier Start = new();
 
     [DataField]
     public List<EntityUid> ActionEntities = new();

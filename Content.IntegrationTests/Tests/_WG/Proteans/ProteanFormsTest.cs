@@ -1,18 +1,29 @@
 using System.Linq;
+using Content.Client.Popups;
 using Content.Server._WG.Proteans;
+using Content.Server.Hands.Systems;
 using Content.Server.Polymorph.Components;
+using Content.Server.Temperature.Components;
+using Content.Server.Temperature.Systems;
 using Content.Shared._WG.Proteans;
 using Content.Shared.Actions;
+using Content.Shared.Damage;
+using Content.Shared.Damage.Prototypes;
 using Content.Shared.Damage.Systems;
 using Content.Shared.Doors.Components;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Maps;
 using Content.Shared.Mind;
+using Content.Shared.Mobs.Systems;
+using Content.Shared.Players;
 using Content.Shared.Polymorph;
 using Content.Shared.Polymorph.Components;
 using Content.Shared.Polymorph.Systems;
 using Content.Shared.Storage.EntitySystems;
+using Content.Shared.Stunnable;
 using Content.Shared.Tools.Systems;
+using Content.Shared.Weapons.Melee.Events;
+using Content.Shared.Weapons.Ranged.Events;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
@@ -268,6 +279,252 @@ public sealed class ProteanFormsTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>
+    /// A shape is as hurt as the body it came from, changing back and forth heals nothing, and a shape at its own
+    /// limit takes the body to its.
+    /// </summary>
+    [Test]
+    [TestCase("")]
+    [TestCase("MobMouse")]
+    [TestCase("MobButterfly")]
+    [TestCase("MobRaccoon")]
+    public async Task DamageCarriesTest(string animal)
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var forms = entities.System<WGProteanFormsSystem>();
+        var damage = entities.System<DamageableSystem>();
+        var thresholds = entities.System<MobThresholdSystem>();
+        var blunt = server.ProtoMan.Index<DamageTypePrototype>("Blunt");
+        EntityUid mob = default;
+
+        EntityUid Become()
+        {
+            entities.System<WGNanomassSystem>().SetMass(mob, 100f);
+            if (animal == "")
+                return forms.TryPuddle((mob, entities.GetComponent<WGProteanFormsComponent>(mob)))!.Value;
+
+            Assert.That(forms.TrySelectAnimal(mob, animal));
+            var query = entities.EntityQueryEnumerator<WGProteanFormComponent>();
+            while (query.MoveNext(out var uid, out var form))
+            {
+                if (form.Body == mob && !entities.IsQueuedForDeletion(uid))
+                    return uid;
+            }
+
+            Assert.Fail("there should be a shape");
+            return default;
+        }
+
+        void Gather(EntityUid shape) => Assert.That(forms.Gather((shape, entities.GetComponent<WGProteanFormComponent>(shape))), Is.EqualTo(mob));
+        float Hurt(EntityUid uid) => entities.GetComponent<DamageableComponent>(uid).TotalDamage.Float();
+
+        await server.WaitPost(() =>
+        {
+            mob = entities.SpawnEntity(Protean, map.GridCoords);
+            // The test map has no air, and only the test's own damage should count.
+            entities.EnsureComponent<Content.Server.Atmos.Components.PressureImmunityComponent>(mob);
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(thresholds.TryGetIncapThreshold(mob, out var bodyLimit));
+            damage.TryChangeDamage(mob, new DamageSpecifier(blunt, 10f), ignoreResistances: true);
+            for (var i = 0; i < 5; i++)
+            {
+                var there = Become();
+                Assert.That(thresholds.TryGetIncapThreshold(there, out var limit));
+                Assert.That(Hurt(there) / limit!.Value.Float(), Is.EqualTo(10f / bodyLimit!.Value.Float()).Within(0.01f), "the shape should be as hurt as the body");
+                Gather(there);
+                Assert.That(Hurt(mob), Is.EqualTo(10f).Within(0.001f), "changing back and forth should change nothing");
+            }
+
+            // A small hit stays a small hit.
+            var shape = Become();
+            Assert.That(thresholds.TryGetIncapThreshold(shape, out var shapeLimit));
+            damage.TryChangeDamage(shape, new DamageSpecifier(blunt, shapeLimit!.Value * 0.2f), ignoreResistances: true);
+            Gather(shape);
+            Assert.That(Hurt(mob), Is.EqualTo(25f).Within(0.2f), "a fifth of the shape's health is a fifth of the body's");
+
+            // Exactly what is left of the shape is exactly what is left of the body.
+            shape = Become();
+            var left = shapeLimit.Value - entities.GetComponent<DamageableComponent>(shape).TotalDamage;
+            damage.TryChangeDamage(shape, new DamageSpecifier(blunt, left), ignoreResistances: true);
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() => Assert.That(entities.HasComponent<WGProteanDormantComponent>(mob), "a shape at its limit should collapse the body"));
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>An animal shape takes nothing from vacuum, cold or a lack of food and air, though a real one does.</summary>
+    [Test]
+    public async Task AnimalNeedsNothingTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        EntityUid mob = default, shape = default, mouse = default;
+
+        await server.WaitPost(() => mob = entities.SpawnEntity(Protean, map.GridCoords));
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.System<WGProteanFormsSystem>().TrySelectAnimal(mob, "MobMouse"));
+            var query = entities.EntityQueryEnumerator<WGProteanFormComponent>();
+            while (query.MoveNext(out var uid, out var form))
+            {
+                if (form.Body == mob)
+                    shape = uid;
+            }
+
+            // The test map has no air.
+            mouse = entities.SpawnEntity("MobMouse", map.GridCoords);
+            foreach (var uid in new[] { shape, mouse })
+            {
+                Assert.That(entities.HasComponent<TemperatureComponent>(uid));
+                entities.System<TemperatureSystem>().ForceChangeTemperature(uid, 100f);
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(entities.HasComponent<Content.Server.Body.Components.RespiratorComponent>(shape), Is.False);
+                Assert.That(entities.HasComponent<Content.Shared.Nutrition.Components.HungerComponent>(shape), Is.False);
+                Assert.That(entities.HasComponent<Content.Shared.Nutrition.Components.ThirstComponent>(shape), Is.False);
+            });
+        });
+        await pair.RunSeconds(5f);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.GetComponent<DamageableComponent>(mouse).TotalDamage.Float(), Is.GreaterThan(0f), "the test needs a place that hurts a mouse");
+            Assert.That(entities.GetComponent<DamageableComponent>(shape).TotalDamage.Float(), Is.Zero, "a Protean shaped like one feels none of it");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Being hurt, striking, shooting and throwing each break a copy and leave the Protean staggered.</summary>
+    [Test]
+    [TestCase("hurt")]
+    [TestCase("strike")]
+    [TestCase("shoot")]
+    [TestCase("throw")]
+    public async Task MimicBreaksTest(string how)
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        EntityUid mob = default;
+
+        await server.WaitPost(() =>
+        {
+            mob = entities.SpawnEntity(Protean, map.GridCoords);
+            // The test map has no air, and only the test's own damage should count.
+            entities.EnsureComponent<Content.Server.Atmos.Components.PressureImmunityComponent>(mob);
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            var target = entities.SpawnEntity("Wrench", map.GridCoords);
+            entities.System<WGNanomassSystem>().SetMass(mob, 100f);
+            Assert.That(entities.System<WGProteanFormsSystem>().TryMimic((mob, entities.GetComponent<WGProteanFormsComponent>(mob)), target));
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.HasComponent<ChameleonDisguisedComponent>(mob), "it should hold the copy until then");
+            switch (how)
+            {
+                case "hurt":
+                    // Through the disguise, as a blow lands.
+                    var disguise = entities.GetComponent<ChameleonDisguisedComponent>(mob).Disguise;
+                    var blunt = server.ProtoMan.Index<DamageTypePrototype>("Blunt");
+                    entities.System<DamageableSystem>().TryChangeDamage(disguise, new DamageSpecifier(blunt, 5f), ignoreResistances: true);
+                    break;
+                case "strike":
+                    var attack = new MeleeAttackEvent(mob);
+                    entities.EventBus.RaiseLocalEvent(mob, ref attack);
+                    break;
+                case "shoot":
+                    var gun = entities.SpawnEntity("WeaponPistolMk58", map.GridCoords);
+                    var shot = new SelfBeforeGunShotEvent(mob, (gun, entities.GetComponent<Content.Shared.Weapons.Ranged.Components.GunComponent>(gun)), new());
+                    entities.EventBus.RaiseLocalEvent(mob, shot);
+                    break;
+                default:
+                    var hands = entities.System<HandsSystem>();
+                    var held = entities.SpawnEntity("Screwdriver", map.GridCoords);
+                    Assert.That(hands.TryPickupAnyHand(mob, held, checkActionBlocker: false));
+                    hands.ThrowHeldItem(mob, map.GridCoords.Offset(new System.Numerics.Vector2(2f, 0f)));
+                    break;
+            }
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.HasComponent<ChameleonDisguisedComponent>(mob), Is.False, "the copy should break");
+            Assert.That(entities.HasComponent<WGProteanMimicComponent>(mob), Is.False);
+            Assert.That(entities.HasComponent<KnockedDownComponent>(mob), "it should be left staggered");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>On someone's back, every shape is refused for that reason and not for its plates.</summary>
+    [Test]
+    public async Task WornRefusalTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true });
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var forms = entities.System<WGProteanFormsSystem>();
+        EntityUid mob = default, host = default, wrench = default;
+
+        await server.WaitPost(() =>
+        {
+            mob = entities.SpawnEntity(Protean, map.GridCoords);
+            host = entities.SpawnEntity("MobHuman", map.GridCoords);
+            wrench = entities.SpawnEntity("Wrench", map.GridCoords);
+            var minds = entities.System<SharedMindSystem>();
+            var session = pair.Player!;
+            minds.WipeMind(session.ContentData()?.Mind);
+            minds.TransferTo(minds.CreateMind(session.UserId).Owner, mob);
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.System<WGProteanWornSystem>().TryWear(mob, host));
+            var comp = new Entity<WGProteanFormsComponent>(mob, entities.GetComponent<WGProteanFormsComponent>(mob));
+            Assert.That(forms.TryPuddle(comp), Is.Null);
+            Assert.That(forms.TryMimic(comp, wrench), Is.False);
+            var animal = new WGProteanMimicAnimalActionEvent { Performer = mob };
+            entities.EventBus.RaiseLocalEvent(mob, animal);
+            Assert.That(animal.Handled, Is.False, "the animals shouldn't even open");
+        });
+        await pair.RunTicksSync(10);
+
+        await pair.Client.WaitAssertion(() =>
+        {
+            var popups = pair.Client.System<PopupSystem>().WorldLabels.ToArray();
+            Assert.That(popups.Single(p => p.Text.Contains("someone's back")).Repeats, Is.EqualTo(3), "all three should say why");
+            Assert.That(popups.Any(p => p.Text.Contains("plates in first")), Is.False);
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
     /// <summary>Every animal names a real polymorph into a real mob, and no person.</summary>
     [Test]
     public async Task AnimalsTest()
@@ -285,6 +542,7 @@ public sealed class ProteanFormsTest
                 foreach (var (mob, polymorph) in forms.Animals)
                 {
                     Assert.That(server.ProtoMan.TryIndex(polymorph, out var proto), $"{polymorph} is missing");
+                    Assert.That(proto!.Configuration.Forced && !proto.Configuration.TransferDamage, $"{polymorph} lost its configuration");
                     Assert.That(proto!.Configuration.Entity, Is.EqualTo(mob.Id));
                     Assert.That(server.ProtoMan.Index(mob).TryGetComponent<Content.Shared.Humanoid.HumanoidAppearanceComponent>(out _, factory), Is.False);
                 }

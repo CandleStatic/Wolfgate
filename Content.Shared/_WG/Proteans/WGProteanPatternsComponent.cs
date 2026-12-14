@@ -36,6 +36,18 @@ public sealed partial class WGProteanPatternsComponent : Component
     /// <summary>The weave to grow.</summary>
     [DataField]
     public EntProtoId Weave = "WGProteanWeave";
+
+    /// <summary>What the first harness grows with in its storage: ten sheets fill an empty body.</summary>
+    [DataField]
+    public EntProtoId? Stock = "SheetSteel10";
+
+    /// <summary>It has had its <see cref="Stock"/>, or never will; a harness that grows back comes empty.</summary>
+    [DataField]
+    public bool Stocked;
+
+    /// <summary>How long someone else takes to search the harness while the Protean is cuffed.</summary>
+    [DataField]
+    public TimeSpan SearchTime = TimeSpan.FromSeconds(6);
 }
 
 /// <summary>Opens the menu of known plates.</summary>
