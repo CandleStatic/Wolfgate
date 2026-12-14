@@ -3,16 +3,20 @@ using System.Linq;
 using System.Numerics;
 using Content.Server._WG.Proteans;
 using Content.Server.Database;
+using Content.Server.Ghost;
 using Content.Shared._WG.Proteans;
+using Content.Shared.Alert;
 using Content.Shared.Chasm;
 using Content.Shared.Damage;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.FixedPoint;
+using Content.Shared.Ghost;
 using Content.Shared.Inventory;
 using Content.Shared.Mind;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.Players;
 using Content.Shared.Preferences;
+using Content.Shared.Storage.EntitySystems;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Robust.Shared.Configuration;
@@ -145,9 +149,7 @@ public sealed class ProteanCollapseTest
             mob = entities.SpawnEntity(Protean, map.GridCoords);
             if (player)
             {
-                var session = pair.Player!;
-                minds.WipeMind(session.ContentData()?.Mind);
-                minds.TransferTo(minds.CreateMind(session.UserId).Owner, mob);
+                Play(pair, mob);
             }
             else
             {
@@ -180,6 +182,147 @@ public sealed class ProteanCollapseTest
             }
             else
                 Assert.That(entities.HasComponent<WGProteanDormantComponent>(mob), "it should wait to be fed");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Ghosting from a seed keeps the way back, the body still rebuilds meanwhile, and the player lands in it.</summary>
+    [Test]
+    public async Task GhostReturnsTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true });
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var minds = entities.System<SharedMindSystem>();
+        var nanomass = entities.System<WGNanomassSystem>();
+        EntityUid mob = default, seed = default, mindId = default;
+        MindComponent mind = null;
+
+        await server.WaitAssertion(() =>
+        {
+            mob = entities.SpawnEntity(Protean, map.GridCoords);
+            Play(pair, mob);
+            seed = nanomass.GetSeed(mob)!.Value;
+            entities.GetComponent<WGProteanSeedComponent>(seed).ReformTime = TimeSpan.FromSeconds(1);
+            Assert.That(entities.System<WGProteanCollapseSystem>().TryCollapse(mob));
+
+            Assert.That(minds.TryGetMind(mob, out mindId, out mind), Is.True);
+            Assert.That(entities.System<GhostSystem>().OnGhostAttempt(mindId, true, viaCommand: true, mind: mind), Is.True, "the player couldn't ghost");
+            var ghost = pair.Player!.AttachedEntity!.Value;
+            Assert.Multiple(() =>
+            {
+                Assert.That(entities.GetComponent<GhostComponent>(ghost).CanReturnToBody, Is.True, "the ghost can't go back");
+                Assert.That(mind!.OwnedEntity, Is.EqualTo(mob), "the mind left the seed for good");
+            });
+            nanomass.SetMass(mob, 40f);
+        });
+
+        await pair.RunSeconds(4f);
+        await server.WaitAssertion(() =>
+        {
+            AssertWhole(server, mob, seed);
+            minds.UnVisit(mindId, mind);
+            Assert.That(pair.Player!.AttachedEntity, Is.EqualTo(mob), "the player didn't land in their body");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// While a seed is shut in something its clock stops, up to a limit for the collapse, and its player sees the
+    /// seed's alert instead of the one for running thin.
+    /// </summary>
+    [Test]
+    public async Task HeldSeedTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true });
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var cfg = server.ResolveDependency<IConfigurationManager>();
+        var old = cfg.GetCVar(WGProteanCVars.SelfReformMinutes);
+        EntityUid mob = default, seed = default;
+        var collapsedAt = TimeSpan.Zero;
+
+        await server.WaitAssertion(() =>
+        {
+            cfg.SetCVar(WGProteanCVars.SelfReformMinutes, 0.02f);
+            mob = entities.SpawnEntity(Protean, map.GridCoords);
+            Play(pair, mob);
+            seed = entities.System<WGNanomassSystem>().GetSeed(mob)!.Value;
+            entities.GetComponent<WGProteanSeedComponent>(seed).ReformTime = TimeSpan.FromSeconds(1);
+            Assert.That(entities.System<WGProteanCollapseSystem>().TryCollapse(mob));
+            collapsedAt = entities.GetComponent<WGProteanDormantComponent>(mob).CollapsedAt;
+            var box = entities.SpawnEntity("ToolboxMechanical", map.GridCoords);
+            Assert.That(entities.System<SharedStorageSystem>().Insert(box, seed, out _, playSound: false), Is.True, "the toolbox would not take the seed");
+        });
+
+        await pair.RunSeconds(5f);
+        await server.WaitAssertion(() =>
+        {
+            var alerts = entities.System<AlertsSystem>();
+            Assert.Multiple(() =>
+            {
+                var dormant = entities.GetComponent<WGProteanDormantComponent>(mob);
+                Assert.That(dormant.ReformAt, Is.Null, "a held seed's clock ran on");
+                Assert.That(dormant.CollapsedAt, Is.EqualTo(collapsedAt), "how long it has been down is not the clock's to change");
+                Assert.That(alerts.IsShowingAlert(mob, "WGProteanSeed"), Is.True, "the player can't see how far along they are");
+                Assert.That(alerts.IsShowingAlert(mob, "WGProteanMassLow"), Is.False, "a seed is told its plates shut off");
+            });
+
+            // The limit reached, it runs on wherever the seed is.
+            entities.GetComponent<WGProteanSeedComponent>(seed).HeldLimit = TimeSpan.Zero;
+        });
+
+        await pair.RunSeconds(7f);
+        await server.WaitAssertion(() =>
+        {
+            cfg.SetCVar(WGProteanCVars.SelfReformMinutes, old);
+            AssertWhole(server, mob, seed);
+            Assert.That(entities.System<AlertsSystem>().IsShowingAlert(mob, "WGProteanSeed"), Is.False);
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>A loose seed slowly draws in slurry close by, and starts rebuilding once that is enough.</summary>
+    [Test]
+    public async Task SeedDrawsSlurryTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true });
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var nanomass = entities.System<WGNanomassSystem>();
+        EntityUid mob = default, far = default;
+        WGProteanSeedComponent seed = null;
+
+        await server.WaitAssertion(() =>
+        {
+            mob = entities.SpawnEntity(Protean, map.GridCoords);
+            Play(pair, mob);
+            nanomass.SetMass(mob, 100f);
+            seed = entities.GetComponent<WGProteanSeedComponent>(nanomass.GetSeed(mob)!.Value);
+            seed.DrawRate = 1f;
+            Assert.That(entities.System<WGProteanCollapseSystem>().TryCollapse(mob));
+            far = nanomass.SpillSlurry(map.GridCoords.Offset(new Vector2(5f, 0f)), "WGProteanSlurry", 10f);
+        });
+
+        await pair.RunSeconds(5f);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(nanomass.GetMass(mob), Is.InRange(2f, 8f), "the seed doesn't draw a mass a second");
+            Assert.That(entities.GetComponent<WGProteanSlurryComponent>(far).Mass, Is.EqualTo(10f), "it drew slurry out of its reach");
+            seed.DrawRate = 50f;
+        });
+
+        await pair.RunSeconds(3f);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.GetComponent<WGProteanDormantComponent>(mob).ReformAt, Is.Not.Null, "enough slurry should start the rebuild");
+            Assert.That(nanomass.GetMass(mob), Is.EqualTo(40f).Within(0.01f), "it drew more than it needs");
         });
 
         await pair.CleanReturnAsync();
@@ -322,6 +465,15 @@ public sealed class ProteanCollapseTest
         conn.Open();
         builder.UseSqlite(conn);
         return new ServerDbSqlite(() => builder.Options, true, cfg, true, opsLog);
+    }
+
+    /// <summary>Puts the pair's player in the body with a mind of their own.</summary>
+    private static void Play(Pair.TestPair pair, EntityUid mob)
+    {
+        var minds = pair.Server.EntMan.System<SharedMindSystem>();
+        var session = pair.Player!;
+        minds.WipeMind(session.ContentData()?.Mind);
+        minds.TransferTo(minds.CreateMind(session.UserId).Owner, mob);
     }
 
     private static void Hurt(RobustIntegrationTest.ServerIntegrationInstance server, EntityUid mob, int amount)

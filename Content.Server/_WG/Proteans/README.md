@@ -10,8 +10,9 @@ What a Protean is now:
 - Built on `BaseMobSpecies`, not the organic base, so it has no blood, breathing, hunger, thirst, wounds or pain.
   Slime sprites, markings and voice for now. Its body has the usual part layout with one organ, the seed
   (`WGProteanSeed`), and no part can be severed or destroyed.
-- Fragile: damage set `WGProtean` (Blunt 1.2, Slash and Piercing 1.3, Heat 1.2, Shock 1.5; Poison, Radiation,
-  Cellular, Asphyxiation and Bloodloss do nothing). At 75 damage it collapses; it never dies or gibs.
+- Fragile: damage set `WGProtean` (Blunt 1.2, Slash and Piercing 1.3, Heat and Shock 1.5; Cold, Poison, Radiation,
+  Cellular, Asphyxiation and Bloodloss do nothing). Space and cold do nothing to it (`PressureProtection` and
+  `Temperature` in `mobs.yml`); high pressure still hurts. At 75 damage it collapses; it never dies or gibs.
 - Collapse (`WGProteanCollapseSystem`): the body sheds all its mass as slurry, worn gear falls off, the seed organ
   drops to the floor and the mob goes into a container on it, marked `WGProteanDormantComponent`. The entity never
   changes, so mind, bank account and records stay put. Inside, it can't be hurt or interact; its one action is Lurch,
@@ -22,7 +23,10 @@ What a Protean is now:
 - Reform: at 40 mass (fed by anyone, over the 3 s feeding do-after) it rebuilds over 40 s, then spends 7 s Freshly
   reformed: slowed and taking double damage. Unfed, after `wg.protean.self_reform_minutes` (0 for never) it draws back
   the slurry within 2 tiles and rebuilds with whatever that comes to, so reforming never makes mass. It only rebuilds
-  by itself while a connected player is in it or ghosted and able to return, so no empty body stands up.
+  by itself while a connected player is in it or ghosted and able to return, so no empty body stands up. Until then a
+  loose seed draws 0.045 mass a second from that slurry, and reaching 40 that way starts the rebuild. Inside anything
+  its clock stops, for 10 more minutes at most. At 0 it neither draws nor counts. The player sees an alert with the mass against 40 and the clock.
+  Ghosting from a seed is always returnable (`GhostAttemptHandleEvent`), unless it was forced.
 - Look: an accent colour and a puddle look, picked in the creator by Proteans only, kept on the profile
   (`protean_accent`, `protean_puddle`) and copied to `WGProteanComponent` on spawn. `WGProteanVisualsSystem` (client)
   draws the body layers with one of four shared goo shaders (`shaders.yml`, all `goo.swsl`): plain, dripping from
@@ -31,7 +35,9 @@ What a Protean is now:
 - Harness (`WGProteanHarnessSystem`): a tick after it spawns, a Protean grows a modsuit control unit on its back that
   can't be taken off, with 8x5 Huge storage built in. Whatever bag was there is emptied into it and deleted. It has no
   core: the seed's battery answers `ModSuitGetBatteryEvent`, and `MassPerJoule` turns the suit's drain into mass, so a
-  full load lasts about 25 minutes in plates. Damage the plates stop costs mass too. Running thin retracts them; an EMP
+  full load lasts about 25 minutes in plates. The one it spawns with holds ten steel sheets. Collapsing drops its
+  contents beside the seed, not its modules. While the Protean is cuffed someone else can search it: a verb, 6 s with
+  the usual strip warning, opens its storage (`WGProteanHarnessSystem.Search.cs`). Damage the plates stop costs mass too. Running thin retracts them; an EMP
   shuts them off. Chargers do nothing. Armour on a Protean covers only the part hit, as on a wound host
   (`SharedArmorSystem.Proteans.cs`, one marked line in `SharedArmorSystem.cs`), so the pieces never multiply.
 - Weave: the jumpsuit slot fills with a layer of the body, so pockets and an ID work without clothes. It draws
@@ -66,10 +72,12 @@ What a Protean is now:
   and the creator greys out the other button.
 - Nanomass is the charge of the seed's battery (0 to 100). `WGNanomassSystem` spends it on upkeep (a full load
   lasts about 33 minutes, 16 times longer as a puddle) and healing (above 30 mass, 30 s after the last hit),
-  sheds it as `WGProteanSlurry` on the floor under it when hurt, even while carried (0.3 a point, walked back up by any Protean), burns it on an EMP
-  (10 heavy, 5 light, and a knockdown; the seed itself ignores EMPs) and slows the Protean below 5.
-- It eats: the Absorb verb on anything whose materials are in the `WGProtean` diet (`nanomass.yml`), as much of a
-  stack as fits (ten steel sheets fill an empty body), over a 1 s do-after; someone else can Feed it the item in
+  sheds it as `WGProteanSlurry` on the floor under it when hurt, even while carried (0.3 a point), burns it on an EMP
+  (10 heavy, 5 light, and a knockdown; the seed itself ignores EMPs) and slows the Protean below 5. Falling below 30 is told once. Any Protean takes slurry back by moving onto it or
+  standing on it, but not within 5 s of its last hit; a mop destroys it in 2 s (`WGNanomassSystem.Mop.cs`).
+- It eats: the Absorb verb on anything whose materials are in the `WGProtean` diet (`nanomass.yml`), in bites
+  of 25 mass a second until it is full, the item is gone or it moves or is hit (ten steel sheets fill an empty body);
+  someone else can Feed it the item in
   their hand over 3 s, like force-feeding a drink. A feeding banks 20 healing (40 at most), digested at a rate that
   climbs to 2 a second over 10 s; a hit starts the climb over. Living things show the verb too, so the refusal can be read. It refuses the living, containers holding things, paid
   augments, keys, IDs and money, MODsuit modules and platings (any `ModsuitPlating*` or `WGModsuitPlating*` tag), and anything anchored
@@ -98,9 +106,11 @@ Every tuning number is a DataField on those components or prototypes. Strings ar
 
 Absorbing, feeding, collapsing and reforming go in the admin log as `WGProtean`. Tests: `ProteanBodyTest` (body, damage, biotype, augments,
 hardsuits) and `ProteanNanomassTest` (upkeep, absorbing and refusals, feeding, slurry, traces, EMP)
-`ProteanCollapseTest` (collapse, the collapsing event, reform, self-reform with and without a player, a lost seed, a
-seed down a chasm, the profile fields) `ProteanHarnessTest` (harness, weave, power, plates) and `ProteanWornTest`
-(wearing, leaving, climbing out, binding, stripping, asking, feeding through the harness, warnings, contact, assists).
+`ProteanCollapseTest` (collapse, the collapsing event, reform, self-reform with and without a player, ghosting and
+coming back, a held seed, drawing slurry, a lost seed, a seed down a chasm, the profile fields),
+`ProteanHarnessTest` (harness, its steel, spilling on collapse, searching a cuffed one, weave, power, plates) and
+`ProteanWornTest` (wearing, leaving, climbing out, binding, stripping, asking, feeding through the harness, warnings,
+contact, assists).
 
 A new species makes `WolfmedRangeMapTest` fail until the range map is regenerated (`WolfmedRangeMapGenerator`,
 explicit, with `WOLFMED_RANGE_OUT` set).
@@ -114,10 +124,12 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 
 - [`Content.Server/_WG/Proteans/HealingSystem.Proteans.cs`](HealingSystem.Proteans.cs)
 - [`Content.Server/_WG/Proteans/WGNanomassSystem.cs`](WGNanomassSystem.cs)
+- [`Content.Server/_WG/Proteans/WGNanomassSystem.Mop.cs`](WGNanomassSystem.Mop.cs)
 - [`Content.Server/_WG/Proteans/WGProteanAskEui.cs`](WGProteanAskEui.cs)
 - [`Content.Server/_WG/Proteans/WGProteanCollapseSystem.cs`](WGProteanCollapseSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanGlowComponent.cs`](WGProteanGlowComponent.cs)
 - [`Content.Server/_WG/Proteans/WGProteanHarnessSystem.cs`](WGProteanHarnessSystem.cs)
+- [`Content.Server/_WG/Proteans/WGProteanHarnessSystem.Search.cs`](WGProteanHarnessSystem.Search.cs)
 - [`Content.Server/_WG/Proteans/WGProteanLookSystem.cs`](WGProteanLookSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanPlatesSystem.cs`](WGProteanPlatesSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanSlurryComponent.cs`](WGProteanSlurryComponent.cs)
@@ -137,6 +149,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Shared/_WG/Proteans/WGProteanEvents.cs`](../../../Content.Shared/_WG/Proteans/WGProteanEvents.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanHarnessComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanHarnessComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanPatternsComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanPatternsComponent.cs)
+- [`Content.Shared/_WG/Proteans/WGProteanSearcherComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanSearcherComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanSeedComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanSeedComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanSystem.cs`](../../../Content.Shared/_WG/Proteans/WGProteanSystem.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanTraceComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanTraceComponent.cs)
