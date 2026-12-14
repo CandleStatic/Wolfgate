@@ -62,6 +62,7 @@ public sealed partial class WGProteanWornSystem : EntitySystem
     [Dependency] private WGNanomassSystem _nanomass = default!;
     [Dependency] private WGProteanControlledSystem _controlled = default!;
     [Dependency] private WGProteanHarnessSystem _harness = default!;
+    [Dependency] private WGProteanSeatSystem _seats = default!;
 
     private static readonly TimeSpan ContactInterval = TimeSpan.FromSeconds(1);
     private TimeSpan _nextContact;
@@ -344,6 +345,7 @@ public sealed partial class WGProteanWornSystem : EntitySystem
 
             SetAssistCooldown((protean, worn), wearable);
             _actions.AddAction(host, ref hosted.OfferAction, wearable.ControlOfferAction);
+            OpenInsideLine((protean, worn), hosted, wearable.InsideLine);
         }
 
         var wornEvent = new WGProteanWornEvent(host);
@@ -399,6 +401,7 @@ public sealed partial class WGProteanWornSystem : EntitySystem
             _actions.RemoveAction(ent.Owner, action);
         }
 
+        CloseInsideLine(ent, ent.Comp.Line);
         RemComp<WGProteanWornComponent>(ent);
         if (harness != null)
         {
@@ -576,7 +579,11 @@ public sealed partial class WGProteanWornSystem : EntitySystem
     {
         EndControl(host);
         if (TryComp(host, out WGProteanHostComponent? hosted))
+        {
             _actions.RemoveAction(host, hosted.OfferAction);
+            CloseInsideLine(host, hosted.Line);
+        }
+
         RemComp<WGProteanHostComponent>(host);
         if (RemComp<WGProteanAssistComponent>(host))
             _speed.RefreshMovementSpeedModifiers(host);

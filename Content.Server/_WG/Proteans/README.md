@@ -104,10 +104,20 @@ What a Protean is now:
     words and Wait as a ghost) are taken off the body each tick it is driven and put back at the end if they still stand.
   - The dying view of a critical or dead host isn't shown to the driver (`WGProteanControlledSystem.HidesDownedView`):
     neither the stock damage overlay nor Wolfmed's dying, dead, arrest, card and synthetic ones. The heartbeat still plays.
-  - The private line (`WGProteanWornSystem.Inside.cs`): the host's player inside and the Protean driving them talk over
-    the collective mind channel (`+`, mind `WGProteanInside`), and anything the passenger says or whispers goes down it.
-    `ChatSystem` hands such messages over before it does anything with them, so only those two hear it, not ghosts or
-    admins, and no emote slips out. It goes in the admin log as chat. The host's own hivemind, if any, is put back after.
+  - Consent: a driven body is nobody's to answer for (`WGProteanControlledSystem.IsDriven`). `GenitalConsentSystem` counts
+    it as absent and refuses what it does to itself or others, the anatomy panel and its data are kept from the driver,
+    and hemophage asks and the Choir get no answer from it. What a player has agreed to is kept on their own body
+    (`PlayersBody`, which also covers a focused pet and a passenger), so a driver's saves land on the Protean and a
+    passenger's on the host.
+  - Word of its own body follows the Protean's player (`WGProteanSeatSystem`), into the host or the pet: the nanomass
+    gauge, running thin, plates dropping, an EMP, and being hurt by anything but the shared damage, at most every
+    5 s. A driver at 15 mass (`ControlWarnMass`) is warned. A driven Protean host shows its rider's gauge.
+  - Knit wounds and Draw shrapnel (`DriverActions`) stay on the bar while driving, on the same cooldowns.
+- The private line (`WGProteanWornSystem.Inside.cs`): for as long as it is worn, a Protean and its host talk over the
+  collective mind channel (`+`, mind `WGProteanInside`), from a focused pet too. While the Protean drives, the other end
+  is the passenger, and anything they say or whisper goes down it. `ChatSystem` hands such messages over before it
+  does anything with them, so only those two hear it, not ghosts or admins, and no emote slips out. It goes in the admin
+  log as chat. A hivemind either of them has keeps its key, and has the bare `+` back when the Protean leaves.
 - Worn abilities (`WGProteanAbilitiesSystem`, `abilities.yml`), each paid in mass, acting from the host and on its own
   cooldown kept on the Protean (`WGProteanAbilitiesComponent.Ready`, re-applied by `WGProteanWornEvent`): shoot mass
   in three modes from `mobs.yml` (heavy 22 Blunt for 8, spray of four 4 Blunt globs for 4, steady 10 Blunt for 2),
@@ -147,7 +157,7 @@ What a Protean is now:
   examine, and a touch or hit breaks it and staggers the Protean. A change that would be refused costs nothing.
 - Sludge pet (`WGProteanPetSystem`, `WGProteanPetsComponent`, `pets.yml`): any Protean, worn or not, splits off a small
   sludge mob carrying 15 mass, one at a time. It follows the Protean, or the host it rides (HTN follow, awake through
-  `NPCSystem.Sleep.cs`), and costs 0.02 mass a second. Recall rolls it back to rejoin, or dissolves it after 5 s if it
+  `NPCSystem.Sleep.cs`), and costs 0.02 mass a second. Split off pet is on the bar while none is out, Recall and Focus while one is. Recall rolls it back to rejoin, or dissolves it after 5 s if it
   can't get there; either way the mass comes back. It also dissolves back when the Protean runs thin, or when it is
   more than 30 tiles away or on another map (a form's paused body counts). Collapse or deletion of the Protean, or the
   pet being destroyed, spills its mass as slurry. It has one hand (`GiveHands`) and is clumsy, as clowns are, so a player
@@ -212,7 +222,7 @@ hardsuits) and `ProteanNanomassTest` (upkeep, absorbing and refusals, feeding, s
 seed down a chasm, the profile fields) `ProteanPetTest` (split, follow, recall, a destroyed pet's slurry, focus and
 its returns, a hat, its hand, dropping its things, accent and speech, the body awake meanwhile) `ProteanHarnessTest` (harness, weave, power, plates) `ProteanWornTest`
 (wearing, leaving, binding, contact, assists, shared protection), `ProteanControlTest` (a critical host, a dead host walking slower,
-sleeping and knocked-out hosts, critical actions, the hidden view, the private line, release, ask and take back, offer, upkeep and shared damage, running thin, collapsing, leaving, host deletion), `ProteanStackTest` (a Protean wearing a Protean, its rider's storage), `ProteanFormsTest` (puddle, seep, animals), `ProteanLockTest` (no
+sleeping and knocked-out hosts, critical actions, the hidden view, the private line, a driver's warnings and tending, release, ask and take back, offer, upkeep and shared damage, running thin, collapsing, leaving, host deletion), `ProteanConsentTest` (consent checks and settings while driven and from a pet), `ProteanStackTest` (a Protean wearing a Protean, its rider's storage, line and gauge), `ProteanFormsTest` (puddle, seep, animals), `ProteanLockTest` (no
 spawnable control unit, every one migrates, no gear hands one out) and `ProteanKilledTest` (a collapse completes a kill
 objective and pays a shipbreaker warrant).
 
@@ -240,6 +250,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Server/_WG/Proteans/WGProteanLookSystem.cs`](WGProteanLookSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanPetSystem.cs`](WGProteanPetSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanPlatesSystem.cs`](WGProteanPlatesSystem.cs)
+- [`Content.Server/_WG/Proteans/WGProteanSeatSystem.cs`](WGProteanSeatSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanSlurryComponent.cs`](WGProteanSlurryComponent.cs)
 - [`Content.Server/_WG/Proteans/WGProteanWornSystem.Control.cs`](WGProteanWornSystem.Control.cs)
 - [`Content.Server/_WG/Proteans/WGProteanWornSystem.cs`](WGProteanWornSystem.cs)
@@ -288,6 +299,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanBodyTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanBodyTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanCallsTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanCallsTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanCollapseTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanCollapseTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanConsentTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanConsentTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanControlTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanControlTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanFormsTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanFormsTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanHarnessTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanHarnessTest.cs)
@@ -295,6 +307,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanLockTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanLockTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanNanomassTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanNanomassTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanPetTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanPetTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanPopupProbeSystem.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanPopupProbeSystem.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanShareTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanShareTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanStackTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanStackTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanWornTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanWornTest.cs)
@@ -338,6 +351,9 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs`](../../../Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs): only Proteans have these controls
 - [`Content.Client/SSDIndicator/SSDIndicatorSystem.cs`](../../../Content.Client/SSDIndicator/SSDIndicatorSystem.cs): a Protean focused on its sludge pet is awake
 - [`Content.Server.Database/Model.cs`](../../../Content.Server.Database/Model.cs): a Protean's accent colour as hex, null for the default, and its puddle look.
+- [`Content.Server/_Common/Consent/ConsentSystem.cs`](../../_Common/Consent/ConsentSystem.cs)
+  - a driven host, a sludge pet and a passenger aren't the player's own body
+  - read by the player, not the body they drive
 - [`Content.Server/Atmos/EntitySystems/BarotraumaSystem.cs`](../../Atmos/EntitySystems/BarotraumaSystem.cs)
   - a worn Protean feels low pressure as its host does
   - a worn Protean feels high pressure as its host does

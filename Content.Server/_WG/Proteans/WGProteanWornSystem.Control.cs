@@ -89,12 +89,26 @@ public sealed partial class WGProteanWornSystem
                 ended.Add((host, "wg-protean-control-thin"));
             else if (HostPlayerStranded(host))
                 ended.Add((host, "wg-protean-control-taken-back"));
+            else
+                WarnDriver((host, controlled), _nanomass.GetMass(controlled.Protean) <= wearable.ControlWarnMass);
         }
 
         foreach (var (host, line) in ended)
         {
             EndControl(host, line);
         }
+    }
+
+    /// <summary>Tells a driver once, on getting this low, that it can't hold on much longer.</summary>
+    private void WarnDriver(Entity<WGProteanControlledComponent> ent, bool low)
+    {
+        if (low && !ent.Comp.Warned)
+        {
+            _seats.Tell(ent.Comp.Protean, Loc.GetString("wg-protean-control-low", ("host", Identity.Entity(ent, EntityManager))),
+                PopupType.MediumCaution);
+        }
+
+        ent.Comp.Warned = low;
     }
 
     /// <summary>
@@ -117,7 +131,7 @@ public sealed partial class WGProteanWornSystem
         var host = ent.Comp.Host;
         if (ControlRefusal(ent) is { } refusal)
         {
-            _popup.PopupEntity(Loc.GetString(refusal), ent, ent);
+            _popup.PopupEntity(Loc.GetString(refusal.Protean, ("host", Identity.Entity(host, EntityManager))), ent, ent);
             return;
         }
 
@@ -154,7 +168,7 @@ public sealed partial class WGProteanWornSystem
         var protean = ent.Comp.Protean;
         if (ControlRefusal((protean, worn)) is { } refusal)
         {
-            _popup.PopupEntity(Loc.GetString(refusal), ent, ent);
+            _popup.PopupEntity(Loc.GetString(refusal.Host, ("protean", Identity.Entity(protean, EntityManager))), ent, ent);
             return;
         }
 
@@ -193,21 +207,22 @@ public sealed partial class WGProteanWornSystem
         TryStartControl((protean, worn), true);
     }
 
-    /// <summary>Why the Protean can't drive its host now, if it can't.</summary>
-    private LocId? ControlRefusal(Entity<WGProteanWornComponent> ent)
+    /// <summary>Why the Protean can't drive its host now, if it can't, as each of the two is told it.</summary>
+    private (LocId Protean, LocId Host)? ControlRefusal(Entity<WGProteanWornComponent> ent)
     {
+        (LocId, LocId) busy = ("wg-protean-control-busy", "wg-protean-control-offer-busy");
         var host = ent.Comp.Host;
         if (HasComp<WGProteanControlledComponent>(host)
             || HasComp<VisitingMindComponent>(host)
             || !_mind.TryGetMind(ent, out _, out var mind) || mind.VisitingEntity != null)
-            return "wg-protean-control-busy";
+            return busy;
 
         // A player in the host's body whose mind isn't theirs has nowhere to be sent.
         if (HasComp<ActorComponent>(host) && !_mind.TryGetMind(host, out _, out _))
-            return "wg-protean-control-busy";
+            return busy;
 
         if (TryComp(ent, out WGNanomassComponent? nanomass) && nanomass.Thin)
-            return "wg-protean-control-thin";
+            return ("wg-protean-control-thin", "wg-protean-control-offer-thin");
 
         return null;
     }
@@ -221,7 +236,7 @@ public sealed partial class WGProteanWornSystem
         var host = ent.Comp.Host;
         if (ControlRefusal(ent) is { } refusal)
         {
-            _popup.PopupEntity(Loc.GetString(refusal), ent, ent);
+            _popup.PopupEntity(Loc.GetString(refusal.Protean, ("host", Identity.Entity(host, EntityManager))), ent, ent);
             return false;
         }
 
@@ -250,12 +265,14 @@ public sealed partial class WGProteanWornSystem
             controlled.HostMind = hostMind;
             _mind.Visit(hostMind, passenger, hostMindComp);
             _popup.PopupEntity(Loc.GetString("wg-protean-control-passenger"), passenger, passenger, PopupType.MediumCaution);
-            OpenInsideLine((host, controlled), wearable);
         }
 
         HideHostActions((host, controlled), wearable);
         _mind.Visit(proteanMind, host, proteanMindComp);
         _actions.AddAction(host, ref controlled.ReleaseAction, wearable.ControlReleaseAction);
+        var driving = new WGProteanDrivingEvent(host);
+        RaiseLocalEvent(ent, ref driving);
+        _nanomass.ShowGauge(ent.Owner);
 
         LiftSleep(host);
         if (IsDown(host))
@@ -311,16 +328,20 @@ public sealed partial class WGProteanWornSystem
             QueueDel(passenger);
 
         _actions.RemoveAction(host, controlled.ReleaseAction);
-        if (!TerminatingOrDeleted(host))
+        foreach (var action in controlled.DriverActions)
         {
-            CloseInsideLine((host, controlled));
-            ReturnHostActions((host, controlled));
+            _actions.RemoveAction(host, action);
+            QueueDel(action);
         }
+
+        if (!TerminatingOrDeleted(host))
+            ReturnHostActions((host, controlled));
 
         RemComp<WGProteanControlledComponent>(host);
 
         if (!TerminatingOrDeleted(host))
         {
+            _nanomass.ClearGauge(protean, host);
             RestoreSleep(host);
             if (IsDown(host))
                 _standing.Down(host);
@@ -378,8 +399,18 @@ public sealed partial class WGProteanWornSystem
                 share.DamageDict[type] = amount * wearable.ControlDamageShare;
         }
 
-        if (share.DamageDict.Count > 0)
+        if (share.DamageDict.Count == 0)
+            return;
+
+        _seats.Sharing = true;
+        try
+        {
             _damageable.TryChangeDamage(ent.Comp.Protean, share, origin: args.Origin);
+        }
+        finally
+        {
+            _seats.Sharing = false;
+        }
     }
 
     /// <summary>The Protean's mind stopped visiting the body some other way, such as an admin moving it.</summary>
@@ -397,7 +428,6 @@ public sealed partial class WGProteanWornSystem
 
         controlled.Passenger = null;
         controlled.HostMind = null;
-        CloseInsideLine((ent.Comp.Host, controlled));
         QueueDel(ent);
     }
 

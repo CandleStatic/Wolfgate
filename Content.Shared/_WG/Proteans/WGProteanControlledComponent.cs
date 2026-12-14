@@ -1,7 +1,5 @@
-using Content.Shared._Starlight.CollectiveMind;
 using Content.Shared.Actions;
 using Robust.Shared.GameStates;
-using Robust.Shared.Prototypes;
 
 namespace Content.Shared._WG.Proteans;
 
@@ -43,13 +41,13 @@ public sealed partial class WGProteanControlledComponent : Component
     [DataField]
     public HashSet<EntityUid> HiddenActions = new();
 
-    /// <summary>Whether the body had no collective mind before the private line to the passenger gave it one.</summary>
+    /// <summary>The worn actions the Protean keeps on the body while it drives (<see cref="WGProteanAbilitiesComponent.DriverActions"/>).</summary>
     [DataField]
-    public bool AddedMind;
+    public List<EntityUid> DriverActions = new();
 
-    /// <summary>The collective mind a bare <c>+</c> reached before the private line took it.</summary>
+    /// <summary>The Protean has been told it can't hold on much longer.</summary>
     [DataField]
-    public ProtoId<CollectiveMindPrototype>? OldMind;
+    public bool Warned;
 
     /// <summary>Set while control is being handed back, so nothing ends it twice.</summary>
     public bool Ending;

@@ -1,15 +1,23 @@
 using System.Linq;
 using System.Numerics;
+using Content.Client.UserInterface.Systems.Chat;
 using Content.Server._WG.Proteans;
+using Content.Server.Chat.Systems;
+using Content.Shared._Starlight.CollectiveMind;
 using Content.Shared._WG.Augments;
 using Content.Shared._WG.Modsuits.Components;
 using Content.Shared._WG.Modsuits.Systems;
 using Content.Shared._WG.Proteans;
 using Content.Shared.Actions;
+using Content.Shared.Alert;
+using Content.Shared.Chat;
 using Content.Shared.Damage.Systems;
 using Content.Shared.Inventory;
+using Content.Shared.Mind;
+using Content.Shared.Players;
 using Content.Shared.Storage;
 using Content.Shared.Verbs;
+using Robust.Client.UserInterface;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
 using Robust.UnitTesting.Pool;
@@ -155,6 +163,78 @@ public sealed class ProteanStackTest
             var speed = new Content.Shared._WG.ArmorSpecialization.WGToolSpeedEvent();
             entities.EventBus.RaiseLocalEvent(host, ref speed);
             Assert.That(speed.Multiplier, Is.GreaterThan(1.3f), "the rider's assist should speed the host Protean's tools");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// A rider and its Protean host have the private line both ways, and the host's follows its player into their pet;
+    /// while the rider drives, its own gauge is on the host's body, which has its own back after.
+    /// </summary>
+    [Test]
+    public async Task LineAndGaugeTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var minds = entities.System<SharedMindSystem>();
+        var chat = entities.System<ChatSystem>();
+        var worn = entities.System<WGProteanWornSystem>();
+        var pets = entities.System<WGProteanPetSystem>();
+        var alerts = entities.System<AlertsSystem>();
+        var dummies = await server.AddDummySessions(1);
+        var (rider, host, _) = await Spawn(pair);
+        EntityUid pet = default;
+
+        short? Gauge(EntityUid uid) => alerts.GetActiveAlerts(uid)!.Values.Single(a => a.Type == "WGProteanMass").Severity;
+        void Say(EntityUid from, string message) =>
+            chat.TrySendInGameICMessage(from, $"+ {message}", InGameICChatType.CollectiveMind, ChatTransmitRange.Normal);
+
+        await server.WaitAssertion(() =>
+        {
+            minds.WipeMind(pair.Player!.ContentData()?.Mind);
+            minds.TransferTo(minds.CreateMind(pair.Player!.UserId, "Host").Owner, host);
+            minds.TransferTo(minds.CreateMind(dummies[0].UserId, "Rider").Owner, rider);
+            Assert.That(worn.TryWear(rider, host));
+            pet = pets.TrySplit((host, entities.GetComponent<WGProteanPetsComponent>(host)))!.Value;
+        });
+        await pair.RunTicksSync(10);
+        await pair.Client.WaitPost(() => pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<ChatUIController>().History.Clear());
+
+        await server.WaitAssertion(() =>
+        {
+            Say(rider, "lanterns");
+            Say(host, "harbour");
+            Assert.That(pets.TryFocus((host, entities.GetComponent<WGProteanPetsComponent>(host))));
+            Say(rider, "kettle");
+            Say(pet, "meadow");
+        });
+        await pair.RunTicksSync(10);
+        await pair.Client.WaitAssertion(() =>
+        {
+            var heard = pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<ChatUIController>().History
+                .Where(h => h.Msg.Channel == ChatChannel.CollectiveMind).Select(h => h.Msg.Message.ToLowerInvariant()).ToArray();
+            Assert.That(heard, Is.EqualTo(new[] { "lanterns", "harbour", "kettle", "meadow" }));
+        });
+
+        await server.WaitAssertion(() =>
+        {
+            pets.Unfocus((pet, entities.GetComponent<WGProteanPetComponent>(pet)));
+            Assert.That(entities.HasComponent<CollectiveMindComponent>(pet), Is.False, "the line leaves the pet with the player");
+
+            entities.System<WGNanomassSystem>().SetMass(host, 80f);
+            entities.System<WGNanomassSystem>().SetMass(rider, 40f);
+            Assert.That(Gauge(host), Is.EqualTo(8));
+            Assert.That(worn.TryStartControl((rider, entities.GetComponent<WGProteanWornComponent>(rider)), true));
+            Assert.That(Gauge(host), Is.EqualTo(4), "the rider's gauge takes the place of the host's");
+            entities.System<WGNanomassSystem>().SetMass(host, 70f);
+            Assert.That(Gauge(host), Is.EqualTo(4), "and the host's doesn't come back over it");
+            worn.EndControl(host);
+            Assert.That(Gauge(host), Is.EqualTo(7), "until the rider lets go");
+
+            worn.Leave((rider, entities.GetComponent<WGProteanWornComponent>(rider)));
+            Assert.That(entities.HasComponent<CollectiveMindComponent>(host) || entities.HasComponent<CollectiveMindComponent>(rider), Is.False);
         });
 
         await pair.CleanReturnAsync();

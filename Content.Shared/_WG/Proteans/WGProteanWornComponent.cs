@@ -35,6 +35,26 @@ public sealed partial class WGProteanWornComponent : Component
     /// <summary>Actions the Protean has while worn.</summary>
     [DataField]
     public List<EntityUid> Actions = new();
+
+    [DataField]
+    public WGProteanLine Line = new();
+}
+
+/// <summary>One end of the private line between a worn Protean and its host, and what to put back when it closes.</summary>
+[DataDefinition]
+public sealed partial class WGProteanLine
+{
+    /// <summary>The line while it is open.</summary>
+    [DataField]
+    public ProtoId<CollectiveMindPrototype>? Channel;
+
+    /// <summary>Whether the body had no collective mind before the line gave it one.</summary>
+    [DataField]
+    public bool AddedMind;
+
+    /// <summary>The collective mind a bare <c>+</c> reached before the line took it.</summary>
+    [DataField]
+    public ProtoId<CollectiveMindPrototype>? OldMind;
 }
 
 /// <summary>On someone wearing a Protean.</summary>
@@ -47,6 +67,9 @@ public sealed partial class WGProteanHostComponent : Component
     /// <summary>The host's action to offer the Protean their body.</summary>
     [DataField]
     public EntityUid? OfferAction;
+
+    [DataField]
+    public WGProteanLine Line = new();
 }
 
 /// <summary>On a host while a worn Protean's assist runs.</summary>
@@ -132,6 +155,18 @@ public sealed partial class WGProteanWearableComponent : Component
     [DataField]
     public float ControlDeadSpeed = 0.5f;
 
+    /// <summary>At this much mass a driver is warned that it can't hold on much longer.</summary>
+    [DataField]
+    public float ControlWarnMass = 15f;
+
+    /// <summary>A Protean driving a host or focused on its pet is told its own body is being hurt at most this often.</summary>
+    [DataField]
+    public TimeSpan AwayHurtInterval = TimeSpan.FromSeconds(5);
+
+    /// <summary>When it can next be told.</summary>
+    [DataField, AutoPausedField]
+    public TimeSpan NextAwayHurt;
+
     /// <summary>Granted to the host's body while the Protean drives it.</summary>
     [DataField]
     public EntProtoId ControlReleaseAction = "ActionWGProteanReleaseControl";
@@ -148,7 +183,7 @@ public sealed partial class WGProteanWearableComponent : Component
     [DataField]
     public EntProtoId ControlPassenger = "WGProteanPassenger";
 
-    /// <summary>The private line between a host's player waiting inside and the Protean driving them.</summary>
+    /// <summary>The private line between a worn Protean and its host.</summary>
     [DataField]
     public ProtoId<CollectiveMindPrototype> InsideLine = "WGProteanInside";
 

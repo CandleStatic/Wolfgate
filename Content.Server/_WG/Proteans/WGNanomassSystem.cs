@@ -68,6 +68,8 @@ public sealed partial class WGNanomassSystem : EntitySystem
     [Dependency] private StatusEffectsSystem _status = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private TagSystem _tags = default!;
+    [Dependency] private WGProteanControlledSystem _controlled = default!;
+    [Dependency] private WGProteanSeatSystem _seats = default!;
 
     /// <summary>Slurry this close to a new spill takes its mass instead of a second puddle.</summary>
     private const float SlurryMergeRange = 0.5f;
@@ -308,25 +310,56 @@ public sealed partial class WGNanomassSystem : EntitySystem
             Dirty(ent);
             _speed.RefreshMovementSpeedModifiers(ent);
             if (wentThin && announce && !HasComp<WGProteanDormantComponent>(ent))
-                _popup.PopupEntity(Loc.GetString("wg-protean-mass-starving"), ent, ent, PopupType.MediumCaution);
+                _seats.Tell(ent, Loc.GetString("wg-protean-mass-starving"), PopupType.MediumCaution);
         }
 
-        if (thin)
-        {
-            _alerts.ClearAlert(ent, ent.Comp.MassAlert);
-            _alerts.ShowAlert(ent, ent.Comp.ThinAlert);
-        }
-        else
-        {
-            _alerts.ClearAlert(ent, ent.Comp.ThinAlert);
-            var max = Math.Max(seed.Comp.MaxCharge, 1f);
-            _alerts.ShowAlert(ent, ent.Comp.MassAlert, (short) Math.Clamp(MathF.Round(mass / max * 10f), 0f, 10f));
-        }
-
+        ShowGauge(ent.AsNullable());
         if (thin)
             GoSlack(ent, true);
 
         return wentThin;
+    }
+
+    /// <summary>
+    /// Shows the HUD gauge on the Protean and on wherever its player is, a driven host or the pet. A Protean host being
+    /// driven shows its rider's instead of its own.
+    /// </summary>
+    public void ShowGauge(Entity<WGNanomassComponent?> ent)
+    {
+        if (!Resolve(ent, ref ent.Comp, false) || GetSeed(ent) is not { } seed)
+            return;
+
+        if (!_controlled.IsDriven(ent))
+            ShowGaugeOn(ent.Owner, ent.Comp, seed.Comp);
+
+        var seat = _seats.Seat(ent);
+        if (seat != ent.Owner)
+            ShowGaugeOn(seat, ent.Comp, seed.Comp);
+    }
+
+    private void ShowGaugeOn(EntityUid body, WGNanomassComponent comp, BatteryComponent battery)
+    {
+        if (comp.Thin)
+        {
+            _alerts.ClearAlert(body, comp.MassAlert);
+            _alerts.ShowAlert(body, comp.ThinAlert);
+            return;
+        }
+
+        _alerts.ClearAlert(body, comp.ThinAlert);
+        var max = Math.Max(battery.MaxCharge, 1f);
+        _alerts.ShowAlert(body, comp.MassAlert, (short) Math.Clamp(MathF.Round(battery.CurrentCharge / max * 10f), 0f, 10f));
+    }
+
+    /// <summary>Takes a Protean's gauge off a body its player has left, and gives a Protean host its own back.</summary>
+    public void ClearGauge(Entity<WGNanomassComponent?> protean, EntityUid body)
+    {
+        if (!Resolve(protean, ref protean.Comp, false))
+            return;
+
+        _alerts.ClearAlert(body, protean.Comp.MassAlert);
+        _alerts.ClearAlert(body, protean.Comp.ThinAlert);
+        ShowGauge(body);
     }
 
     /// <summary>
@@ -447,7 +480,7 @@ public sealed partial class WGNanomassSystem : EntitySystem
         var message = Loc.GetString(heavy ? "wg-protean-emp" : "wg-protean-emp-light");
         if (Refresh(ent, announce: false))
             message += "\n" + Loc.GetString("wg-protean-mass-starving");
-        _popup.PopupEntity(message, ent, ent, PopupType.MediumCaution);
+        _seats.Tell(ent, message, PopupType.MediumCaution);
     }
 
     /// <summary>The Protean's own Absorb verb, on items nearby or in hand. Innate verbs are raised on the user.</summary>

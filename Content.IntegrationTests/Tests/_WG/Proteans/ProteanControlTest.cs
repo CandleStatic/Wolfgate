@@ -4,21 +4,27 @@ using System.Numerics;
 using Content.Client._WG.Wolfmed.Overlays;
 using Content.Client.UserInterface.Systems.Chat;
 using Content.Server._WG.Proteans;
+using Content.Server.Atmos.Components;
 using Content.Server.Atmos.EntitySystems;
 using Content.Server.Chat.Systems;
+using Content.Shared._Onyx.Wounds;
 using Content.Shared._Starlight.CollectiveMind;
 using Content.Shared._WG.Proteans;
 using Content.Shared._WG.RMCCore.Stun;
 using Content.Shared.ActionBlocker;
 using Content.Shared.Actions;
+using Content.Shared.Alert;
 using Content.Shared.Atmos;
 using Content.Shared.Bed.Sleep;
+using Content.Shared.Body.Systems;
 using Content.Shared.Buckle;
 using Content.Shared.Chat;
 using Content.Shared.Damage;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.Damage.Systems;
+using Content.Shared.Emp;
 using Content.Shared.Eye.Blinding.Components;
+using Content.Shared.IdentityManagement;
 using Content.Shared.Maps;
 using Content.Shared.Mind;
 using Content.Shared.Mobs;
@@ -31,6 +37,7 @@ using Content.Shared.Standing;
 using Content.Shared.Stunnable;
 using Robust.Client.UserInterface;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Localization;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
@@ -44,6 +51,8 @@ namespace Content.IntegrationTests.Tests._WG.Proteans;
 public sealed class ProteanControlTest
 {
     private const string Protean = "MobWGProtean";
+    private const string Gauge = "WGProteanMass";
+    private const string ThinGauge = "WGProteanMassLow";
 
     private sealed record Rig(EntityUid Mob, EntityUid Host, EntityUid ProteanMind, EntityUid? HostMind);
 
@@ -647,9 +656,12 @@ public sealed class ProteanControlTest
         Bystander,
     }
 
-    /// <summary>The host inside and the Protean driving hear each other and themselves; someone beside them hears nothing.</summary>
+    /// <summary>
+    /// A worn Protean and its host hear each other and themselves down the line, whoever is driving; someone beside them
+    /// hears nothing of it. The host's plain speech goes down it only while they are inside.
+    /// </summary>
     [Test]
-    public async Task InsideLineTest([Values] Ear ear)
+    public async Task InsideLineTest([Values] Ear ear, [Values] bool driven)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
         var server = pair.Server;
@@ -676,25 +688,37 @@ public sealed class ProteanControlTest
 
         await server.WaitAssertion(() =>
         {
+            Assert.That(entities.HasComponent<CollectiveMindComponent>(host), "the host should be given the line");
+            Assert.That(entities.HasComponent<CollectiveMindComponent>(mob), "and so should the Protean");
+            if (!driven)
+                return;
+
             entities.System<MobStateSystem>().ChangeMobState(host, MobState.Critical);
             TakeControl(entities, mob);
-            Assert.That(entities.HasComponent<CollectiveMindComponent>(host), "the driven body should be given the line");
         });
         await pair.RunTicksSync(10);
 
         // A pooled client still holds the chat of the last test that used it.
         await pair.Client.WaitPost(() => pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<ChatUIController>().History.Clear());
 
-        // Plain speech from the passenger, the + channel from the driver; then the same typed by the test client.
+        // Plain speech from a passenger, the + channel from anyone else; then the same typed by the test client.
         await server.WaitPost(() =>
         {
-            chat.TrySendInGameICMessage(Visiting(entities, hostMind)!.Value, "lanterns", InGameICChatType.Speak, ChatTransmitRange.Normal);
-            chat.TrySendInGameICMessage(host, "+ harbour", InGameICChatType.CollectiveMind, ChatTransmitRange.Normal);
+            if (driven)
+            {
+                chat.TrySendInGameICMessage(Visiting(entities, hostMind)!.Value, "lanterns", InGameICChatType.Speak, ChatTransmitRange.Normal);
+                chat.TrySendInGameICMessage(host, "+ harbour", InGameICChatType.CollectiveMind, ChatTransmitRange.Normal);
+                return;
+            }
+
+            chat.TrySendInGameICMessage(host, "+ lanterns", InGameICChatType.CollectiveMind, ChatTransmitRange.Normal);
+            chat.TrySendInGameICMessage(mob, "+ harbour", InGameICChatType.CollectiveMind, ChatTransmitRange.Normal);
+            chat.TrySendInGameICMessage(host, "meadow", InGameICChatType.Speak, ChatTransmitRange.Normal);
         });
         await pair.RunTicksSync(10);
         if (ear != Ear.Bystander)
         {
-            var channel = ear == Ear.Host ? ChatSelectChannel.Local : ChatSelectChannel.CollectiveMind;
+            var channel = ear == Ear.Host && driven ? ChatSelectChannel.Local : ChatSelectChannel.CollectiveMind;
             await pair.Client.WaitPost(() => pair.Client.ResolveDependency<ClientChatManager>().SendMessage("kettle", channel));
             await pair.RunTicksSync(10);
         }
@@ -705,9 +729,11 @@ public sealed class ProteanControlTest
             bool Heard(string word) => history.Any(h => h.Msg.Message.Contains(word, StringComparison.OrdinalIgnoreCase));
             Assert.Multiple(() =>
             {
-                Assert.That(Heard("lanterns"), Is.EqualTo(ear != Ear.Bystander), "the host inside");
-                Assert.That(Heard("harbour"), Is.EqualTo(ear != Ear.Bystander), "the Protean driving");
+                Assert.That(Heard("lanterns"), Is.EqualTo(ear != Ear.Bystander), "the host");
+                Assert.That(Heard("harbour"), Is.EqualTo(ear != Ear.Bystander), "the Protean");
                 Assert.That(Heard("kettle"), Is.EqualTo(ear != Ear.Bystander), "the client's own message");
+                if (ear == Ear.Bystander)
+                    Assert.That(Heard("meadow"), Is.Not.EqualTo(driven), "a host in their own body still speaks aloud");
                 Assert.That(history.Where(h => h.Msg.Message.Contains("lanterns", StringComparison.OrdinalIgnoreCase)
                     || h.Msg.Message.Contains("kettle", StringComparison.OrdinalIgnoreCase)).All(h => h.Msg.Channel == ChatChannel.CollectiveMind),
                     "all of it goes down the line, none of it aloud");
@@ -716,12 +742,222 @@ public sealed class ProteanControlTest
 
         await server.WaitAssertion(() =>
         {
-            entities.System<WGProteanWornSystem>().EndControl(host);
-            Assert.That(entities.HasComponent<CollectiveMindComponent>(host), Is.False, "the line should close with control");
+            var worn = entities.System<WGProteanWornSystem>();
+            worn.EndControl(host);
+            Assert.That(entities.HasComponent<CollectiveMindComponent>(host), "the line outlasts control");
+            worn.Leave((mob, entities.GetComponent<WGProteanWornComponent>(mob)));
+            Assert.That(entities.HasComponent<CollectiveMindComponent>(host), Is.False, "it closes when the Protean leaves");
+            Assert.That(entities.HasComponent<CollectiveMindComponent>(mob), Is.False);
         });
 
         await pair.CleanReturnAsync();
     }
+
+    /// <summary>A host's own hivemind gives up the bare + while a Protean is worn and has it back after.</summary>
+    [Test]
+    public async Task HivemindReturnsTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var worn = entities.System<WGProteanWornSystem>();
+        var (mob, host, _, _) = await Spawn(pair);
+
+        await server.WaitAssertion(() =>
+        {
+            worn.Leave((mob, entities.GetComponent<WGProteanWornComponent>(mob)));
+            entities.System<CollectiveMindUpdateSystem>().AddCollectiveMind(host, "Binary", true);
+            Assert.That(worn.TryWear(mob, host));
+
+            var mind = entities.GetComponent<CollectiveMindComponent>(host);
+            Assert.That(mind.DefaultChannel?.Id, Is.EqualTo("WGProteanInside"), "a bare + reaches the Protean");
+            Assert.That(mind.Channels, Has.Count.EqualTo(2), "their own is still there by its key");
+
+            worn.Leave((mob, entities.GetComponent<WGProteanWornComponent>(mob)));
+            Assert.That(mind.DefaultChannel?.Id, Is.EqualTo("Binary"));
+            Assert.That(mind.Channels, Has.Count.EqualTo(1));
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// A driver's gauge and warnings are on the host's body: what hurts its own body (once in five seconds, and not the
+    /// damage it shares), getting low, an EMP and running thin. The gauge goes when it lets go.
+    /// </summary>
+    [Test]
+    public async Task DriverWarningsTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var nanomass = entities.System<WGNanomassSystem>();
+        var alerts = entities.System<AlertsSystem>();
+        var loc = server.ResolveDependency<ILocalizationManager>();
+        var popups = pair.Client.System<ProteanPopupProbeSystem>();
+        var (mob, host, _, _) = await Spawn(pair, Player.Protean, hurtHost: true, hurtProtean: true);
+
+        void Hurt(EntityUid body) => entities.System<DamageableSystem>()
+            .TryChangeDamage(body, new DamageSpecifier(server.ProtoMan.Index<DamageTypePrototype>("Blunt"), 5));
+
+        // Every one of them shown on the body the player is in.
+        async Task AssertTold(string key, int times)
+        {
+            await pair.RunTicksSync(10);
+            await pair.Client.WaitAssertion(() =>
+            {
+                var line = loc.GetString(key).Split('{')[0];
+                var told = popups.Received.Where(p => p.Message.Contains(line)).ToList();
+                Assert.That(told, Has.Count.EqualTo(times), $"{key}. Received: {string.Join(" | ", popups.Received.Select(p => p.Message))}");
+                Assert.That(told.All(p => p.Uid == entities.GetNetEntity(host)), $"{key} belongs on the host's body");
+            });
+        }
+
+        await server.WaitAssertion(() =>
+        {
+            // A new test map's pressure hurts for a moment, which would use up the one warning in five seconds.
+            entities.RemoveComponent<BarotraumaComponent>(mob);
+            entities.RemoveComponent<BarotraumaComponent>(host);
+            Assert.That(alerts.IsShowingAlert(host, Gauge), Is.False);
+            Assert.That(entities.System<WGProteanWornSystem>().TryStartControl((mob, entities.GetComponent<WGProteanWornComponent>(mob)), true));
+            Assert.That(alerts.IsShowingAlert(host, Gauge), "the driver's gauge should come with them");
+        });
+        await pair.RunTicksSync(10);
+        await pair.Client.WaitPost(popups.Start);
+
+        await server.WaitPost(() => Hurt(host));
+        await AssertTold("wg-protean-away-hurt", 0);
+        await server.WaitPost(() =>
+        {
+            Hurt(mob);
+            Hurt(mob);
+        });
+        await AssertTold("wg-protean-away-hurt", 1);
+
+        await server.WaitPost(() => nanomass.SetMass(mob, 14f));
+        await pair.RunSeconds(2.5f);
+        await pair.Client.WaitAssertion(() =>
+            Assert.That(popups.Received.Count(p => p.Message.Contains("much longer") && p.Uid == entities.GetNetEntity(host)), Is.EqualTo(1),
+                "a driver this low is warned once"));
+
+        await server.WaitPost(() =>
+        {
+            var pulse = new EmpPulseEvent(1000f, false, false, TimeSpan.FromSeconds(1), null);
+            entities.EventBus.RaiseLocalEvent(mob, ref pulse);
+        });
+        await AssertTold("wg-protean-emp-light", 1);
+
+        await server.WaitAssertion(() =>
+        {
+            nanomass.SetMass(mob, 3f);
+            Assert.That(alerts.IsShowingAlert(host, ThinGauge), "running thin shows there too");
+        });
+        await AssertTold("wg-protean-mass-starving", 1);
+        await pair.RunSeconds(1.5f);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.HasComponent<WGProteanControlledComponent>(host), Is.False, "running thin lets go");
+            Assert.That(alerts.IsShowingAlert(host, ThinGauge) || alerts.IsShowingAlert(host, Gauge), Is.False, "the gauge goes with the driver");
+            Assert.That(alerts.IsShowingAlert(mob, ThinGauge));
+        });
+
+        await pair.Client.WaitPost(popups.Stop);
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Refused because there is too little of the Protean, each of them is told in their own words, names filled in.</summary>
+    [Test]
+    public async Task ThinRefusalTest([Values] bool offered)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var loc = server.ResolveDependency<ILocalizationManager>();
+        var popups = pair.Client.System<ProteanPopupProbeSystem>();
+        var (mob, host, _, _) = await Spawn(pair, offered ? Player.Host : Player.Protean);
+        var expected = string.Empty;
+
+        await pair.Client.WaitPost(popups.Start);
+        await server.WaitPost(() =>
+        {
+            entities.System<WGNanomassSystem>().SetMass(mob, 3f);
+            if (offered)
+                entities.EventBus.RaiseLocalEvent(host, new WGProteanOfferControlActionEvent { Performer = host });
+            else
+                entities.EventBus.RaiseLocalEvent(mob, new WGProteanControlActionEvent { Performer = mob });
+
+            expected = offered
+                ? loc.GetString("wg-protean-control-offer-thin", ("protean", Identity.Entity(mob, entities)))
+                : loc.GetString("wg-protean-control-thin", ("host", Identity.Entity(host, entities)));
+        });
+        await pair.RunTicksSync(10);
+
+        await pair.Client.WaitAssertion(() =>
+        {
+            Assert.That(expected, Does.Not.Contain("$"));
+            Assert.That(popups.Received.Select(p => p.Message), Does.Contain(expected));
+        });
+
+        await pair.Client.WaitPost(popups.Stop);
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>A driver knits its host's wounds from inside their body, on the same cooldown its own action has.</summary>
+    [Test]
+    public async Task DriverKnitsTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var actions = entities.System<SharedActionsSystem>();
+        var nanomass = entities.System<WGNanomassSystem>();
+        var worn = entities.System<WGProteanWornSystem>();
+        var (mob, host, _, _) = await Spawn(pair, hurtHost: true);
+
+        (EntityUid Id, BaseActionComponent Comp)[] Tending(EntityUid body) => actions.GetActions(body)
+            .Where(a => entities.GetComponent<MetaDataComponent>(a.Id).EntityPrototype?.ID is "ActionWGProteanKnit" or "ActionWGProteanDraw")
+            .ToArray();
+
+        float Wounds() => entities.System<SharedBodySystem>().GetBodyChildren(host)
+            .SelectMany(part => entities.System<WoundSystem>().GetWounds(part.Id))
+            .Sum(wound => wound.Comp.Severity.Float());
+
+        bool Knit()
+        {
+            var knit = Tending(host).Single(a => entities.GetComponent<MetaDataComponent>(a.Id).EntityPrototype?.ID == "ActionWGProteanKnit");
+            var ev = new WGProteanKnitActionEvent { Performer = host, Action = (knit.Id, knit.Comp) };
+            entities.EventBus.RaiseLocalEvent(host, ev);
+            return ev.Handled;
+        }
+
+        await server.WaitAssertion(() =>
+        {
+            var slash = server.ProtoMan.Index<DamageTypePrototype>("Slash");
+            entities.System<DamageableSystem>().TryChangeDamage(host, new DamageSpecifier(slash, 20));
+            Assert.That(Tending(host), Is.Empty);
+            Assert.That(worn.TryStartControl((mob, entities.GetComponent<WGProteanWornComponent>(mob)), true));
+            Assert.That(Tending(host), Has.Length.EqualTo(2), "a driver can knit and draw shrapnel");
+
+            var hurt = Wounds();
+            Assert.That(hurt, Is.GreaterThan(0f), "the host should be wounded");
+            var mass = nanomass.GetMass(mob);
+            Assert.That(Knit(), "the driver should knit");
+            Assert.Multiple(() =>
+            {
+                Assert.That(Wounds(), Is.LessThan(hurt), "their wounds should close");
+                Assert.That(mass - nanomass.GetMass(mob), Is.EqualTo(15f).Within(0.5f), "it costs the Protean its mass");
+                Assert.That(Knit(), Is.False, "and waits for its cooldown");
+            });
+
+            worn.EndControl(host);
+            Assert.That(Tending(host), Is.Empty, "the host is left with none of it");
+            Assert.That(Tending(mob).Any(a => a.Comp.Cooldown is { } wait && wait.End > server.Timing.CurTime),
+                "the Protean's own action waits too");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
     /// <summary>Leaving the host, or the host being deleted, ends control and keeps each mind with its own body.</summary>
     [Test]
     public async Task LeaveEndsControlTest()

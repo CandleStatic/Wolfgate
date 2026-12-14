@@ -66,6 +66,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
     [Dependency] private WolfmedStasisSystem _stasis = default!;
     [Dependency] private SharedItemSystem _item = default!;
     [Dependency] private SharedUserInterfaceSystem _ui = default!;
+    [Dependency] private WGProteanSeatSystem _seats = default!;
     [Dependency] private WGProteanWornSystem _worn = default!;
 
     private static readonly ProtoId<DamageGroupPrototype> Brute = "Brute";
@@ -88,6 +89,9 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
         SubscribeLocalEvent<WGProteanWornComponent, WGProteanFetchActionEvent>(OnFetch);
         SubscribeLocalEvent<WGProteanWornComponent, WGProteanKnitActionEvent>(OnKnit);
         SubscribeLocalEvent<WGProteanWornComponent, WGProteanDrawActionEvent>(OnDraw);
+        SubscribeLocalEvent<WGProteanAbilitiesComponent, WGProteanDrivingEvent>(OnDriving);
+        SubscribeLocalEvent<WGProteanControlledComponent, WGProteanKnitActionEvent>(OnDriverKnit);
+        SubscribeLocalEvent<WGProteanControlledComponent, WGProteanDrawActionEvent>(OnDriverDraw);
         SubscribeLocalEvent<WGProteanFetchComponent, EntityTerminatingEvent>(OnFetchTerminating);
         SubscribeLocalEvent<WGProteanWornComponent, WGProteanConsoleActionEvent>(OnConsole);
         SubscribeLocalEvent<WGProteanAbilitiesComponent, SelfBeforeGunShotEvent>(OnGunShot);
@@ -121,17 +125,55 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
     /// <summary>Re-applies the cooldowns still running from before the Protean let go.</summary>
     private void OnWorn(Entity<WGProteanAbilitiesComponent> ent, ref WGProteanWornEvent args)
     {
-        if (!TryComp(ent, out WGProteanWornComponent? worn))
-            return;
+        if (TryComp(ent, out WGProteanWornComponent? worn))
+            ShowCooldowns(ent.Comp, worn.Actions);
+    }
 
+    private void ShowCooldowns(WGProteanAbilitiesComponent abilities, List<EntityUid> actions)
+    {
         var now = _timing.CurTime;
-        foreach (var action in worn.Actions)
+        foreach (var action in actions)
         {
             if (MetaData(action).EntityPrototype?.ID is { } id
-                && ent.Comp.Ready.TryGetValue(id, out var ready)
+                && abilities.Ready.TryGetValue(id, out var ready)
                 && ready > now)
                 _actions.SetCooldown(action, now, ready);
         }
+    }
+
+    /// <summary>
+    /// Puts <see cref="WGProteanAbilitiesComponent.DriverActions"/> on the body the Protean drives, on the cooldowns they
+    /// had. A dead body's hands don't work, but it is the Protean that does this, not the body.
+    /// </summary>
+    private void OnDriving(Entity<WGProteanAbilitiesComponent> ent, ref WGProteanDrivingEvent args)
+    {
+        if (!TryComp(args.Host, out WGProteanControlledComponent? driven))
+            return;
+
+        foreach (var proto in ent.Comp.DriverActions)
+        {
+            EntityUid? action = null;
+            if (!_actions.AddAction(args.Host, ref action, out var data, proto) || action is not { } added)
+                continue;
+
+            data.CheckConsciousness = false;
+            Dirty(added, data);
+            driven.DriverActions.Add(added);
+        }
+
+        ShowCooldowns(ent.Comp, driven.DriverActions);
+    }
+
+    private void OnDriverKnit(Entity<WGProteanControlledComponent> ent, ref WGProteanKnitActionEvent args)
+    {
+        if (TryComp(ent.Comp.Protean, out WGProteanWornComponent? worn))
+            OnKnit((ent.Comp.Protean, worn), ref args);
+    }
+
+    private void OnDriverDraw(Entity<WGProteanControlledComponent> ent, ref WGProteanDrawActionEvent args)
+    {
+        if (TryComp(ent.Comp.Protean, out WGProteanWornComponent? worn))
+            OnDraw((ent.Comp.Protean, worn), ref args);
     }
 
     /// <summary>
@@ -147,21 +189,25 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
 
         if (_nanomass.GetMass(ent) < cost)
         {
-            _popup.PopupEntity(Loc.GetString("wg-protean-not-enough"), ent.Comp.Host, ent);
+            _popup.PopupEntity(Loc.GetString("wg-protean-not-enough"), ent.Comp.Host, _seats.Seat(ent));
             return false;
         }
 
         _nanomass.SpendMass(ent.Owner, cost);
-        StartCooldown(abilities, action, cooldown);
+        StartCooldown(ent, abilities, action, cooldown);
         return true;
     }
 
-    private void StartCooldown(WGProteanAbilitiesComponent abilities, EntityUid action, TimeSpan cooldown)
+    private void StartCooldown(Entity<WGProteanWornComponent> ent, WGProteanAbilitiesComponent abilities, EntityUid action, TimeSpan cooldown)
     {
         var now = _timing.CurTime;
         if (MetaData(action).EntityPrototype?.ID is { } id)
             abilities.Ready[id] = now + cooldown;
         _actions.SetCooldown(action, now, now + cooldown);
+
+        // Used from the body it drives, the Protean's own copy waits with it.
+        if (!ent.Comp.Actions.Contains(action))
+            ShowCooldowns(abilities, ent.Comp.Actions);
     }
 
     private void Refund(EntityUid protean, float cost)
@@ -448,7 +494,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
 
         args.Handled = true;
         _nanomass.SpendMass(ent.Owner, share);
-        StartCooldown(abilities, args.Action, abilities.FetchCooldown);
+        StartCooldown(ent, abilities, args.Action, abilities.FetchCooldown);
 
         var blob = Spawn(abilities.Fetcher, Transform(host).Coordinates);
         var fetch = EnsureComp<WGProteanFetchComponent>(blob);
@@ -532,7 +578,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
         var host = ent.Comp.Host;
         if (!HasComp<WoundHostComponent>(host))
         {
-            _popup.PopupEntity(Loc.GetString("wg-protean-knit-nothing"), host, ent);
+            _popup.PopupEntity(Loc.GetString("wg-protean-knit-nothing"), host, _seats.Seat(ent));
             return;
         }
 
@@ -570,7 +616,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
         if (!TryComp(host, out WoundHostComponent? woundHost)
             || _embedded.FindEmbeddedWound(host, null, true) is not { } wound)
         {
-            _popup.PopupEntity(Loc.GetString("wg-protean-draw-nothing"), host, ent);
+            _popup.PopupEntity(Loc.GetString("wg-protean-draw-nothing"), host, _seats.Seat(ent));
             return;
         }
 

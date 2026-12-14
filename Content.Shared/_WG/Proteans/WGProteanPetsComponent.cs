@@ -40,6 +40,10 @@ public sealed partial class WGProteanPetsComponent : Component
     [DataField]
     public List<EntProtoId> Actions = new() { "ActionWGProteanPetSplit", "ActionWGProteanPetRecall", "ActionWGProteanPetFocus" };
 
+    /// <summary>The one of <see cref="Actions"/> on the bar only while no pet is out; the others are only while one is.</summary>
+    [DataField]
+    public EntProtoId SplitAction = "ActionWGProteanPetSplit";
+
     [DataField]
     public List<EntityUid> ActionEntities = new();
 
@@ -60,7 +64,7 @@ public sealed partial class WGProteanPetsComponent : Component
 [RegisterComponent, NetworkedComponent, AutoGenerateComponentState(true)]
 public sealed partial class WGProteanPetComponent : Component
 {
-    [DataField]
+    [DataField, AutoNetworkedField]
     public EntityUid Protean;
 
     /// <summary>The Protean's accent colour, which tints the pet.</summary>

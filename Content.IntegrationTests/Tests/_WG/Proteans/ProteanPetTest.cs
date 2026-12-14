@@ -2,9 +2,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Content.Server._WG.Proteans;
+using Content.Server.Atmos.Components;
 using Content.Server.Atmos.EntitySystems;
 using Content.Server.Speech;
 using Content.Shared._WG.Proteans;
+using Content.Shared.Actions;
+using Content.Shared.Alert;
 using Content.Shared.Atmos;
 using Content.Shared.Clumsy;
 using Content.Shared.Damage;
@@ -118,6 +121,106 @@ public sealed class ProteanPetTest
             Assert.That(nanomass.GetMass(mob), Is.LessThan(100f - PetMass), "the pet costs upkeep while it is out");
         });
 
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Split off pet is on the bar only while no pet is out; recalling and focusing only while one is.</summary>
+    [Test]
+    public async Task BarTest([Values] bool destroyed)
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var pets = entities.System<WGProteanPetSystem>();
+        var (mob, _) = await Spawn(pair);
+
+        string[] Bar() => entities.System<SharedActionsSystem>().GetActions(mob)
+            .Select(a => entities.GetComponent<MetaDataComponent>(a.Id).EntityPrototype?.ID)
+            .Where(id => id?.StartsWith("ActionWGProteanPet") == true)
+            .ToArray();
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(Bar(), Is.EquivalentTo(new[] { "ActionWGProteanPetSplit" }));
+            var pet = Split(entities, mob);
+            Assert.That(Bar(), Is.EquivalentTo(new[] { "ActionWGProteanPetRecall", "ActionWGProteanPetFocus" }));
+            if (destroyed)
+                Hit(entities, server.ProtoMan, pet, 20f);
+            else
+                pets.Dissolve((pet, entities.GetComponent<WGProteanPetComponent>(pet)), true);
+        });
+
+        await pair.RunTicksSync(5);
+        await server.WaitAssertion(() => Assert.That(Bar(), Is.EquivalentTo(new[] { "ActionWGProteanPetSplit" })));
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// A player focused on the pet sees their gauge on it and is told there when their own body is hurt; back in the body,
+    /// the pet has no gauge. Running thin brings them home and tells them why.
+    /// </summary>
+    [Test]
+    public async Task FocusedWarningsTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var alerts = entities.System<AlertsSystem>();
+        var pets = entities.System<WGProteanPetSystem>();
+        var minds = entities.System<SharedMindSystem>();
+        var loc = server.ResolveDependency<ILocalizationManager>();
+        var popups = pair.Client.System<ProteanPopupProbeSystem>();
+        var (mob, _) = await Spawn(pair);
+        EntityUid mindId = default, pet = default;
+
+        bool Gauge(EntityUid uid) => alerts.IsShowingAlert(uid, "WGProteanMass") || alerts.IsShowingAlert(uid, "WGProteanMassLow");
+
+        async Task AssertTold(string key, EntityUid over)
+        {
+            await pair.RunTicksSync(10);
+            await pair.Client.WaitAssertion(() =>
+                Assert.That(popups.Received, Does.Contain((loc.GetString(key), entities.GetNetEntity(over))),
+                    $"{key}. Received: {string.Join(" | ", popups.Received.Select(p => p.Message))}"));
+        }
+
+        await pair.Client.WaitPost(popups.Start);
+        await server.WaitAssertion(() =>
+        {
+            mindId = minds.GetOrCreateMind(pair.Player!.UserId);
+            minds.TransferTo(mindId, mob);
+            entities.System<SharedGodmodeSystem>().DisableGodmode(mob);
+            // A new test map's pressure hurts for a moment, which would use up the one warning in five seconds.
+            entities.RemoveComponent<BarotraumaComponent>(mob);
+            pet = Split(entities, mob);
+            Assert.That(Gauge(pet), Is.False, "nobody is in the pet yet");
+            Assert.That(pets.TryFocus((mob, entities.GetComponent<WGProteanPetsComponent>(mob))));
+            Assert.That(Gauge(pet), "the gauge should come with the player");
+        });
+        await server.WaitPost(() => Hit(entities, server.ProtoMan, mob, 5f));
+        await AssertTold("wg-protean-away-hurt", pet);
+
+        await server.WaitAssertion(() =>
+        {
+            pets.Unfocus((pet, entities.GetComponent<WGProteanPetComponent>(pet)));
+            Assert.That(Gauge(pet), Is.False, "the gauge goes back with the player");
+            Assert.That(Gauge(mob));
+            entities.DeleteEntity(pet);
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            pet = Split(entities, mob);
+            Assert.That(pets.TryFocus((mob, entities.GetComponent<WGProteanPetsComponent>(mob))));
+            entities.System<WGNanomassSystem>().SetMass(mob, 3f);
+        });
+        await AssertTold("wg-protean-mass-starving", pet);
+        await pair.RunSeconds(1.5f);
+        await server.WaitAssertion(() => Assert.That(pair.Player!.AttachedEntity, Is.EqualTo(mob)));
+        await AssertTold("wg-protean-pet-thin", mob);
+
+        await pair.Client.WaitPost(popups.Stop);
+        await server.WaitPost(() => minds.TransferTo(mindId, null, createGhost: false));
         await pair.CleanReturnAsync();
     }
 

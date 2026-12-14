@@ -47,6 +47,7 @@ public sealed class WGProteanPetSystem : EntitySystem
     [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private WGNanomassSystem _nanomass = default!;
+    [Dependency] private WGProteanWornSystem _worn = default!;
 
     private const string FollowCloseRange = "FollowCloseRange";
     private const string FollowRange = "FollowRange";
@@ -80,6 +81,32 @@ public sealed class WGProteanPetSystem : EntitySystem
             EntityUid? action = null;
             if (_actions.AddAction(ent, ref action, proto) && action is { } added)
                 ent.Comp.ActionEntities.Add(added);
+        }
+
+        ShowActions(ent);
+    }
+
+    /// <summary>Keeps splitting off a pet on the bar only while none is out, and the rest only while one is.</summary>
+    private void ShowActions(Entity<WGProteanPetsComponent> ent)
+    {
+        if (TerminatingOrDeleted(ent))
+            return;
+
+        var isOut = GetPet(ent, ent.Comp) != null;
+        foreach (var action in ent.Comp.ActionEntities)
+        {
+            if (!_actions.TryGetActionData(action, out var data))
+                continue;
+
+            var splits = Prototype(action)?.ID == ent.Comp.SplitAction.Id;
+            var shown = splits != isOut;
+            if (shown == (data.AttachedEntity == ent.Owner))
+                continue;
+
+            if (shown)
+                _actions.AddActionDirect(ent, action, action: data);
+            else
+                _actions.RemoveAction(ent, action, action: data);
         }
     }
 
@@ -148,8 +175,9 @@ public sealed class WGProteanPetSystem : EntitySystem
             _nanomass.SpendMass(protean, pets.Upkeep * (float) pets.UpkeepInterval.TotalSeconds);
             if (TryComp(protean, out WGNanomassComponent? nanomass) && nanomass.Thin)
             {
-                _popup.PopupEntity(Loc.GetString("wg-protean-pet-thin"), protean, protean, PopupType.MediumCaution);
+                // A player focused on the pet is back in the body before they're told.
                 Dissolve(ent, true);
+                _popup.PopupEntity(Loc.GetString("wg-protean-pet-thin"), protean, protean, PopupType.MediumCaution);
                 return;
             }
         }
@@ -199,6 +227,7 @@ public sealed class WGProteanPetSystem : EntitySystem
         pet.Accent = CompOrNull<WGProteanComponent>(ent)?.Accent ?? WGProteanComponent.DefaultAccent;
         Dirty(uid, pet);
         ent.Comp.Pet = uid;
+        ShowActions(ent);
 
         _actions.AddAction(uid, ref pet.ReturnActionEntity, ent.Comp.ReturnAction);
         _actions.AddAction(uid, ref pet.SpeechActionEntity, ent.Comp.SpeechAction);
@@ -265,12 +294,20 @@ public sealed class WGProteanPetSystem : EntitySystem
             }
         }
 
-        if (TryComp(protean, out WGProteanPetsComponent? pets) && pets.Pet == ent.Owner)
-            pets.Pet = null;
-
+        Forget(ent);
         DropAll(ent);
         _popup.PopupEntity(Loc.GetString("wg-protean-pet-dissolve"), ent, PopupType.Small);
         QueueDel(ent);
+    }
+
+    /// <summary>The Protean no longer has this pet.</summary>
+    private void Forget(Entity<WGProteanPetComponent> ent)
+    {
+        if (!TryComp(ent.Comp.Protean, out WGProteanPetsComponent? pets) || pets.Pet != ent.Owner)
+            return;
+
+        pets.Pet = null;
+        ShowActions((ent.Comp.Protean, pets));
     }
 
     private void OnFocus(Entity<WGProteanPetsComponent> ent, ref WGProteanPetFocusActionEvent args)
@@ -370,12 +407,17 @@ public sealed class WGProteanPetSystem : EntitySystem
         if (!TerminatingOrDeleted(ent.Comp.Protean) && _mind.TryGetMind(args.Player, out _, out var mind)
             && mind.OwnedEntity == ent.Comp.Protean)
             EnsureComp<WGProteanAwayComponent>(ent.Comp.Protean);
+
+        _nanomass.ShowGauge(ent.Comp.Protean);
+        _worn.ShowPetLine(ent.Comp.Protean);
     }
 
     /// <summary>Back in the body, or disconnected, in which case the body shows as SSD like any other.</summary>
     private void OnPetDetached(Entity<WGProteanPetComponent> ent, ref PlayerDetachedEvent args)
     {
         RemComp<WGProteanAwayComponent>(ent.Comp.Protean);
+        _nanomass.ClearGauge(ent.Comp.Protean, ent);
+        _worn.ShowPetLine(ent.Comp.Protean);
     }
 
     /// <summary>A collapsing Protean has no room for the pet: the player comes home first, and the pet spills.</summary>
@@ -395,8 +437,7 @@ public sealed class WGProteanPetSystem : EntitySystem
     private void OnPetTerminating(Entity<WGProteanPetComponent> ent, ref EntityTerminatingEvent args)
     {
         Unfocus(ent);
-        if (TryComp(ent.Comp.Protean, out WGProteanPetsComponent? pets) && pets.Pet == ent.Owner)
-            pets.Pet = null;
+        Forget(ent);
 
         var coords = _transform.GetMoverCoordinates(ent);
         if (TerminatingOrDeleted(coords.EntityId))

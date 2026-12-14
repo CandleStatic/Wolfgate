@@ -92,7 +92,7 @@ wg-protean-recharger-refuse = The charger does nothing for you. You run on mater
 ## Worn
 wg-protean-offer-verb = Offer yourself as a suit
 wg-protean-offer-title = A Protean offers itself
-wg-protean-offer-body = { $name } offers to be worn as your suit. They will ride on you, see what you see, and can run their own modules. They can leave whenever they choose.
+wg-protean-offer-body = { $name } offers to be worn as your suit. They will ride on you, see what you see, and can run their own modules. They can leave whenever they choose. If you go down or fall asleep, they can move your body.
 wg-protean-offer-accept = Wear them
 wg-protean-offer-decline = No
 wg-protean-worn-others = { $protean } pours over { $host } and settles into plates.
@@ -357,3 +357,12 @@ ent-ActionWGProteanTakeBack = { wg-protean-control-takeback-name }
     .desc = { wg-protean-control-takeback-desc }
 ent-WGProteanPassenger = yourself
     .desc = You, inside your own body, watching it move.
+
+## Driving and being worn, from the critique (draft, not yet seen by Moon)
+wg-protean-control-offer-thin = There isn't enough of { $protean } left to hold you up.
+wg-protean-control-offer-busy = { $protean } can't take hold of you right now.
+wg-protean-control-low = There isn't much of you left. You can't hold { $host } up much longer.
+wg-protean-control-not-yours = That isn't yours to answer. Only your host can.
+wg-protean-away-hurt = Something is hurting your own body.
+wg-protean-inside-hint-worn-host = Write + before a message to talk to the Protean you are wearing without anyone hearing.
+wg-protean-inside-hint-worn-protean = Write + before a message to talk to your host without anyone hearing.

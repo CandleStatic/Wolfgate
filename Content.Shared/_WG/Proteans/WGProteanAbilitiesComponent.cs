@@ -52,6 +52,10 @@ public sealed partial class WGProteanAbilitiesComponent : Component
     [DataField]
     public float HostDriftPerContact = 0.05f;
 
+    /// <summary>Worn actions the Protean keeps while it drives its host's body, so it can tend them without letting go.</summary>
+    [DataField]
+    public List<EntProtoId> DriverActions = new() { "ActionWGProteanKnit", "ActionWGProteanDraw" };
+
     /// <summary>When each action is ready again, by action prototype; game time.</summary>
     [DataField]
     public Dictionary<string, TimeSpan> Ready = new();
@@ -192,6 +196,10 @@ public sealed partial class WGProteanCellComponent : Component
 /// <summary>Raised on a Protean once it is worn and its worn actions are granted.</summary>
 [ByRefEvent]
 public readonly record struct WGProteanWornEvent(EntityUid Host);
+
+/// <summary>Raised on a Protean that has just taken hold of its host's body.</summary>
+[ByRefEvent]
+public readonly record struct WGProteanDrivingEvent(EntityUid Host);
 
 public sealed partial class WGProteanShotActionEvent : WorldTargetActionEvent;
 
