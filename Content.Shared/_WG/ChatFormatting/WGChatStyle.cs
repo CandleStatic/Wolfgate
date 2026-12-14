@@ -154,7 +154,8 @@ public static class WGChatStyle
         var moving = 0;
         for (var i = 0; i < words.Styles.Length; i++)
         {
-            if (!words.Styles[i].Moves || !char.IsWhiteSpace(words.Text[i]) && moving++ < letters)
+            // A space moves with the letters around it and doesn't count against the limit.
+            if (!words.Styles[i].Moves || char.IsWhiteSpace(words.Text[i]) || moving++ < letters)
                 continue;
 
             limited ??= (WGCharStyle[]) words.Styles.Clone();

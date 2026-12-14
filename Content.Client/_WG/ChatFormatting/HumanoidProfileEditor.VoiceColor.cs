@@ -33,9 +33,9 @@ public sealed partial class HumanoidProfileEditor
             _wgVoiceColorPicker.OnRemoved += () => SetVoiceColor(string.Empty);
         }
 
+        // A character with no voice colour starts the picker on white, not on the last character's.
         var colors = WGVoiceColor.Read(Profile.VoiceColor);
-        if (colors.Length > 0)
-            _wgVoiceColorPicker.SetColors(colors);
+        _wgVoiceColorPicker.SetColors(colors.Length > 0 ? colors : new[] { 0xFFFFFF });
 
         _wgVoiceColorPicker.OpenCentered();
     }

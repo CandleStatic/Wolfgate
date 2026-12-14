@@ -87,7 +87,9 @@ nothing that reads chat has to change. The owner left this choice to the builder
 `WGChatStyle` (Shared, pure, unit tested) parses typed text into plain words and a list of runs: start, length, colors,
 motion. The client uses the same parser for the composer's preview.
 
-It is applied at the entry of `ChatSystem.TrySendInGameICMessage`, after the length and rate checks and before
+Only a message a player sends is read for tags. What the game says again, through a recorder, a parrot or an echo, shows
+any tag as text, so it can't carry styling past a staff block. It is applied at the entry of
+`ChatSystem.TrySendInGameICMessage`, after the length and rate checks and before
 prefixes, capitals and punctuation, and in `SubtleSystem.TryPrepare`. A radio or language prefix works whether
 it is typed before the first tag or just inside it. A message with tags and no words is treated as empty.
 

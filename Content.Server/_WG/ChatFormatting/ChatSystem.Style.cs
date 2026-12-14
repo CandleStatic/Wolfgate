@@ -53,6 +53,8 @@ public sealed partial class ChatSystem
     /// <summary>
     /// Takes the style tags off <paramref name="message"/> and holds what they style until the scope is disposed, for
     /// <see cref="WgStyledSpeech"/>. The tags of a blocked player, or of anyone while styling is off, are only taken off.
+    /// Only a player's own message is read for tags: what a recorder, parrot or echo says again is words the game
+    /// heard, and a tag in it shows as text, so a blocked player can't get colours out through one.
     /// </summary>
     public WGStyleScope WgBeginStyle(EntityUid source, ref string message, ICommonSession? player = null, bool hideLog = false)
     {
@@ -62,12 +64,15 @@ public sealed partial class ChatSystem
         {
             words = repeated.Words.AlignTo(message);
         }
+        else if ((player ??= CompOrNull<ActorComponent>(source)?.PlayerSession) == null)
+        {
+            words = new WGStyledText(message);
+        }
         else
         {
             words = WGChatStyle.Parse(message);
             message = words.Text;
-            player ??= CompOrNull<ActorComponent>(source)?.PlayerSession;
-            if (!_configurationManager.GetCVar(WGChatStyleCVars.Enabled) || player != null && _wgStyleBlocks.IsBlocked(player.UserId))
+            if (!_configurationManager.GetCVar(WGChatStyleCVars.Enabled) || _wgStyleBlocks.IsBlocked(player.UserId))
                 words = new WGStyledText(message);
 
             words = WGChatStyle.LimitMotion(words, _configurationManager.GetCVar(WGChatStyleCVars.Motion)
@@ -75,7 +80,7 @@ public sealed partial class ChatSystem
                 : 0);
 
             // The other log lines have the words alone.
-            if (typed != message && player != null && !hideLog)
+            if (typed != message && !hideLog)
                 _adminLogger.Add(LogType.Chat, LogImpact.Low, $"Styled chat from {ToPrettyString(source):user}, as typed: {typed}");
         }
 
@@ -161,9 +166,19 @@ public sealed partial class ChatSystem
     /// <summary>As <see cref="WgStyledSpeech"/>, with the speaker's <paramref name="voice"/> colours where none were typed.</summary>
     private string WgVoicedSpeech(EntityUid source, string words, int[]? voice)
     {
-        return voice == null
-            ? WgStyledSpeech(source, words)
-            : WGChatEmphasis.Safe(WGChatStyle.Underlay(WgStyleFor(source, words), voice));
+        if (voice == null)
+            return WgStyledSpeech(source, words);
+
+        // Kept with the message's own markup, since a whisper makes it again for each listener.
+        if (_wgStyles.Count == 0 || _wgStyles[^1].Source != source)
+            return WGChatEmphasis.Safe(WGChatStyle.Underlay(new WGStyledText(words), voice));
+
+        var written = _wgStyles[^1].Written;
+        var key = ("\u0001" + words, false);
+        if (!written.TryGetValue(key, out var markup))
+            written[key] = markup = WGChatEmphasis.Safe(WGChatStyle.Underlay(WgStyleFor(source, words), voice));
+
+        return markup;
     }
 
     /// <summary>

@@ -1,3 +1,4 @@
+#nullable enable
 using System.Linq;
 using Content.Shared._WG.ChatFormatting;
 using NUnit.Framework;

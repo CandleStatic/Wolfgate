@@ -95,7 +95,9 @@ public sealed class WGChatStyleTest
         Assert.Multiple(() =>
         {
             Assert.That(limited.Styles![0].Motion, Is.EqualTo(WGMotion.Shake));
+            Assert.That(limited.Styles[1].Motion, Is.EqualTo(WGMotion.Shake), "A space moves with its words.");
             Assert.That(limited.Styles[2].Motion, Is.EqualTo(WGMotion.Shake), "A space doesn't count.");
+            Assert.That(limited.Styles[3].Motion, Is.EqualTo(WGMotion.Shake));
             Assert.That(limited.Styles[4], Is.EqualTo(Red), "Past the limit the colour stays and the motion goes.");
             Assert.That(limited.Styles[^1].Moves, Is.False);
             Assert.That(limited.Styles[^1].HasColor, Is.True, "A still rainbow keeps its colours.");
