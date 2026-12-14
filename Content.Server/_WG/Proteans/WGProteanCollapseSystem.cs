@@ -152,7 +152,7 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
         var line = Loc.GetString("wg-protean-reform-start", ("seconds", (int) seed.ReformTime.TotalSeconds));
         if (_nanomass.GetMass(ent) < seed.ReformMass)
         {
-            if (!hasPlayer || minutes <= 0f || now < ent.Comp.CollapsedAt + TimeSpan.FromMinutes(minutes))
+            if (!hasPlayer || minutes <= 0f || now < ent.Comp.CollapsedAt + ent.Comp.HeldFor + TimeSpan.FromMinutes(minutes))
                 return false;
 
             _nanomass.GatherSlurry(ent.Owner, _transform.GetMapCoordinates(ent.Comp.Seed), seed.GatherRange);
@@ -177,7 +177,6 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
             return;
 
         ent.Comp.HeldFor += held;
-        ent.Comp.CollapsedAt += held;
     }
 
     /// <summary>The player's alert: mass against what the seed needs, and a clock to gathering itself, then to standing up.</summary>
@@ -191,7 +190,11 @@ public sealed partial class WGProteanCollapseSystem : EntitySystem
         if (ent.Comp.ReformAt is { } at)
             clock = (at - seed.ReformTime, at);
         else if (minutes > 0f)
-            clock = (ent.Comp.CollapsedAt, ent.Comp.CollapsedAt + TimeSpan.FromMinutes(minutes));
+        {
+            // Both ends move while it is held, so the clock stands still.
+            var from = ent.Comp.CollapsedAt + ent.Comp.HeldFor;
+            clock = (from, from + TimeSpan.FromMinutes(minutes));
+        }
 
         var level = (short) Math.Clamp(_nanomass.GetMass(ent) / seed.ReformMass * 10f, 0f, 10f);
         _alerts.ShowAlert(ent, ent.Comp.Alert, level, clock);
