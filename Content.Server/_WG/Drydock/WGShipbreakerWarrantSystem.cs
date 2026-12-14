@@ -10,13 +10,14 @@ using Content.Shared.Database;
 using Content.Shared.Mobs;
 using Robust.Server.Player;
 using Robust.Shared.Player;
+using Robust.Shared.Timing;
 
 namespace Content.Server._WG.Drydock;
 
 /// <summary>
 /// Warrants on shipbreakers: posted on the bounty board's warrant list, raised by each further break, and paid to the
-/// players who hurt the wanted in person once they die, or collapse if they are a Protean. Withdrawn unpaid if the
-/// wanted's body is gone first.
+/// players who hurt the wanted in person once they die, or stay collapsed a while if they are a Protean. Withdrawn
+/// unpaid if the wanted's body is gone first.
 /// </summary>
 public sealed partial class WGShipbreakerWarrantSystem : EntitySystem
 {
@@ -26,6 +27,11 @@ public sealed partial class WGShipbreakerWarrantSystem : EntitySystem
     [Dependency] private IPlayerManager _players = default!;
     [Dependency] private IChatManager _chat = default!;
     [Dependency] private IAdminLogManager _adminLog = default!;
+    [Dependency] private IGameTiming _timing = default!;
+
+    private static readonly TimeSpan UpdateInterval = TimeSpan.FromSeconds(1);
+
+    private TimeSpan _nextUpdate;
 
     public override void Initialize()
     {
@@ -34,7 +40,6 @@ public sealed partial class WGShipbreakerWarrantSystem : EntitySystem
         SubscribeLocalEvent<WGShipbreakerWarrantComponent, BeforeDamageChangedEvent>(OnDamaged,
             before: [typeof(Content.Shared._Onyx.Wounds.WoundDamageRoutingSystem)]);
         SubscribeLocalEvent<WGShipbreakerWarrantComponent, MobStateChangedEvent>(OnMobStateChanged);
-        SubscribeLocalEvent<WGShipbreakerWarrantComponent, WGProteanCollapsingEvent>(OnProteanCollapsing);
         SubscribeLocalEvent<WGShipbreakerWarrantComponent, ComponentShutdown>(OnShutdown);
     }
 
@@ -89,10 +94,26 @@ public sealed partial class WGShipbreakerWarrantSystem : EntitySystem
             Pay(ent);
     }
 
-    /// <summary>A Protean never dies; collapsing into its seed is its death for the warrant.</summary>
-    private void OnProteanCollapsing(Entity<WGShipbreakerWarrantComponent> ent, ref WGProteanCollapsingEvent args)
+    /// <summary>
+    /// A Protean never dies; staying in its seed for <see cref="WGShipbreakerWarrantComponent.ProteanDownTime"/> is its
+    /// death for the warrant. One fed back up sooner is still wanted, and whoever hurt it keeps their claim.
+    /// </summary>
+    public override void Update(float frameTime)
     {
-        Pay(ent);
+        base.Update(frameTime);
+
+        var now = _timing.CurTime;
+        if (now < _nextUpdate)
+            return;
+
+        _nextUpdate = now + UpdateInterval;
+
+        var query = EntityQueryEnumerator<WGShipbreakerWarrantComponent, WGProteanDormantComponent>();
+        while (query.MoveNext(out var uid, out var warrant, out var dormant))
+        {
+            if (now >= dormant.CollapsedAt + warrant.ProteanDownTime)
+                Pay((uid, warrant));
+        }
     }
 
     /// <summary>Pays the warrant when the wanted dies, if anyone who hurt them can take it; otherwise it stands.</summary>

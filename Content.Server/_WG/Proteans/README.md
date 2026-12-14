@@ -20,7 +20,8 @@ What a Protean is now:
   that deletes items can take the player; one that falls down a chasm grows back where the body collapsed, or is
   lost if that place is gone. `WGProteanCollapsingEvent` is raised on the Protean before anything moves.
 - Killed: a Protean never dies, so a dormant one answers `GetCharactedDeadIcEvent` as dead (`WGProteanSystem`), which
-  completes kill objectives, and collapsing pays a shipbreaker warrant on it as dying would (`WGShipbreakerWarrantSystem`).
+  completes kill objectives at once. A shipbreaker warrant on it pays only after 5 minutes in the seed
+  (`WGShipbreakerWarrantSystem`); if it stands up first, the warrant and its hunters' claims stand.
 - Reform: at 40 mass (fed by anyone, over the 3 s feeding do-after) it rebuilds over 40 s, then spends 7 s Freshly
   reformed: slowed and taking double damage. Unfed, after `wg.protean.self_reform_minutes` (0 for never) it draws back
   the slurry within 2 tiles and rebuilds with whatever that comes to, so reforming never makes mass. It only rebuilds
@@ -75,6 +76,10 @@ What a Protean is now:
   police plates (`stunPlates`: Security, Head of Security). Plates change shots through `plateShots`: TSF's Volta
   superheats the heavy shot (18 Heat, 6 Blunt), the pirates' Rogue turns the spray into six 6 Blunt pellets. Use
   console opens a console the host stands at (1.5 m) for the Protean, to watch, fly or fire.
+  While its host's plates are out, the shots, whip, decoy and cell won't spend below `PlateReserve` (20 mass).
+- The same abilities unworn: the shots in `OwnShots` (steady), the whip, decoy and cell also act from the Protean's own
+  body at the same cost, through actions of their own (`OwnActions`, `ActionWGProteanOwn*`) that swap places with the
+  worn ones and share their cooldowns. Not in its seed, in another shape or inside something (`ActsFrom`).
 - Guns: a Protean fires light guns as anyone does. A heavy one (wielded in both hands, 3 mass a shot, or Large and up,
   1.5 a shot) kicks that mass loose as slurry, and one too thin to spare it can't fire (`SelfBeforeGunShotEvent`).
 - The Coda: a Protean feels 60% of the Drift it would (`WGDriftResistEvent`, raised by `WGLatticeSystem.Felt.cs`), and
@@ -131,9 +136,9 @@ Absorbing, feeding, collapsing and reforming go in the admin log as `WGProtean`.
 hardsuits) and `ProteanNanomassTest` (upkeep, absorbing and refusals, feeding, slurry, traces, EMP)
 `ProteanCollapseTest` (collapse, the collapsing event, reform, self-reform with and without a player, a lost seed, a
 seed down a chasm, the profile fields) `ProteanHarnessTest` (harness, weave, power, plates) `ProteanWornTest`
-(wearing, leaving, binding, contact, assists), `ProteanFormsTest` (puddle, seep, animals), `ProteanLockTest` (no
+(wearing, leaving, binding, contact, assists), `ProteanAbilitiesTest` (the worn abilities, the same unworn, the plate reserve), `ProteanFormsTest` (puddle, seep, animals), `ProteanLockTest` (no
 spawnable control unit, every one migrates, no gear hands one out) and `ProteanKilledTest` (a collapse completes a kill
-objective and pays a shipbreaker warrant).
+objective, and pays a shipbreaker warrant once it has stayed down).
 
 A new species makes `WolfmedRangeMapTest` fail until the range map is regenerated (`WolfmedRangeMapGenerator`,
 explicit, with `WOLFMED_RANGE_OUT` set).
