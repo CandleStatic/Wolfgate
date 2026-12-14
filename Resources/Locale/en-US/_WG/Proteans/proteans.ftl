@@ -198,6 +198,10 @@ ent-ActionWGProteanMimicObject = { wg-protean-mimic-object-name }
 ent-ActionWGProteanMimicAnimal = { wg-protean-mimic-animal-name }
     .desc = { wg-protean-mimic-animal-desc }
 
+## Shapes, from the critique (draft, not yet seen by Moon)
+wg-protean-shift-worn = You are on someone's back. Leave them first.
+wg-protean-mimic-break-given-away = You can't hold the copy. The shape is gone.
+
 ## Guide entries
 species-name-protean = Protean
 

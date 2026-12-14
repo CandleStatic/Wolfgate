@@ -67,10 +67,13 @@ What a Protean is now:
   to crawl vents and to seep under an adjacent door in 5 s (welded doors stop it, the door never opens). The body waits
   paused, so the form charges its upkeep, a sixteenth while a puddle; running thin gathers it back. A form that is
   eaten, recycled or deleted brings the body back where it was, with the mind, and collapses it into its seed.
+  Damage goes in and out by share: a shape at what takes it down equals the body at 75, and only what changed while in
+  the shape comes back, so changing heals nothing (`CarryInto`, `CarryBack`; the polymorphs transfer none themselves).
+  An animal shape loses its breath, hunger and thirst and feels no low pressure or cold, as the body doesn't.
   Animals: ten small mobs through polymorph, picked on the harness's radial menu. Objects: the chameleon projector's
   disguise, through a hidden `WGProteanMimicProjector` spawned into a container on the Protean, so breaking a copy
   removes only the copy's own actions; never a person, not from inside a container, its surface crawls on close
-  examine, and a touch or hit breaks it and staggers the Protean. A change that would be refused costs nothing.
+  examine, and a touch, damage, or an attack, shot or throw of its own breaks it and staggers the Protean. A change that would be refused costs nothing.
 - Synthetic and locked there: `biotypeLocked` on the species makes `WGBiotypeRules.Resolve` ignore a stored Organic,
   and the creator greys out the other button.
 - Nanomass is the charge of the seed's battery (0 to 100). `WGNanomassSystem` spends it on upkeep (a full load
@@ -112,7 +115,7 @@ hardsuits) and `ProteanNanomassTest` (upkeep, absorbing and refusals, feeding, s
 `ProteanCollapseTest` (collapse, the collapsing event, reform, self-reform with and without a player, a lost seed, a
 seed down a chasm, the profile fields) `ProteanHarnessTest` (harness, weave, power, plates) `ProteanWornTest`
 (wearing, leaving, climbing out, binding, stripping, asking, feeding through the harness, warnings, contact, assists)
-and `ProteanFormsTest` (puddle, seep, animals).
+and `ProteanFormsTest` (puddle, seep, animals and what they don't feel, damage carried, what breaks a copy).
 
 A new species makes `WolfmedRangeMapTest` fail until the range map is regenerated (`WolfmedRangeMapGenerator`,
 explicit, with `WOLFMED_RANGE_OUT` set).
