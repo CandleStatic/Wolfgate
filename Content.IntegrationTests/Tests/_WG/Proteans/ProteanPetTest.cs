@@ -270,7 +270,12 @@ public sealed class ProteanPetTest
         await server.WaitAssertion(() =>
         {
             slurry = entities.EntityQuery<WGProteanSlurryComponent>().Sum(s => s.Mass);
+            var nanomass = entities.System<WGNanomassSystem>();
+            var full = nanomass.GetMass(mob);
             pet = Split(entities, mob);
+
+            // Full again, so the Protean doesn't draw the spill at its feet straight back.
+            nanomass.SetMass(mob, full);
             Hit(entities, server.ProtoMan, pet, 20f);
         });
 

@@ -36,6 +36,18 @@ public sealed partial class WGProteanWornComponent : Component
     [DataField]
     public List<EntityUid> Actions = new();
 
+    /// <summary>How long climbing out of a bag takes the Protean, set while being worn has taken that ability away.</summary>
+    [DataField]
+    public float? ResistTime;
+
+    /// <summary>The host has been told the Protean is low on mass; cleared once it isn't.</summary>
+    [DataField]
+    public bool ToldLow;
+
+    /// <summary>The host has been told the Protean runs thin; cleared once it doesn't.</summary>
+    [DataField]
+    public bool ToldThin;
+
     [DataField]
     public WGProteanLine Line = new();
 }
@@ -72,15 +84,17 @@ public sealed partial class WGProteanHostComponent : Component
     public WGProteanLine Line = new();
 }
 
-/// <summary>On a host while a worn Protean's assist runs.</summary>
+/// <summary>On a host while any of a worn Protean's assists runs; the movement one may run beside either of the others.</summary>
 [RegisterComponent, NetworkedComponent, AutoGenerateComponentState, AutoGenerateComponentPause]
 public sealed partial class WGProteanAssistComponent : Component
 {
+    /// <summary>The medical or construction assist, if one is switched on.</summary>
     [DataField, AutoNetworkedField]
-    public WGProteanAssist Kind;
+    public WGProteanAssist? Held;
 
+    /// <summary>When the movement assist ends, while it runs.</summary>
     [DataField, AutoNetworkedField, AutoPausedField]
-    public TimeSpan Until;
+    public TimeSpan? MovingUntil;
 }
 
 [Serializable, NetSerializable]
@@ -95,13 +109,21 @@ public enum WGProteanAssist : byte
 [RegisterComponent, AutoGenerateComponentPause]
 public sealed partial class WGProteanWearableComponent : Component
 {
-    /// <summary>When the assists are ready again; kept here so leaving and re-wearing doesn't reset it.</summary>
+    /// <summary>When the movement assist is ready again; kept here so leaving and re-wearing doesn't reset it.</summary>
     [DataField, AutoPausedField]
     public TimeSpan NextAssist;
 
-    /// <summary>How long tearing a bound Protean free takes.</summary>
+    /// <summary>How long tearing a bound Protean free takes, for its host or for someone taking it off them.</summary>
     [DataField]
     public TimeSpan TearTime = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long after a no the same question can't be put to the same person.</summary>
+    [DataField]
+    public TimeSpan AskAgainDelay = TimeSpan.FromSeconds(30);
+
+    /// <summary>The host is warned when the Protean falls below this much mass.</summary>
+    [DataField]
+    public float HostWarnMass = 25f;
 
     /// <summary>The host's toggle that stops them tearing a bound Protean free.</summary>
     [DataField]
@@ -115,9 +137,13 @@ public sealed partial class WGProteanWearableComponent : Component
     [DataField]
     public float ContactSeal = 0.06f;
 
-    /// <summary>The three assists share this cooldown.</summary>
+    /// <summary>The movement assist's cooldown; the other two are switched on and off.</summary>
     [DataField]
     public TimeSpan AssistCooldown = TimeSpan.FromSeconds(60);
+
+    /// <summary>Mass a second while the medical or construction assist is on.</summary>
+    [DataField]
+    public float AssistUpkeep = 0.05f;
 
     [DataField]
     public TimeSpan MovementTime = TimeSpan.FromSeconds(7);
@@ -125,15 +151,9 @@ public sealed partial class WGProteanWearableComponent : Component
     [DataField]
     public float MovementSpeed = 1.4f;
 
-    [DataField]
-    public TimeSpan MedicalTime = TimeSpan.FromSeconds(60);
-
     /// <summary>Multiplies how long treating and carrying take.</summary>
     [DataField]
     public float MedicalDelay = 0.65f;
-
-    [DataField]
-    public TimeSpan ConstructionTime = TimeSpan.FromSeconds(60);
 
     /// <summary>How much faster tools work.</summary>
     [DataField]

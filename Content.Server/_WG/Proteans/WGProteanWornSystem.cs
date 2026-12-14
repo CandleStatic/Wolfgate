@@ -2,7 +2,7 @@ using System.Linq;
 using Content.Server.Atmos.EntitySystems;
 using Content.Server.EUI;
 using Content.Server.Mind;
-using Content.Shared._Common.Consent;
+using Content.Server.Resist;
 using Content.Shared._WG.Modsuits;
 using Content.Shared._WG.Modsuits.Components;
 using Content.Shared._WG.Modsuits.Modules;
@@ -12,9 +12,9 @@ using Content.Shared.Actions;
 using Content.Shared.Administration.Logs;
 using Content.Shared.Database;
 using Content.Shared.DoAfter;
+using Content.Shared.Examine;
 using Content.Shared.IdentityManagement;
 using Content.Shared.Interaction;
-using Content.Shared.Interaction.Events;
 using Content.Shared.Inventory;
 using Content.Shared.Inventory.Events;
 using Content.Shared.Mind.Components;
@@ -24,6 +24,7 @@ using Content.Shared.Movement.Systems;
 using Content.Shared.Popups;
 using Content.Shared.Storage;
 using Content.Shared.Storage.EntitySystems;
+using Content.Shared.Tag;
 using Content.Shared.Verbs;
 using Robust.Shared.Containers;
 using Robust.Shared.Player;
@@ -50,7 +51,6 @@ public sealed partial class WGProteanWornSystem : EntitySystem
     [Dependency] private ModSuitSystem _modSuit = default!;
     [Dependency] private MovementSpeedModifierSystem _speed = default!;
     [Dependency] private SharedActionsSystem _actions = default!;
-    [Dependency] private SharedConsentSystem _consent = default!;
     [Dependency] private SharedContainerSystem _container = default!;
     [Dependency] private SharedDoAfterSystem _doAfter = default!;
     [Dependency] private SharedInteractionSystem _interaction = default!;
@@ -59,10 +59,12 @@ public sealed partial class WGProteanWornSystem : EntitySystem
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private SharedUserInterfaceSystem _ui = default!;
     [Dependency] private StatusEffectsSystem _status = default!;
+    [Dependency] private TagSystem _tags = default!;
     [Dependency] private WGNanomassSystem _nanomass = default!;
     [Dependency] private WGProteanControlledSystem _controlled = default!;
     [Dependency] private WGProteanHarnessSystem _harness = default!;
     [Dependency] private WGProteanSeatSystem _seats = default!;
+    [Dependency] private WGProteanSystem _protean = default!;
 
     private static readonly TimeSpan ContactInterval = TimeSpan.FromSeconds(1);
     private TimeSpan _nextContact;
@@ -72,6 +74,9 @@ public sealed partial class WGProteanWornSystem : EntitySystem
 
     /// <summary>The yes or no window each Protean has open, offer or binding.</summary>
     private readonly Dictionary<EntityUid, WGProteanAskEui> _asks = new();
+
+    /// <summary>When someone who was told no may put the same question, by its title, to the same one again.</summary>
+    private readonly Dictionary<(EntityUid Asker, EntityUid Asked, string Title), TimeSpan> _refused = new();
 
     /// <summary>The last one to try taking something off a host, for the admin log.</summary>
     private (EntityUid Host, EntityUid Actor, GameTick Tick)? _lastUnequip;
@@ -86,6 +91,7 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         SubscribeLocalEvent<WGProteanWornComponent, WGProteanSuitActionEvent>(OnSuitAction);
         SubscribeLocalEvent<WGProteanWornComponent, WGProteanAssistActionEvent>(OnAssistAction);
         SubscribeLocalEvent<WGProteanWornComponent, WGProteanCollapsingEvent>(OnCollapsing);
+        SubscribeLocalEvent<WGProteanWornComponent, WGProteanSlackEvent>(OnWornSlack);
         SubscribeLocalEvent<WGProteanWornComponent, PlayerDetachedEvent>(OnWornDetached);
         // Before minds react to the deletion, so a Protean driving its host is back in its own body first.
         SubscribeLocalEvent<WGProteanWornComponent, EntityTerminatingEvent>(OnWornTerminating, before: new[] { typeof(MindSystem) });
@@ -96,14 +102,17 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         SubscribeLocalEvent<WGProteanHarnessComponent, EntityTerminatingEvent>(OnHarnessTerminating, before: new[] { typeof(MindSystem) });
         SubscribeLocalEvent<WGProteanHostComponent, IsUnequippingAttemptEvent>(OnHostUnequipAttempt);
         SubscribeLocalEvent<WGProteanHostComponent, DidUnequipEvent>(OnHostUnequipped);
+        SubscribeLocalEvent<WGProteanHostComponent, ExaminedEvent>(OnHostExamined);
+        SubscribeLocalEvent<WGProteanHarnessComponent, ExaminedEvent>(OnHarnessExamined);
         SubscribeLocalEvent<WGProteanHarnessComponent, GetVerbsEvent<Verb>>(OnHarnessVerbs);
         SubscribeLocalEvent<WGProteanHarnessComponent, GetVerbsEvent<ActivationVerb>>(OnRiderStorageVerb);
         SubscribeLocalEvent<WGProteanWornComponent, AtmosExposedGetAirEvent>(OnWornAir);
-        SubscribeLocalEvent<WGProteanHarnessComponent, InteractUsingEvent>(OnHostFeeds);
+        SubscribeLocalEvent<WGProteanHarnessComponent, GetVerbsEvent<InteractionVerb>>(OnFeedVerb);
+        // Before storage, which would otherwise take the material into the harness instead.
+        SubscribeLocalEvent<WGProteanHarnessComponent, InteractUsingEvent>(OnHostFeeds, before: new[] { typeof(SharedStorageSystem) });
         SubscribeLocalEvent<WGProteanHarnessComponent, ModSuitOperatorEvent>(OnOperator);
         SubscribeLocalEvent<WGProteanHostComponent, WGProteanTearDoAfterEvent>(OnTorn);
         SubscribeLocalEvent<WGProteanAssistComponent, RefreshMovementSpeedModifiersEvent>(OnAssistSpeed);
-        SubscribeLocalEvent<WGProteanAssistComponent, InteractionAttemptEvent>(OnAssistInteract);
         SubscribeLocalEvent<WGProteanAssistComponent, WGHealingDelayEvent>(OnAssistHealing);
         SubscribeLocalEvent<WGProteanAssistComponent, ModifyCarryDurationEvent>(OnAssistCarry);
         SubscribeLocalEvent<WGProteanAssistComponent, Content.Shared._WG.ArmorSpecialization.WGToolSpeedEvent>(OnAssistTools);
@@ -119,14 +128,13 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         var ended = new List<EntityUid>();
         while (assists.MoveNext(out var uid, out var assist))
         {
-            if (now >= assist.Until)
+            if (now >= assist.MovingUntil)
                 ended.Add(uid);
         }
 
         foreach (var uid in ended)
         {
-            RemComp<WGProteanAssistComponent>(uid);
-            _speed.RefreshMovementSpeedModifiers(uid);
+            EndMovementAssist(uid);
         }
 
         if (_taken.Count > 0)
@@ -151,6 +159,9 @@ public sealed partial class WGProteanWornSystem : EntitySystem
             if (harness.Protean is not { } protean || !TryComp(protean, out WGProteanWearableComponent? wearable))
                 continue;
 
+            if (TryComp(protean, out WGProteanWornComponent? worn))
+                UpdateWorn((protean, worn), wearable);
+
             var contact = Contact((uid, suit));
             _modSuit.SetBodyStepMultiplier((uid, suit), 1f - wearable.ContactSeal * contact);
             if (harness.Contact == contact && harness.ContactSaving == wearable.ContactSaving)
@@ -160,6 +171,24 @@ public sealed partial class WGProteanWornSystem : EntitySystem
             harness.ContactSaving = wearable.ContactSaving;
             Dirty(uid, harness);
         }
+    }
+
+    /// <summary>What a worn Protean pays for an assist that is on, and the host's one warning as it runs low.</summary>
+    private void UpdateWorn(Entity<WGProteanWornComponent> ent, WGProteanWearableComponent wearable)
+    {
+        if (!TryComp(ent, out WGNanomassComponent? nanomass))
+            return;
+
+        if (TryComp(ent.Comp.Host, out WGProteanAssistComponent? assist) && assist.Held != null)
+            _nanomass.SpendMass((ent.Owner, nanomass), wearable.AssistUpkeep * (float) ContactInterval.TotalSeconds);
+
+        if (!nanomass.Thin)
+            ent.Comp.ToldThin = false;
+
+        var low = _nanomass.GetMass(ent) < wearable.HostWarnMass;
+        if (low && !ent.Comp.ToldLow && !nanomass.Thin)
+            _popup.PopupEntity(Loc.GetString("wg-protean-host-low"), ent.Comp.Host, ent.Comp.Host, PopupType.MediumCaution);
+        ent.Comp.ToldLow = low;
     }
 
     /// <summary>
@@ -184,6 +213,21 @@ public sealed partial class WGProteanWornSystem : EntitySystem
             contact++;
 
         return contact;
+    }
+
+    /// <summary>Contact shows to the two it concerns: on the harness to either, and on the host to the Protean, which can't see its harness.</summary>
+    private void OnHarnessExamined(Entity<WGProteanHarnessComponent> ent, ref ExaminedEvent args)
+    {
+        if (ent.Comp.Protean is { } protean && HasComp<WGProteanWornComponent>(protean)
+            && (args.Examiner == protean || args.Examiner == ent.Comp.Host))
+            args.PushMarkup(Loc.GetString("wg-protean-contact", ("count", ent.Comp.Contact)));
+    }
+
+    private void OnHostExamined(Entity<WGProteanHostComponent> ent, ref ExaminedEvent args)
+    {
+        if (args.Examiner == ent.Comp.Protean && TryComp(args.Examiner, out WGProteanWornComponent? worn)
+            && TryComp(worn.Harness, out WGProteanHarnessComponent? harness))
+            args.PushMarkup(Loc.GetString("wg-protean-contact", ("count", harness.Contact)));
     }
 
     private void OnOfferVerb(Entity<WGProteanWearableComponent> ent, ref GetVerbsEvent<InnateVerb> args)
@@ -264,17 +308,33 @@ public sealed partial class WGProteanWornSystem : EntitySystem
             Loc.GetString("wg-protean-offer-decline"),
             accepted =>
             {
-                if (accepted && Exists(protean) && Exists(host) && _interaction.InRangeUnobstructed(protean, host))
+                if (accepted)
                     TryWear(protean, host);
-            });
+            },
+            () => _interaction.InRangeUnobstructed(protean, host) ? OfferRefusal(protean, host) : "wg-protean-offer-too-far");
     }
 
-    /// <summary>Puts a yes or no to someone for the Protean; it can have only one waiting at a time.</summary>
-    private bool TryAsk(EntityUid protean, ICommonSession session, string title, string body, string accept, string decline, Action<bool> answered)
+    /// <summary>
+    /// Puts a yes or no to someone for the Protean; it can have only one waiting at a time. Whoever asked is told the
+    /// answer: the Protean, or its host when the question is put to the Protean. A no can't be asked again for
+    /// <see cref="WGProteanWearableComponent.AskAgainDelay"/>. <paramref name="tooLate"/> gives a line to tell them
+    /// instead when a yes no longer holds, and then nothing else happens.
+    /// </summary>
+    private bool TryAsk(EntityUid protean, ICommonSession session, string title, string body, string accept, string decline, Action<bool> answered,
+        Func<LocId?>? tooLate = null)
     {
+        var asked = session.AttachedEntity ?? EntityUid.Invalid;
+        var asker = asked == protean && TryComp(protean, out WGProteanWornComponent? worn) ? worn.Host : protean;
         if (OpenAsk(protean) != null)
         {
-            _popup.PopupEntity(Loc.GetString("wg-protean-ask-pending"), protean, protean);
+            _popup.PopupEntity(Loc.GetString("wg-protean-ask-pending"), asker, asker);
+            return false;
+        }
+
+        var question = (asker, asked, title);
+        if (_refused.TryGetValue(question, out var again) && again > _timing.CurTime)
+        {
+            _popup.PopupEntity(Loc.GetString("wg-protean-ask-wait", ("seconds", (int) Math.Ceiling((again - _timing.CurTime).TotalSeconds))), asker, asker);
             return false;
         }
 
@@ -283,11 +343,34 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         {
             if (_asks.TryGetValue(protean, out var open) && open == eui)
                 _asks.Remove(protean);
-            answered(accepted);
+            if (TerminatingOrDeleted(protean) || TerminatingOrDeleted(asker) || TerminatingOrDeleted(asked))
+                return;
+
+            var late = accepted ? tooLate?.Invoke() : null;
+            var line = late is { } told
+                ? Loc.GetString(told)
+                : Loc.GetString(accepted ? "wg-protean-ask-yes" : "wg-protean-ask-no", ("name", Identity.Entity(asked, EntityManager)));
+            _popup.PopupEntity(line, asker, asker, PopupType.Medium);
+            if (!accepted)
+                Refused(question, CompOrNull<WGProteanWearableComponent>(protean)?.AskAgainDelay ?? TimeSpan.Zero);
+            if (late == null)
+                answered(accepted);
         });
         _asks[protean] = eui;
         _eui.OpenEui(eui, session);
         return true;
+    }
+
+    private void Refused((EntityUid Asker, EntityUid Asked, string Title) question, TimeSpan delay)
+    {
+        var now = _timing.CurTime;
+        foreach (var (old, until) in _refused.ToArray())
+        {
+            if (until <= now)
+                _refused.Remove(old);
+        }
+
+        _refused[question] = now + delay;
     }
 
     /// <summary>The Protean's window still waiting for an answer, if any.</summary>
@@ -330,6 +413,7 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         _container.Insert(protean, rider, force: true);
         var hosted = new WGProteanHostComponent { Protean = protean };
         AddComp(host, hosted);
+        StopEscaping((protean, worn));
 
         if (!stacked && !_inventory.TryGetSlotEntity(host, WGProteanHarnessSystem.WeaveSlot, out _))
             worn.HostWeave = _harness.GrowWeave(protean, host);
@@ -355,6 +439,21 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         _popup.PopupEntity(Loc.GetString("wg-protean-worn-others", ("protean", Identity.Entity(protean, EntityManager)), ("host", Identity.Entity(host, EntityManager))), host);
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(protean):player} is now worn by {ToPrettyString(host):host}");
         return true;
+    }
+
+    /// <summary>
+    /// Climbing out of a bag would put the Protean on the floor still counted as worn, so it can't while it is. It gets
+    /// the ability back in <see cref="Leave"/>.
+    /// </summary>
+    private void StopEscaping(Entity<WGProteanWornComponent> ent)
+    {
+        if (!TryComp(ent, out CanEscapeInventoryComponent? escape))
+            return;
+
+        ent.Comp.ResistTime = escape.BaseResistTime;
+        _doAfter.Cancel(escape.DoAfter);
+        _actions.RemoveAction(ent.Owner, escape.EscapeCancelAction);
+        RemComp<CanEscapeInventoryComponent>(ent);
     }
 
     /// <summary>Lets go of the host and stands up beside them, wearing its harness again.</summary>
@@ -402,6 +501,10 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         }
 
         CloseInsideLine(ent, ent.Comp.Line);
+
+        if (ent.Comp.ResistTime is { } resist && !HasComp<CanEscapeInventoryComponent>(ent))
+            AddComp(ent.Owner, new CanEscapeInventoryComponent { BaseResistTime = resist });
+
         RemComp<WGProteanWornComponent>(ent);
         if (harness != null)
         {
@@ -444,22 +547,28 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         var harnessUid = ent.Comp.Harness;
         TryAsk(protean, session,
             Loc.GetString("wg-protean-bind-name"),
-            Loc.GetString("wg-protean-bind-body", ("name", Identity.Name(protean, EntityManager, host))),
+            Loc.GetString(_protean.HoldsFast(host, protean) ? "wg-protean-bind-body-fast" : "wg-protean-bind-body",
+                ("name", Identity.Name(protean, EntityManager, host))),
             Loc.GetString("wg-protean-bind-accept"),
             Loc.GetString("wg-protean-bind-decline"),
             accepted =>
             {
-                // Only the host who was asked, still wearing it and still awake.
-                if (!accepted
-                    || !TryComp(protean, out WGProteanWornComponent? worn) || worn.Host != host || worn.Harness != harnessUid
-                    || !TryComp(harnessUid, out WGProteanHarnessComponent? bound) || bound.Host != host || bound.Bound
-                    || !_mobState.IsAlive(host))
+                if (!accepted || !TryComp(harnessUid, out WGProteanHarnessComponent? bound))
                     return;
 
                 bound.Bound = true;
                 Dirty(harnessUid, bound);
                 _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(protean):player} bound on to {ToPrettyString(host):host} with their consent");
-            });
+            },
+            () => CanBind(protean, host, harnessUid) ? (LocId?) null : "wg-protean-bind-late");
+    }
+
+    /// <summary>Only the host who was asked, still wearing it and still awake.</summary>
+    private bool CanBind(EntityUid protean, EntityUid host, EntityUid harness)
+    {
+        return TryComp(protean, out WGProteanWornComponent? worn) && worn.Host == host && worn.Harness == harness
+            && TryComp(harness, out WGProteanHarnessComponent? held) && held.Host == host && !held.Bound
+            && _mobState.IsAlive(host);
     }
 
     /// <summary>
@@ -615,7 +724,7 @@ public sealed partial class WGProteanWornSystem : EntitySystem
 
         _taken.Add(ent.Comp.Protean);
         if (_lastUnequip is { } last && last.Host == ent.Owner && last.Tick == _timing.CurTick)
-            _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(last.Actor):actor} took {ToPrettyString(ent.Comp.Protean):player} off {ToPrettyString(ent.Owner):host}");
+            _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(last.Actor):actor} took {(harness.Bound ? "bound " : "")}{ToPrettyString(ent.Comp.Protean):player} off {ToPrettyString(ent.Owner):host}");
         else
             _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(ent.Comp.Protean):player}'s harness was forced off {ToPrettyString(ent.Owner):host}");
     }
@@ -663,7 +772,7 @@ public sealed partial class WGProteanWornSystem : EntitySystem
             || !TryComp(protean, out WGProteanWearableComponent? wearable)
             || !TryComp(protean, out WGProteanWornComponent? riding)
             || !TryComp(riding.Harness, out WGProteanHarnessComponent? held)
-            || held.Bound && _consent.HasConsent(args.User, wearable.BindingConsent))
+            || held.Bound && _protean.HoldsFast(args.User, protean))
             return;
 
         var host = args.User;
@@ -731,50 +840,134 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         Leave((ent.Comp.Protean, worn));
     }
 
+    /// <summary>The Protean a user wears through this harness, its own rider for a Protean host, if it could absorb the item.</summary>
+    private Entity<WGNanomassComponent>? Eater(Entity<WGProteanHarnessComponent> ent, EntityUid user, EntityUid item)
+    {
+        return WornThrough(ent, user) is { } protean
+               && TryComp(protean, out WGNanomassComponent? nanomass)
+               && _nanomass.Absorbable((protean, nanomass), item)
+            ? (protean, nanomass)
+            : null;
+    }
+
     /// <summary>
-    /// The host can feed the Protean they wear through the harness on their back, over the same do-after as any
-    /// feeding; a Protean host feeds its rider through its own harness.
+    /// The host feeds the Protean they wear by clicking its harness with raw material, over the same do-after as any
+    /// feeding. Anything else goes on to the harness: a module is fitted, the rest is stored.
     /// </summary>
     private void OnHostFeeds(Entity<WGProteanHarnessComponent> ent, ref InteractUsingEvent args)
     {
-        if (args.Handled || WornThrough(ent, args.User) is not { } protean
-            || !TryComp(protean, out WGNanomassComponent? nanomass)
-            || !_nanomass.Absorbable((protean, nanomass), args.Used))
+        if (args.Handled || !_tags.HasAnyTag(args.Used, ent.Comp.ClickFed)
+            || Eater(ent, args.User, args.Used) is not { } eater)
             return;
 
         args.Handled = true;
-        if (_nanomass.StartAbsorb((protean, nanomass), args.Used, args.User, ent))
-            _popup.PopupEntity(Loc.GetString("wg-protean-host-feed", ("item", args.Used)), args.User, args.User);
+        _nanomass.StartAbsorb(eater, args.Used, args.User, ent);
+    }
+
+    /// <summary>The host's way to feed it whatever else it can absorb, from their active hand.</summary>
+    private void OnFeedVerb(Entity<WGProteanHarnessComponent> ent, ref GetVerbsEvent<InteractionVerb> args)
+    {
+        if (!args.CanInteract || !args.CanAccess || args.Using is not { } item
+            || Eater(ent, args.User, item) is not { } eater)
+            return;
+
+        var user = args.User;
+        args.Verbs.Add(new InteractionVerb
+        {
+            Text = Loc.GetString("wg-protean-feed-verb"),
+            Icon = new SpriteSpecifier.Texture(new ResPath("/Textures/Interface/VerbIcons/cutlery.svg.192dpi.png")),
+            Act = () => _nanomass.StartAbsorb(eater, item, user, ent),
+        });
     }
 
     private void OnAssistAction(Entity<WGProteanWornComponent> ent, ref WGProteanAssistActionEvent args)
     {
-        if (args.Handled || !TryComp(ent, out WGProteanWearableComponent? wearable) || _timing.CurTime < wearable.NextAssist)
+        if (args.Handled || !TryComp(ent, out WGProteanWearableComponent? wearable))
             return;
 
-        args.Handled = true;
         var host = ent.Comp.Host;
-        var (time, line) = args.Assist switch
+        string line;
+        if (args.Assist == WGProteanAssist.Movement)
         {
-            WGProteanAssist.Movement => (wearable.MovementTime, "wg-protean-assist-move-others"),
-            WGProteanAssist.Medical => (wearable.MedicalTime, "wg-protean-assist-medical-others"),
-            _ => (wearable.ConstructionTime, "wg-protean-assist-build-others"),
-        };
+            if (_timing.CurTime < wearable.NextAssist)
+                return;
 
-        var assist = EnsureComp<WGProteanAssistComponent>(host);
-        assist.Kind = args.Assist;
-        assist.Until = _timing.CurTime + time;
-        Dirty(host, assist);
-        _speed.RefreshMovementSpeedModifiers(host);
+            var moving = EnsureComp<WGProteanAssistComponent>(host);
+            moving.MovingUntil = _timing.CurTime + wearable.MovementTime;
+            Dirty(host, moving);
+            _speed.RefreshMovementSpeedModifiers(host);
 
-        wearable.NextAssist = _timing.CurTime + wearable.AssistCooldown;
-        SetAssistCooldown(ent, wearable);
+            wearable.NextAssist = _timing.CurTime + wearable.AssistCooldown;
+            SetAssistCooldown(ent, wearable);
+            line = "wg-protean-assist-move-others";
+        }
+        else if (CompOrNull<WGProteanAssistComponent>(host)?.Held == args.Assist)
+        {
+            args.Handled = true;
+            EndHeldAssist(ent);
+            return;
+        }
+        else if (TryComp(ent, out WGNanomassComponent? nanomass) && nanomass.Thin)
+        {
+            _popup.PopupEntity(Loc.GetString("wg-protean-not-enough"), ent, ent);
+            return;
+        }
+        else
+        {
+            var held = EnsureComp<WGProteanAssistComponent>(host);
+            held.Held = args.Assist;
+            Dirty(host, held);
+            ShowHeldAssist(ent, args.Assist);
+            line = args.Assist == WGProteanAssist.Medical ? "wg-protean-assist-medical-others" : "wg-protean-assist-build-others";
+        }
 
+        args.Handled = true;
         _popup.PopupEntity(Loc.GetString(line, ("protean", Identity.Entity(ent, EntityManager)), ("host", Identity.Entity(host, EntityManager))), host);
         _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"{ToPrettyString(ent.Owner):player} used its {args.Assist} assist on {ToPrettyString(host):host}");
     }
 
-    /// <summary>One cooldown for all three assists, kept on the Protean so it carries over to its next wearing.</summary>
+    /// <summary>Running thin switches the medical or construction assist off.</summary>
+    private void OnWornSlack(Entity<WGProteanWornComponent> ent, ref WGProteanSlackEvent args)
+    {
+        if (args.DropPlates)
+            EndHeldAssist(ent);
+    }
+
+    private void EndHeldAssist(Entity<WGProteanWornComponent> ent)
+    {
+        if (!TryComp(ent.Comp.Host, out WGProteanAssistComponent? assist) || assist.Held == null)
+            return;
+
+        assist.Held = null;
+        Dirty(ent.Comp.Host, assist);
+        ShowHeldAssist(ent, null);
+        if (assist.MovingUntil == null)
+            RemComp<WGProteanAssistComponent>(ent.Comp.Host);
+    }
+
+    private void EndMovementAssist(EntityUid host)
+    {
+        if (!TryComp(host, out WGProteanAssistComponent? assist))
+            return;
+
+        assist.MovingUntil = null;
+        Dirty(host, assist);
+        if (assist.Held == null)
+            RemComp<WGProteanAssistComponent>(host);
+        _speed.RefreshMovementSpeedModifiers(host);
+    }
+
+    /// <summary>Lights the action of the assist that is on, and no other.</summary>
+    private void ShowHeldAssist(Entity<WGProteanWornComponent> ent, WGProteanAssist? held)
+    {
+        foreach (var action in ent.Comp.Actions)
+        {
+            if (TryComp(action, out InstantActionComponent? instant) && instant.Event is WGProteanAssistActionEvent assist)
+                _actions.SetToggled(action, assist.Assist == held);
+        }
+    }
+
+    /// <summary>The movement assist's cooldown, kept on the Protean so it carries over to its next wearing.</summary>
     private void SetAssistCooldown(Entity<WGProteanWornComponent> ent, WGProteanWearableComponent wearable)
     {
         if (_timing.CurTime >= wearable.NextAssist)
@@ -782,39 +975,33 @@ public sealed partial class WGProteanWornSystem : EntitySystem
 
         foreach (var action in ent.Comp.Actions)
         {
-            if (TryComp(action, out InstantActionComponent? instant) && instant.Event is WGProteanAssistActionEvent)
+            if (TryComp(action, out InstantActionComponent? instant)
+                && instant.Event is WGProteanAssistActionEvent { Assist: WGProteanAssist.Movement })
                 _actions.SetCooldown(action, wearable.NextAssist - wearable.AssistCooldown, wearable.NextAssist);
         }
     }
 
     private void OnAssistSpeed(Entity<WGProteanAssistComponent> ent, ref RefreshMovementSpeedModifiersEvent args)
     {
-        if (ent.Comp.Kind == WGProteanAssist.Movement && TryWearable(ent, out var wearable))
+        if (ent.Comp.MovingUntil != null && TryWearable(ent, out var wearable))
             args.ModifySpeed(wearable.MovementSpeed, wearable.MovementSpeed);
-    }
-
-    /// <summary>The Protean drives the host's legs and holds their hands still while it does.</summary>
-    private void OnAssistInteract(Entity<WGProteanAssistComponent> ent, ref InteractionAttemptEvent args)
-    {
-        if (ent.Comp.Kind == WGProteanAssist.Movement)
-            args.Cancelled = true;
     }
 
     private void OnAssistHealing(Entity<WGProteanAssistComponent> ent, ref WGHealingDelayEvent args)
     {
-        if (ent.Comp.Kind == WGProteanAssist.Medical && TryWearable(ent, out var wearable))
+        if (ent.Comp.Held == WGProteanAssist.Medical && TryWearable(ent, out var wearable))
             args.Multiplier *= wearable.MedicalDelay;
     }
 
     private void OnAssistCarry(Entity<WGProteanAssistComponent> ent, ref ModifyCarryDurationEvent args)
     {
-        if (ent.Comp.Kind == WGProteanAssist.Medical && TryWearable(ent, out var wearable))
+        if (ent.Comp.Held == WGProteanAssist.Medical && TryWearable(ent, out var wearable))
             args.Multiplier *= wearable.MedicalDelay;
     }
 
     private void OnAssistTools(Entity<WGProteanAssistComponent> ent, ref Content.Shared._WG.ArmorSpecialization.WGToolSpeedEvent args)
     {
-        if (ent.Comp.Kind == WGProteanAssist.Construction && TryWearable(ent, out var wearable))
+        if (ent.Comp.Held == WGProteanAssist.Construction && TryWearable(ent, out var wearable))
             args.Multiplier = MathF.Max(args.Multiplier, wearable.ConstructionSpeed);
     }
 
