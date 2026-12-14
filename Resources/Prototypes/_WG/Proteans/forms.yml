@@ -33,6 +33,12 @@
     damageContainer: Biological
     damageModifierSet: WGProtean
   - type: PressureImmunity
+  # No cold reaches it, as none reaches the body (mobs.yml).
+  - type: Temperature
+    coldDamageThreshold: -1000000
+    coldDamage:
+      types:
+        Cold: 0
   - type: Speech
     speechVerb: WGProtean
     speechSounds: Slime
