@@ -10,9 +10,7 @@
   categories: [ HideSpawnMenu ]
   components:
   - type: InstantAction
-    icon:
-      sprite: Interface/Actions/actions_borg.rsi
-      state: no-action
+    icon: _Mono/Interface/Action/borer_eject.png
     itemIconStyle: NoItem
     checkCanInteract: false
     event: !type:WGProteanLeaveActionEvent
@@ -63,6 +61,7 @@
       sprite: Objects/Specific/Medical/medical.rsi
       state: brutepack
     itemIconStyle: NoItem
+    useDelay: 1
     checkCanInteract: false
     event: !type:WGProteanAssistActionEvent
       assist: Medical
@@ -76,6 +75,7 @@
       sprite: Objects/Tools/wrench.rsi
       state: icon
     itemIconStyle: NoItem
+    useDelay: 1
     checkCanInteract: false
     event: !type:WGProteanAssistActionEvent
       assist: Construction

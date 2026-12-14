@@ -1,18 +1,27 @@
 using System.Linq;
+using System.Numerics;
 using Content.Server._WG.Proteans;
 using Content.Shared._Shitmed.Humanoid.Events;
 using Content.Shared._WG.Modsuits;
 using Content.Shared._WG.Modsuits.Components;
 using Content.Shared._WG.Modsuits.Systems;
 using Content.Shared._WG.Proteans;
+using Content.Shared.Cuffs;
+using Content.Shared.Cuffs.Components;
 using Content.Shared.Damage.Systems;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Interaction;
 using Content.Shared.Inventory;
 using Content.Shared.Preferences;
+using Content.Shared.Stacks;
+using Content.Shared.Storage;
 using Content.Shared.Storage.EntitySystems;
+using Content.Shared.Verbs;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Localization;
+using Robust.Shared.Map;
+using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
 
 namespace Content.IntegrationTests.Tests._WG.Proteans;
@@ -50,6 +59,9 @@ public sealed class ProteanHarnessTest
         {
             var harness = harnesses.GetHarness(mob);
             Assert.That(harness, Is.Not.Null, "it should grow a harness");
+            var stock = entities.GetComponent<StorageComponent>(harness!.Value.Owner).Container.ContainedEntities;
+            Assert.That(stock, Has.Count.EqualTo(1), "it should come with one stack of steel");
+            Assert.That(entities.System<SharedStackSystem>().GetCount(stock[0]), Is.EqualTo(10));
             Assert.That(inventory.TryGetSlotEntity(mob, "jumpsuit", out var weave) && entities.HasComponent<WGProteanWeaveComponent>(weave),
                 "it should grow a weave");
 
@@ -185,10 +197,142 @@ public sealed class ProteanHarnessTest
                 Assert.That(!entities.Deleted(wrench) && !containers.IsEntityInContainer(wrench), "the harness's contents should fall out");
                 Assert.That(inventory.TryGetSlotEntity(mob, "head", out _), Is.False, "the plate should go with the harness");
                 Assert.That(harnesses.GetHarness(mob)?.Owner, Is.Not.Null.And.Not.EqualTo(harness), "a new harness should grow");
+                Assert.That(entities.GetComponent<StorageComponent>(harnesses.GetHarness(mob)!.Value.Owner).Container.ContainedEntities,
+                    Is.Empty, "a harness that grows back should bring no more steel");
                 Assert.That(inventory.TryGetSlotEntity(mob, "jumpsuit", out var regrown)
                             && regrown != weave
                             && entities.HasComponent<WGProteanWeaveComponent>(regrown), "a new weave should grow");
             });
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Collapsing empties the harness's storage beside the seed and keeps its modules; standing up brings no new steel.</summary>
+    [Test]
+    public async Task CollapseSpillsTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var harnesses = entities.System<WGProteanHarnessSystem>();
+        var containers = entities.System<SharedContainerSystem>();
+        var nanomass = entities.System<WGNanomassSystem>();
+        EntityUid mob = default, module = default, wrench = default;
+
+        await server.WaitPost(() => mob = entities.SpawnEntity(Protean, map.GridCoords));
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            var harness = harnesses.GetHarness(mob)!.Value;
+            module = entities.SpawnEntity("ModsuitModuleGps", map.GridCoords);
+            Assert.That(entities.System<ModSuitSystem>().TryInstallModule((harness.Owner, harness.Comp2), module, null), "the test needs a module installed");
+            wrench = entities.SpawnEntity("Wrench", map.GridCoords);
+            Assert.That(entities.System<SharedStorageSystem>().Insert(harness.Owner, wrench, out _, playSound: false));
+
+            var seed = nanomass.GetSeed(mob)!.Value.Owner;
+            entities.GetComponent<WGProteanSeedComponent>(seed).ReformTime = TimeSpan.FromSeconds(1);
+            Assert.That(entities.System<WGProteanCollapseSystem>().TryCollapse(mob));
+            Assert.Multiple(() =>
+            {
+                Assert.That(containers.IsEntityInContainer(wrench), Is.False, "what the harness carried should land on the floor");
+                Assert.That(containers.IsEntityInContainer(module), Is.True, "the modules should stay in");
+                Assert.That(entities.GetComponent<TransformComponent>(wrench).Coordinates.TryDistance(entities,
+                    entities.GetComponent<TransformComponent>(seed).Coordinates, out var distance) && distance < 1f, "it should land by the seed");
+            });
+            nanomass.SetMass(mob, 40f);
+        });
+
+        await pair.RunSeconds(4f);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.HasComponent<WGProteanDormantComponent>(mob), Is.False);
+            Assert.That(entities.GetComponent<StorageComponent>(harnesses.GetHarness(mob)!.Value.Owner).Container.ContainedEntities, Is.Empty);
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// Someone else can go through a cuffed Protean's harness over six seconds: its storage opens and stays open beside
+    /// them, and closes when the cuffs come off or they walk away. An uncuffed one can't be searched.
+    /// </summary>
+    [Test]
+    public async Task SearchCuffedTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var harnesses = entities.System<WGProteanHarnessSystem>();
+        var cuffing = entities.System<SharedCuffableSystem>();
+        var ui = entities.System<SharedUserInterfaceSystem>();
+        var text = server.ResolveDependency<ILocalizationManager>().GetString("wg-protean-harness-search-verb");
+        EntityUid mob = default, human = default, harness = default, cuffs = default;
+        Entity<WGProteanPatternsComponent> ent = default;
+
+        bool IsOpen() => ui.IsUiOpen(harness, StorageComponent.StorageUiKey.Key, human);
+        bool Offered() => entities.System<SharedVerbSystem>().GetLocalVerbs(mob, human, typeof(Verb)).Any(v => v.Text == text);
+
+        await server.WaitPost(() =>
+        {
+            // Side by side: two mobs on one spot push apart, and moving breaks the search.
+            var plating = server.ResolveDependency<ITileDefinitionManager>()["Plating"].TileId;
+            for (var x = -1; x <= 8; x++)
+                entities.System<SharedMapSystem>().SetTile(map.Grid.Owner, map.Grid.Comp, new Vector2i(x, 0), new Tile(plating));
+            mob = entities.SpawnEntity(Protean, map.GridCoords.Offset(new Vector2(0.5f, 0.5f)));
+            human = entities.SpawnEntity("MobHuman", map.GridCoords.Offset(new Vector2(1.5f, 0.5f)));
+            entities.System<SharedGodmodeSystem>().EnableGodmode(human);
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            ent = (mob, entities.GetComponent<WGProteanPatternsComponent>(mob));
+            harness = harnesses.GetHarness(mob)!.Value.Owner;
+            Assert.That(Offered(), Is.False, "a free Protean can't be searched");
+            Assert.That(harnesses.StartSearch(ent, human), Is.False);
+
+            cuffs = entities.SpawnEntity("Handcuffs", map.GridCoords);
+            Assert.That(cuffing.TryAddNewCuffs(mob, human, cuffs), Is.True, "the test needs a cuffed Protean");
+            Assert.That(Offered(), Is.True, "a cuffed Protean's harness should offer a search");
+            Assert.That(harnesses.StartSearch(ent, human), Is.True);
+        });
+
+        await pair.RunSeconds(4f);
+        await server.WaitAssertion(() => Assert.That(IsOpen(), Is.False, "the search should take six seconds"));
+        await pair.RunSeconds(4f);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(IsOpen(), Is.True, "the harness should open, and stay open");
+            var steel = entities.GetComponent<StorageComponent>(harness).Container.ContainedEntities[0];
+            Assert.That(entities.System<SharedInteractionSystem>().InRangeAndAccessible(human, steel), Is.True, "what's in it should be in reach");
+            Assert.That(entities.System<InventorySystem>().TryUnequip(human, mob, "back", silent: true), Is.False, "the harness itself stays on");
+
+            entities.System<SharedTransformSystem>().SetCoordinates(human, map.GridCoords.Offset(new Vector2(7.5f, 0.5f)));
+        });
+
+        await pair.RunSeconds(1f);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(IsOpen(), Is.False, "walking away should end the search");
+            Assert.That(entities.HasComponent<WGProteanSearcherComponent>(human), Is.False);
+
+            entities.System<SharedTransformSystem>().SetCoordinates(human, map.GridCoords.Offset(new Vector2(1.5f, 0.5f)));
+            ent.Comp.SearchTime = TimeSpan.FromSeconds(0.5);
+        });
+
+        await pair.RunTicksSync(5);
+        await server.WaitAssertion(() => Assert.That(harnesses.StartSearch(ent, human), Is.True));
+        await pair.RunSeconds(2f);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(IsOpen(), Is.True);
+            entities.System<SharedContainerSystem>().Remove(cuffs, entities.GetComponent<CuffableComponent>(mob).Container);
+            Assert.That(cuffing.IsCuffed((mob, entities.GetComponent<CuffableComponent>(mob))), Is.False, "the test needs the cuffs off");
+            Assert.That(IsOpen(), Is.False, "freed hands should end the search");
         });
 
         await pair.CleanReturnAsync();

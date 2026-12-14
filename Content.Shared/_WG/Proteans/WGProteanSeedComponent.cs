@@ -25,6 +25,14 @@ public sealed partial class WGProteanSeedComponent : Component
     [DataField]
     public float GatherRange = 2f;
 
+    /// <summary>Mass a loose seed draws in a second from slurry within <see cref="GatherRange"/>, up to <see cref="ReformMass"/>.</summary>
+    [DataField]
+    public float DrawRate = 0.045f;
+
+    /// <summary>Most extra waiting that being carried about, or shut in something, can add to one collapse.</summary>
+    [DataField]
+    public TimeSpan HeldLimit = TimeSpan.FromMinutes(10);
+
     /// <summary>How long rebuilding takes once there is enough mass.</summary>
     [DataField]
     public TimeSpan ReformTime = TimeSpan.FromSeconds(40);
