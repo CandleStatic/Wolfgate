@@ -496,7 +496,7 @@ wg-protean-kept-bark-vacuum-2 = Cold out here.
 wg-protean-kept-bark-reached-1 = Here.
 wg-protean-kept-bark-reached-2 = ...yes.
 
-## The bonded Protean in a round, from the critique (draft, not yet seen by Moon)
+## The bonded Protean in a round, from the critique
 wg-protean-kept-emp = Static tears through your harness. The Protean inside goes slack.
 wg-protean-kept-hush-verb = Quiet it
 wg-protean-kept-unhush-verb = Let it speak
@@ -568,8 +568,8 @@ ent-WGKeptHarnessDisplayAsfAegis = bonded harness, ASF Aegis plate
 ent-WGKeptPlateDisplay = bonded harness plate
     .desc = A plate for a bonded harness.
 
-## Buying a bonded suit, from the critique (draft, not yet seen by Moon)
-wg-kept-suit-terms = Whoever has worn your harness for { $minutes } minutes and is carrying it at the end of the shift, alive and uncuffed, keeps it. If a Protean pulls its staple, your purchase ends.
+## Buying a bonded suit, from the critique
+wg-kept-suit-terms = Whoever has worn your harness for { $minutes } minutes and is carrying it at the end of the shift, alive and uncuffed, gets to keep it. If a Protean pulls its staple, your purchase ends.
 wg-kept-suit-still-out = { $name }'s bonded harness is still out there, so you have a backpack this time. You get another harness only if that one is destroyed.
 wg-kept-suit-plate-leaks = Not airtight.
 wg-kept-suit-plate-stops = Stops { $protection }.
