@@ -217,7 +217,7 @@ wg-protean-shot-mode = { $mode ->
     [Heavy] Heavy shots: one hard slug.
     [Spray] Spray: a fan of small globs.
     [Caustic] Caustic shots: globs that eat into what they hit.
-    [Stun] Charged shots: they drain the strength out of a target.
+    [Stun] Charged shots: drains the strength out of a target.
    *[other] Steady shots: cheap and even.
 }
 wg-protean-shot-no-charge = These plates can't hold a charge. Change shot.
