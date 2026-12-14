@@ -308,7 +308,7 @@ ent-WGProteanHostileCell = hostile cell
 ent-WGProteanFetchBlob = rolling blob
     .desc = A ball of grey goo on an errand.
 
-## Abilities without a host, from the critique (draft, not yet seen by Moon)
+## Abilities without a host, from the critique
 wg-protean-reserve = That would leave too little of you to hold their plates.
 wg-protean-own-shape = You need your own shape, out in the open, for that.
 wg-protean-own-whip-no-hand = Your hands are full.
