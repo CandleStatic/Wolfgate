@@ -20,7 +20,8 @@ What a Protean is now:
   that deletes items can take the player; one that falls down a chasm grows back where the body collapsed, or is
   lost if that place is gone. `WGProteanCollapsingEvent` is raised on the Protean before anything moves.
 - Killed: a Protean never dies, so a dormant one answers `GetCharactedDeadIcEvent` as dead (`WGProteanSystem`), which
-  completes kill objectives, and collapsing pays a shipbreaker warrant on it as dying would (`WGShipbreakerWarrantSystem`).
+  completes kill objectives at once. A shipbreaker warrant on it pays only after 5 minutes in the seed
+  (`WGShipbreakerWarrantSystem`); if it stands up first, the warrant and its hunters' claims stand.
 - Reform: at 40 mass (fed by anyone, over the 3 s feeding do-after) it rebuilds over 40 s, then spends 7 s Freshly
   reformed: slowed and taking double damage. Unfed, after `wg.protean.self_reform_minutes` (0 for never) it draws back
   the slurry within 2 tiles and rebuilds with whatever that comes to, so reforming never makes mass. It only rebuilds
@@ -116,7 +117,7 @@ hardsuits) and `ProteanNanomassTest` (upkeep, absorbing and refusals, feeding, s
 seed down a chasm, the profile fields) `ProteanHarnessTest` (harness, weave, power, plates) `ProteanWornTest`
 (wearing, leaving, binding, contact, assists), `ProteanFormsTest` (puddle, seep, animals), `ProteanLockTest` (no
 spawnable control unit, every one migrates, no gear hands one out) and `ProteanKilledTest` (a collapse completes a kill
-objective and pays a shipbreaker warrant).
+objective, and pays a shipbreaker warrant once it has stayed down).
 
 A new species makes `WolfmedRangeMapTest` fail until the range map is regenerated (`WolfmedRangeMapGenerator`,
 explicit, with `WOLFMED_RANGE_OUT` set).
