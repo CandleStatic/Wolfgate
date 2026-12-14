@@ -37,6 +37,30 @@ public sealed partial class WGProteanControlledSystem : EntitySystem
         return HasComp<WGProteanControlledComponent>(body) && _mobState.IsIncapacitated(body);
     }
 
+    /// <summary>
+    /// Whether a Protean drives this body. Its own player is away or waits inside as a passenger, so nobody can answer
+    /// for it: every consent and presence check says no meanwhile.
+    /// </summary>
+    public bool IsDriven(EntityUid body)
+    {
+        return TryComp(body, out WGProteanControlledComponent? driven) && !driven.Ending;
+    }
+
+    /// <summary>
+    /// The body that belongs to whoever is in this one: the Protean behind a driven host or a sludge pet, the host behind
+    /// a passenger, or else the body itself. What a player has agreed to is kept there.
+    /// </summary>
+    public EntityUid PlayersBody(EntityUid uid)
+    {
+        if (TryComp(uid, out WGProteanControlledComponent? driven) && !driven.Ending)
+            return driven.Protean;
+
+        if (TryComp(uid, out WGProteanPetComponent? pet) && pet.Protean.IsValid())
+            return pet.Protean;
+
+        return TryComp(uid, out WGProteanPassengerComponent? passenger) ? passenger.Host : uid;
+    }
+
     /// <summary>The rider's harness inside a Protean host's own, or null when the host carries nobody that way.</summary>
     public EntityUid? RiderHarness(Entity<WGProteanHostComponent?> host)
     {

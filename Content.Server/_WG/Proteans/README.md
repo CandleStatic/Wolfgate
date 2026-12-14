@@ -10,8 +10,9 @@ What a Protean is now:
 - Built on `BaseMobSpecies`, not the organic base, so it has no blood, breathing, hunger, thirst, wounds or pain.
   Slime sprites, markings and voice for now. Its body has the usual part layout with one organ, the seed
   (`WGProteanSeed`), and no part can be severed or destroyed.
-- Fragile: damage set `WGProtean` (Blunt 1.2, Slash and Piercing 1.3, Heat 1.2, Shock 1.5; Poison, Radiation,
-  Cellular, Asphyxiation and Bloodloss do nothing). At 75 damage it collapses; it never dies or gibs.
+- Fragile: damage set `WGProtean` (Blunt 1.2, Slash and Piercing 1.3, Heat and Shock 1.5; Cold, Poison, Radiation,
+  Cellular, Asphyxiation and Bloodloss do nothing). Space and cold do nothing to it (`PressureProtection` and
+  `Temperature` in `mobs.yml`); high pressure still hurts. At 75 damage it collapses; it never dies or gibs.
 - Collapse (`WGProteanCollapseSystem`): the body sheds all its mass as slurry, worn gear falls off, the seed organ
   drops to the floor and the mob goes into a container on it, marked `WGProteanDormantComponent`. The entity never
   changes, so mind, bank account and records stay put. Inside, it can't be hurt or interact; its one action is Lurch,
@@ -20,11 +21,15 @@ What a Protean is now:
   that deletes items can take the player; one that falls down a chasm grows back where the body collapsed, or is
   lost if that place is gone. `WGProteanCollapsingEvent` is raised on the Protean before anything moves.
 - Killed: a Protean never dies, so a dormant one answers `GetCharactedDeadIcEvent` as dead (`WGProteanSystem`), which
-  completes kill objectives, and collapsing pays a shipbreaker warrant on it as dying would (`WGShipbreakerWarrantSystem`).
+  completes kill objectives at once. A shipbreaker warrant on it pays only after 5 minutes in the seed
+  (`WGShipbreakerWarrantSystem`); if it stands up first, the warrant and its hunters' claims stand.
 - Reform: at 40 mass (fed by anyone, over the 3 s feeding do-after) it rebuilds over 40 s, then spends 7 s Freshly
   reformed: slowed and taking double damage. Unfed, after `wg.protean.self_reform_minutes` (0 for never) it draws back
   the slurry within 2 tiles and rebuilds with whatever that comes to, so reforming never makes mass. It only rebuilds
-  by itself while a connected player is in it or ghosted and able to return, so no empty body stands up.
+  by itself while a connected player is in it or ghosted and able to return, so no empty body stands up. Until then a
+  loose seed draws 0.045 mass a second from that slurry, and reaching 40 that way starts the rebuild. Inside anything
+  its clock stops, for 10 more minutes at most. At 0 it neither draws nor counts. The player sees an alert with the mass against 40 and the clock.
+  Ghosting from a seed is always returnable (`GhostAttemptHandleEvent`), unless it was forced.
 - Look: an accent colour and a puddle look, picked in the creator by Proteans only, kept on the profile
   (`protean_accent`, `protean_puddle`) and copied to `WGProteanComponent` on spawn. `WGProteanVisualsSystem` (client)
   draws the body layers with one of four shared goo shaders (`shaders.yml`, all `goo.swsl`): plain, dripping from
@@ -33,7 +38,9 @@ What a Protean is now:
 - Harness (`WGProteanHarnessSystem`): a tick after it spawns, a Protean grows a modsuit control unit on its back that
   can't be taken off, with 8x5 Huge storage built in. Whatever bag was there is emptied into it and deleted. It has no
   core: the seed's battery answers `ModSuitGetBatteryEvent`, and `MassPerJoule` turns the suit's drain into mass, so a
-  full load lasts about 25 minutes in plates. Damage the plates stop costs mass too. Running thin retracts them; an EMP
+  full load lasts about 25 minutes in plates. The one it spawns with holds ten steel sheets. Collapsing drops its
+  contents beside the seed, not its modules. While the Protean is cuffed someone else can search it: a verb, 6 s with
+  the usual strip warning, opens its storage (`WGProteanHarnessSystem.Search.cs`). Damage the plates stop costs mass too. Running thin retracts them; an EMP
   shuts them off. Chargers do nothing. Armour on a Protean covers only the part hit, as on a wound host
   (`SharedArmorSystem.Proteans.cs`, one marked line in `SharedArmorSystem.cs`), so the pieces never multiply.
 - Weave: the jumpsuit slot fills with a layer of the body, so pockets and an ID work without clothes. It draws
@@ -51,22 +58,28 @@ What a Protean is now:
   yes or no window (`WGProteanAskEui`). On yes the harness moves to the host's back with the Protean riding inside it
   (`WGProteanWornComponent`, `WGProteanHostComponent`), a weave fills an empty jumpsuit slot, and the plates deploy onto
   the host. Both of them can run the suit (`ModSuitOperatorEvent`); upkeep and soaked damage still come out of the
-  Protean. It lets go whenever it likes, before it collapses, and when its host is deleted. However the harness comes
+  Protean. Running thin or an EMP tells the host as loudly as the Protean, with the suit's broken seal line if they were
+  sealed, and they are warned once at 25 mass. While worn it can't climb out as a thing in a bag can
+  (`CanEscapeInventory` comes off it and goes back). It lets go whenever it likes, before it collapses, and when its host is deleted. However the harness comes
   off the host (the host, a stripper, a forced unequip), the Protean lets go with it and wears it again at the host's
   feet. Deleting a worn Protean deletes its harness and leaves the host as they were.
-- Shared protection: while worn, a Protean feels the pressure its host feels (`BarotraumaSystem.Proteans.cs`) and is
-  insulated as its host is (`TemperatureSystem.Proteans.cs`), through the host's suit and body, no better and no worse;
-  its own clothes count for nothing. It is in the host's air too, in a mech or a cryo pod. A host sealed in its plates or
-  in a hardsuit keeps it safe in vacuum, a bare one doesn't, and a rider on a Protean host fares as that host does.
-- Binding asks the host again, one window at a time, and only binds the host it asked. A bound Protean doesn't come
+- Shared protection: cold and vacuum hurt no Protean, worn or not. While worn, it feels the high pressure its host feels
+  (`BarotraumaSystem.Proteans.cs`) and is insulated as its host is (`TemperatureSystem.Proteans.cs`), through the host's
+  suit and body, no better and no worse; its own clothes count for nothing. It is in the host's air too, in a mech or a
+  cryo pod. A rider on a Protean host fares as that host does.
+- Binding asks the host again, one window at a time, and only binds the host it asked. Whoever asks anything is told
+  the answer, and a no can't be asked again for 30 s. A bound Protean doesn't come
   off like a bag: the host tears it free over 10 s, or can't at all with the "A Protean I wear may bind on" consent
-  toggle on. An unbound one comes straight off. A host going critical or disconnecting, or the Protean's own player
+  toggle on (the window says which). Anyone else can strip it, sealed suit or not, in the same 10 s, but only off a host who can't refuse
+  (`WGProteanSystem.CanRefuse`: cuffed, asleep, knocked out or down). An unbound one comes straight off. A host going critical or disconnecting, or the Protean's own player
   leaving, only clears the binding: the Protean stays on and the suit stays sealed.
 - Contact, only while worn: each part slot the Protean fills with nothing of the host's under it, and the weave, saves
-  6% upkeep and seals 6% faster. The host feeds it by using material on the harness. Three assists on one 60 s
-  cooldown, kept on the Protean across wearings and ended when it leaves: movement
-  (7 s, faster, hands held still), medical (60 s, quicker treatment and carrying; one marked line in
-  `HealingSystem.cs`), construction (60 s, quicker tools). A host's plates show the Protean's accent in their seams.
+  6% of the Protean's upkeep and of the suit's draw, and seals 6% faster; the count shows to both on examining the
+  harness, and to the Protean on examining its host. The host feeds it by clicking the harness with sheets, ingots or
+  ore, or anything else it can absorb with the Feed verb there; other clicks fit modules or store things. Three
+  assists, ended when it leaves: movement (7 s, faster, hands held still and no attacking or throwing, 60 s cooldown kept on the Protean across wearings), and
+  medical (quicker treatment and carrying; one marked line in `HealingSystem.cs`) or construction (quicker tools), one
+  at a time, on until switched off or thin, 0.05 mass a second. A host's plates show the Protean's accent in their seams.
 - Control (`WGProteanWornSystem.Control.cs`, `control.yml`): a worn Protean's Take control drives its host's body.
   A host who is critical, dead, asleep or knocked out (`IsDown`: `SleepingComponent`, which forced sleep brings on, or
   `RMCUnconsciousComponent`) is taken at once (admin log High); a trip, a stun or lying down doesn't count. An awake one
@@ -104,10 +117,20 @@ What a Protean is now:
     words and Wait as a ghost) are taken off the body each tick it is driven and put back at the end if they still stand.
   - The dying view of a critical or dead host isn't shown to the driver (`WGProteanControlledSystem.HidesDownedView`):
     neither the stock damage overlay nor Wolfmed's dying, dead, arrest, card and synthetic ones. The heartbeat still plays.
-  - The private line (`WGProteanWornSystem.Inside.cs`): the host's player inside and the Protean driving them talk over
-    the collective mind channel (`+`, mind `WGProteanInside`), and anything the passenger says or whispers goes down it.
-    `ChatSystem` hands such messages over before it does anything with them, so only those two hear it, not ghosts or
-    admins, and no emote slips out. It goes in the admin log as chat. The host's own hivemind, if any, is put back after.
+  - Consent: a driven body is nobody's to answer for (`WGProteanControlledSystem.IsDriven`). `GenitalConsentSystem` counts
+    it as absent and refuses what it does to itself or others, the anatomy panel and its data are kept from the driver,
+    and hemophage asks and the Choir get no answer from it. What a player has agreed to is kept on their own body
+    (`PlayersBody`, which also covers a focused pet and a passenger), so a driver's saves land on the Protean and a
+    passenger's on the host.
+  - Word of its own body follows the Protean's player (`WGProteanSeatSystem`), into the host or the pet: the nanomass
+    gauge, running thin, plates dropping, an EMP, and being hurt by anything but the shared damage, at most every
+    5 s. A driver at 15 mass (`ControlWarnMass`) is warned. A driven Protean host shows its rider's gauge.
+  - Knit wounds and Draw shrapnel (`DriverActions`) stay on the bar while driving, on the same cooldowns.
+- The private line (`WGProteanWornSystem.Inside.cs`): for as long as it is worn, a Protean and its host talk over the
+  collective mind channel (`+`, mind `WGProteanInside`), from a focused pet too. While the Protean drives, the other end
+  is the passenger, and anything they say or whisper goes down it. `ChatSystem` hands such messages over before it
+  does anything with them, so only those two hear it, not ghosts or admins, and no emote slips out. It goes in the admin
+  log as chat. A hivemind either of them has keeps its key, and has the bare `+` back when the Protean leaves.
 - Worn abilities (`WGProteanAbilitiesSystem`, `abilities.yml`), each paid in mass, acting from the host and on its own
   cooldown kept on the Protean (`WGProteanAbilitiesComponent.Ready`, re-applied by `WGProteanWornEvent`): shoot mass
   in three modes from `mobs.yml` (heavy 22 Blunt for 8, spray of four 4 Blunt globs for 4, steady 10 Blunt for 2),
@@ -119,7 +142,20 @@ What a Protean is now:
   Two more shots: caustic (9 Caustic, 2 Blunt for 5) for anyone, and a charged stun shot (30 stamina for 6) only on
   police plates (`stunPlates`: Security, Head of Security). Plates change shots through `plateShots`: TSF's Volta
   superheats the heavy shot (18 Heat, 6 Blunt), the pirates' Rogue turns the spray into six 6 Blunt pellets. Use
-  console opens a console the host stands at (1.5 m) for the Protean, to watch, fly or fire.
+  console presses a console the host stands at (1.5 m) as the Protean, so power, locks, company and its own ID decide
+  whether it opens, and a helm makes it the pilot. `WGProteanReachSystem` keeps what it has open in reach while the
+  host stands by it, consoles and the host's own gear alike.
+  While its host's plates are out, the shots, whip, decoy and cell won't spend below `PlateReserve` (20 mass).
+- Action wheels (`WGProteanWheelSystem`, `wheels.yml`): while worn, the shot modes, the three assists and the two tending
+  actions are in three wheels, so thirteen buttons are on the bar and not sixteen. A wheel's event lists the actions it holds. They stay in
+  `WGProteanWornComponent.Actions` with their cooldowns and lights but come off the bar, and the harness's radial menu
+  performs the one picked. The shot wheel sets the mode, listing only what the plates can fire; unworn, Change shot
+  still cycles. The assist wheel lights while an assist is on.
+- Sounds (`WGProteanSoundSystem`, `sounds.yml`): what each `WGProteanSound` plays, at volumes matched by ear-weighted
+  loudness. Each is played where the thing happens, for anyone in earshot.
+- The same abilities unworn: the shots in `OwnShots` (steady, caustic), the whip, decoy and cell also act from the
+  Protean's own body at the same cost, through actions of their own (`OwnActions`, `ActionWGProteanOwn*`) that swap
+  places with the worn ones and share their cooldowns. Not in its seed, in another shape or inside something (`ActsFrom`).
 - A Protean wearing a Protean, one level only. The host's back holds its own harness, so the rider's harness goes into
   a container in the host's (`WGProteanWornComponent.StackContainer`) with the rider inside it, as usual. Unequipped,
   that harness has no wearer, so the rider's plates stay in and there is no weave on the host and no contact. The rider
@@ -132,8 +168,10 @@ What a Protean is now:
   verb is on the host's own harness. The rider leaves the usual ways and also when the host collapses (it stands up in its own
   harness beside the seed), when the host is deleted, and when the host's harness is forced off or deleted. Shifting
   the host's plates replates the harness in place, so the rider stays. Deleting the rider deletes its harness.
-- Guns: a Protean fires light guns as anyone does. A heavy one (wielded in both hands, 3 mass a shot, or Large and up,
-  1.5 a shot) kicks that mass loose as slurry, and one too thin to spare it can't fire (`SelfBeforeGunShotEvent`).
+- Guns: a Protean fires light guns as anyone does. A heavy one (wielded in both hands, or Large and up) kicks mass loose as
+  slurry by what it fires: 0.04 for each point of damage, pellets and the gun's modifier counted and damage to
+  structures not, at least 0.25, and at least 3 for anything with a warhead. Beams and bolts count like bullets. One too
+  thin to spare it can't fire (`SelfBeforeGunShotEvent`).
 - The Coda: a Protean feels 60% of the Drift it would (`WGDriftResistEvent`, raised by `WGLatticeSystem.Felt.cs`), and
   its host keeps 10% off, plus 5% for each slot the Protean covers on bare skin. It can't say "Coda" either.
 - Forms (`WGProteanFormsSystem`), each 5 mass, plates in and suit off first, held items and anything larger than
@@ -141,13 +179,16 @@ What a Protean is now:
   to crawl vents and to seep under an adjacent door in 5 s (welded doors stop it, the door never opens). The body waits
   paused, so the form charges its upkeep, a sixteenth while a puddle; running thin gathers it back. A form that is
   eaten, recycled or deleted brings the body back where it was, with the mind, and collapses it into its seed.
+  Damage goes in and out by share: a shape at what takes it down equals the body at 75, and only what changed while in
+  the shape comes back, so changing heals nothing (`CarryInto`, `CarryBack`; the polymorphs transfer none themselves).
+  An animal shape loses its breath, hunger and thirst and feels no low pressure or cold, as the body doesn't.
   Animals: ten small mobs through polymorph, picked on the harness's radial menu. Objects: the chameleon projector's
   disguise, through a hidden `WGProteanMimicProjector` spawned into a container on the Protean, so breaking a copy
   removes only the copy's own actions; never a person, not from inside a container, its surface crawls on close
-  examine, and a touch or hit breaks it and staggers the Protean. A change that would be refused costs nothing.
+  examine, and a touch, damage, or an attack, shot or throw of its own breaks it and staggers the Protean. A change that would be refused costs nothing.
 - Sludge pet (`WGProteanPetSystem`, `WGProteanPetsComponent`, `pets.yml`): any Protean, worn or not, splits off a small
   sludge mob carrying 15 mass, one at a time. It follows the Protean, or the host it rides (HTN follow, awake through
-  `NPCSystem.Sleep.cs`), and costs 0.02 mass a second. Recall rolls it back to rejoin, or dissolves it after 5 s if it
+  `NPCSystem.Sleep.cs`), and costs 0.02 mass a second. Split off pet is on the bar while none is out, Recall and Focus while one is. Recall rolls it back to rejoin, or dissolves it after 5 s if it
   can't get there; either way the mass comes back. It also dissolves back when the Protean runs thin, or when it is
   more than 30 tiles away or on another map (a form's paused body counts). Collapse or deletion of the Protean, or the
   pet being destroyed, spills its mass as slurry. It has one hand (`GiveHands`) and is clumsy, as clowns are, so a player
@@ -254,10 +295,12 @@ What a Protean is now:
   and the creator greys out the other button.
 - Nanomass is the charge of the seed's battery (0 to 100). `WGNanomassSystem` spends it on upkeep (a full load
   lasts about 33 minutes, 16 times longer as a puddle) and healing (above 30 mass, 30 s after the last hit),
-  sheds it as `WGProteanSlurry` on the floor under it when hurt, even while carried (0.3 a point, walked back up by any Protean), burns it on an EMP
-  (10 heavy, 5 light, and a knockdown; the seed itself ignores EMPs) and slows the Protean below 5.
-- It eats: the Absorb verb on anything whose materials are in the `WGProtean` diet (`nanomass.yml`), as much of a
-  stack as fits (ten steel sheets fill an empty body), over a 1 s do-after; someone else can Feed it the item in
+  sheds it as `WGProteanSlurry` on the floor under it when hurt, even while carried (0.3 a point), burns it on an EMP
+  (10 heavy, 5 light, and a knockdown; the seed itself ignores EMPs) and slows the Protean below 5. Falling below 30 is told once. Any Protean takes slurry back by moving onto it or
+  standing on it, but not within 5 s of its last hit; a mop destroys it in 2 s (`WGNanomassSystem.Mop.cs`).
+- It eats: the Absorb verb on anything whose materials are in the `WGProtean` diet (`nanomass.yml`), in bites
+  of 25 mass a second until it is full, the item is gone or it moves or is hit (ten steel sheets fill an empty body);
+  someone else can Feed it the item in
   their hand over 3 s, like force-feeding a drink. A feeding banks 20 healing (40 at most), digested at a rate that
   climbs to 2 a second over 10 s; a hit starts the climb over. Food goes in too, for half a point of mass and no
   healing. Another Protean can Share mass (empty hand, 3 s, `WGNanomassSystem.Share.cs`): up to 10 at a time, never
@@ -296,19 +339,25 @@ Every tuning number is a DataField on those components or prototypes. Strings ar
 Absorbing, feeding, collapsing, reforming and every take, ask, offer, answer and release of control go in the admin
 log as `WGProtean`. Tests: `ProteanBodyTest` (body, damage, biotype, augments,
 hardsuits) and `ProteanNanomassTest` (upkeep, absorbing and refusals, feeding, slurry, traces, EMP)
-`ProteanCollapseTest` (collapse, the collapsing event, reform, self-reform with and without a player, a lost seed, a
-seed down a chasm, the profile fields) `ProteanPetTest` (split, follow, recall, a destroyed pet's slurry, focus and
-its returns, a hat, its hand, dropping its things, accent and speech, the body awake meanwhile) `ProteanHarnessTest` (harness, weave, power, plates) `ProteanWornTest`
-(wearing, leaving, binding, contact, assists, shared protection), `ProteanControlTest` (a critical host, a dead host walking slower,
-sleeping and knocked-out hosts, critical actions, the hidden view, the private line,
-release, ask and take back, offer, upkeep and shared damage, running thin, collapsing, leaving, host deletion), `ProteanStackTest` (a Protean wearing a Protean, its rider's storage), `ProteanKeptTest` (the kept harness worn, upkeep and thin, feeding,
+`ProteanCollapseTest` (collapse, the collapsing event, reform, self-reform with and without a player, ghosting and
+coming back, a held seed, drawing slurry, a lost seed, a seed down a chasm, the profile fields),
+`ProteanHarnessTest` (harness, its steel, spilling on collapse, searching a cuffed one, weave, power, plates),
+`ProteanWornTest` (wearing, leaving, climbing out, binding, stripping, asking, feeding through the harness, warnings,
+contact, assists, the action wheels, shared protection), `ProteanAbilitiesTest` (the worn abilities, the same unworn, the plate reserve),
+`ProteanPetTest` (split, follow, recall, a destroyed pet's slurry, focus and its returns, a hat, its hand, dropping its
+things, accent and speech, the body awake meanwhile), `ProteanControlTest` (a critical host, a dead host walking slower,
+sleeping and knocked-out hosts, critical actions, the hidden view, the private line, a driver's warnings and tending,
+release, ask and take back, offer, upkeep and shared damage, running thin, collapsing, leaving, host deletion),
+`ProteanConsentTest` (consent checks and settings while driven and from a pet), `ProteanStackTest` (a Protean wearing a
+Protean, its rider's storage, line and gauge), `ProteanKeptTest` (the kept harness worn, upkeep and thin, feeding,
 collapse and reform, what counts as neglect, its neglected and hushed voice, the Aegis shield's cost, examine, reactions,
 reaching for it, seams, loosening and freeing, consent and verbs), `ProteanKeptShopTest`
 (buying and selling back, no selling in the round, the shared bill, the loadout gate, each role's plates and judges,
 spawning, one at a time, a sold ship, plate cards, changing plates, round-end saving, theft, a Protean holder, neglect, freeing, the profile and database) with
-`KeptSuitSettleTest` in `Content.Tests`, `ProteanFormsTest` (puddle, seep, animals), `ProteanLockTest` (no
-spawnable control unit but the kept harness, every one migrates, no gear hands one out but the bought kept harness) and `ProteanKilledTest` (a collapse completes a kill
-objective and pays a shipbreaker warrant).
+`KeptSuitSettleTest` in `Content.Tests`, `ProteanFormsTest` (puddle, seep, animals and what they don't feel, damage
+carried, what breaks a copy), `ProteanLockTest` (no spawnable control unit but the kept harness, every one migrates, no
+gear hands one out but the bought kept harness) and `ProteanKilledTest` (a collapse completes a kill objective, and pays
+a shipbreaker warrant once it has stayed down).
 
 A new species makes `WolfmedRangeMapTest` fail until the range map is regenerated (`WolfmedRangeMapGenerator`,
 explicit, with `WOLFMED_RANGE_OUT` set).
@@ -331,6 +380,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Server/_WG/Proteans/WGKeptSuitSystem.OneOut.cs`](WGKeptSuitSystem.OneOut.cs)
 - [`Content.Server/_WG/Proteans/WGKeptSuitSystem.Swap.cs`](WGKeptSuitSystem.Swap.cs)
 - [`Content.Server/_WG/Proteans/WGNanomassSystem.cs`](WGNanomassSystem.cs)
+- [`Content.Server/_WG/Proteans/WGNanomassSystem.Mop.cs`](WGNanomassSystem.Mop.cs)
 - [`Content.Server/_WG/Proteans/WGNanomassSystem.Share.cs`](WGNanomassSystem.Share.cs)
 - [`Content.Server/_WG/Proteans/WGProteanAbilitiesSystem.cs`](WGProteanAbilitiesSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanAskEui.cs`](WGProteanAskEui.cs)
@@ -339,6 +389,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Server/_WG/Proteans/WGProteanFormsSystem.cs`](WGProteanFormsSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanGlowComponent.cs`](WGProteanGlowComponent.cs)
 - [`Content.Server/_WG/Proteans/WGProteanHarnessSystem.cs`](WGProteanHarnessSystem.cs)
+- [`Content.Server/_WG/Proteans/WGProteanHarnessSystem.Search.cs`](WGProteanHarnessSystem.Search.cs)
 - [`Content.Server/_WG/Proteans/WGProteanKeptSystem.cs`](WGProteanKeptSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanKeptSystem.Loosen.cs`](WGProteanKeptSystem.Loosen.cs)
 - [`Content.Server/_WG/Proteans/WGProteanKeptSystem.Reach.cs`](WGProteanKeptSystem.Reach.cs)
@@ -346,7 +397,10 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Server/_WG/Proteans/WGProteanLookSystem.cs`](WGProteanLookSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanPetSystem.cs`](WGProteanPetSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanPlatesSystem.cs`](WGProteanPlatesSystem.cs)
+- [`Content.Server/_WG/Proteans/WGProteanSeatSystem.cs`](WGProteanSeatSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanSlurryComponent.cs`](WGProteanSlurryComponent.cs)
+- [`Content.Server/_WG/Proteans/WGProteanSoundSystem.cs`](WGProteanSoundSystem.cs)
+- [`Content.Server/_WG/Proteans/WGProteanWheelSystem.cs`](WGProteanWheelSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanWornSystem.Control.cs`](WGProteanWornSystem.Control.cs)
 - [`Content.Server/_WG/Proteans/WGProteanWornSystem.cs`](WGProteanWornSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanWornSystem.Downed.cs`](WGProteanWornSystem.Downed.cs)
@@ -379,7 +433,10 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Shared/_WG/Proteans/WGProteanKeptComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanKeptComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanPatternsComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanPatternsComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanPetsComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanPetsComponent.cs)
+- [`Content.Shared/_WG/Proteans/WGProteanReachSystem.cs`](../../../Content.Shared/_WG/Proteans/WGProteanReachSystem.cs)
+- [`Content.Shared/_WG/Proteans/WGProteanSearcherComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanSearcherComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanSeedComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanSeedComponent.cs)
+- [`Content.Shared/_WG/Proteans/WGProteanSoundsPrototype.cs`](../../../Content.Shared/_WG/Proteans/WGProteanSoundsPrototype.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanSystem.cs`](../../../Content.Shared/_WG/Proteans/WGProteanSystem.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanTraceComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanTraceComponent.cs)
 - [`Content.Shared/_WG/Proteans/WGProteanWornComponent.cs`](../../../Content.Shared/_WG/Proteans/WGProteanWornComponent.cs)
@@ -405,6 +462,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanBodyTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanBodyTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanCallsTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanCallsTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanCollapseTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanCollapseTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanConsentTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanConsentTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanControlTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanControlTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanFormsTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanFormsTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanHarnessTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanHarnessTest.cs)
@@ -414,6 +472,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanLockTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanLockTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanNanomassTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanNanomassTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanPetTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanPetTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanPopupProbeSystem.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanPopupProbeSystem.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanShareTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanShareTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanStackTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanStackTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Proteans/ProteanWornTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Proteans/ProteanWornTest.cs)
@@ -439,7 +498,9 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Resources/Prototypes/_WG/Proteans/nanomass.yml`](../../../Resources/Prototypes/_WG/Proteans/nanomass.yml)
 - [`Resources/Prototypes/_WG/Proteans/pets.yml`](../../../Resources/Prototypes/_WG/Proteans/pets.yml)
 - [`Resources/Prototypes/_WG/Proteans/shaders.yml`](../../../Resources/Prototypes/_WG/Proteans/shaders.yml)
+- [`Resources/Prototypes/_WG/Proteans/sounds.yml`](../../../Resources/Prototypes/_WG/Proteans/sounds.yml)
 - [`Resources/Prototypes/_WG/Proteans/species.yml`](../../../Resources/Prototypes/_WG/Proteans/species.yml)
+- [`Resources/Prototypes/_WG/Proteans/wheels.yml`](../../../Resources/Prototypes/_WG/Proteans/wheels.yml)
 - [`Resources/Prototypes/_WG/Proteans/wolfmed.yml`](../../../Resources/Prototypes/_WG/Proteans/wolfmed.yml)
 - [`Resources/Prototypes/_WG/Proteans/worn.yml`](../../../Resources/Prototypes/_WG/Proteans/worn.yml)
 
@@ -468,9 +529,10 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Server.Database/Model.cs`](../../../Content.Server.Database/Model.cs)
   - a Protean's accent colour as hex, null for the default, and its puddle look.
   - the kept suit owned, its plates, the one it starts in, saved modules and neglect.
-- [`Content.Server/Atmos/EntitySystems/BarotraumaSystem.cs`](../../Atmos/EntitySystems/BarotraumaSystem.cs)
-  - a worn Protean feels low pressure as its host does
-  - a worn Protean feels high pressure as its host does
+- [`Content.Server/_Common/Consent/ConsentSystem.cs`](../../_Common/Consent/ConsentSystem.cs)
+  - a driven host, a sludge pet and a passenger aren't the player's own body
+  - read by the player, not the body they drive
+- [`Content.Server/Atmos/EntitySystems/BarotraumaSystem.cs`](../../Atmos/EntitySystems/BarotraumaSystem.cs): a worn Protean feels high pressure as its host does
 - [`Content.Server/Bed/BedSystem.cs`](../../Bed/BedSystem.cs): a Protean walking a sleeping host out of bed doesn't wake them
 - [`Content.Server/Chat/Systems/ChatSystem.cs`](../../Chat/Systems/ChatSystem.cs): a host waiting inside their body and the Protean driving it talk between themselves
 - [`Content.Server/Database/ServerDbBase.cs`](../../Database/ServerDbBase.cs)
@@ -486,7 +548,9 @@ explicit, with `WOLFMED_RANGE_OUT` set).
   - the Protean driving a sleeping host points with their hand
   - the Protean driving a sleeping host uses their hands
   - a driven sleeper's own hands can't shake them awake
-- [`Content.Shared/Inventory/InventorySystem.Equip.cs`](../../../Content.Shared/Inventory/InventorySystem.Equip.cs): a Protean's hardsuit refusal shows above it
+- [`Content.Shared/Inventory/InventorySystem.Equip.cs`](../../../Content.Shared/Inventory/InventorySystem.Equip.cs)
+  - a Protean's hardsuit refusal shows above it
+  - an item's own reason for staying on was never shown
 - [`Content.Shared/Mobs/Systems/MobStateSystem.Subscribers.cs`](../../../Content.Shared/Mobs/Systems/MobStateSystem.Subscribers.cs)
   - a critical host a worn Protean drives still uses their hands
   - a downed host a worn Protean drives still moves
@@ -519,6 +583,9 @@ explicit, with `WOLFMED_RANGE_OUT` set).
   - the kept suit in the Rogue plate, for PDV civilians, who share this group
 - [`Resources/Prototypes/_NF/Loadouts/role_loadouts.yml`](../../../Resources/Prototypes/_NF/Loadouts/role_loadouts.yml): the contractor outer group plus the ATU tacsuit, now the sanitater modsuit is Protean-only
 - [`Resources/Prototypes/_NF/Loadouts/stationrep_loadout_groups.yml`](../../../Resources/Prototypes/_NF/Loadouts/stationrep_loadout_groups.yml): the plating for a Protean, else a backpack; the overseer's hardsuit stands in for the Bulwark
+- [`Resources/Prototypes/_RMC14/Entities/Mobs/Customization/Markings/undershirt.yml`](../../../Resources/Prototypes/_RMC14/Entities/Mobs/Customization/Markings/undershirt.yml): WGProtean added wherever SlimePerson is listed, as it has the same body art
+- [`Resources/Prototypes/_RMC14/Entities/Mobs/Customization/Markings/underwear.yml`](../../../Resources/Prototypes/_RMC14/Entities/Mobs/Customization/Markings/underwear.yml): WGProtean added wherever SlimePerson is listed, as it has the same body art
+- [`Resources/Prototypes/Entities/Mobs/Customization/Markings/undergarments.yml`](../../../Resources/Prototypes/Entities/Mobs/Customization/Markings/undergarments.yml): WGProtean added wherever SlimePerson is listed, as it has the same body art
 - [`Resources/Prototypes/Entities/Mobs/Player/humanoid.yml`](../../../Resources/Prototypes/Entities/Mobs/Player/humanoid.yml): event roles spawn in hardsuits, which Proteans don't wear
 - [`Resources/Prototypes/Guidebook/species.yml`](../../../Resources/Prototypes/Guidebook/species.yml)
 

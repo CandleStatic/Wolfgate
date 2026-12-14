@@ -6,7 +6,9 @@ using Content.Server.Atmos.EntitySystems;
 using Content.Shared._WG.Proteans;
 using Content.Shared.Atmos;
 using Content.Shared.Damage;
+using Content.Shared.DoAfter;
 using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Interaction;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.Damage.Systems;
 using Content.Shared.Emp;
@@ -276,6 +278,169 @@ public sealed class ProteanNanomassTest
             var healed = (hurt - entities.GetComponent<DamageableComponent>(mob).TotalDamage).Float();
             Assert.That(healed, Is.EqualTo(20f).Within(0.5f), "feeding didn't heal 20 in the end");
             Assert.That(entities.GetComponent<WGNanomassComponent>(mob).Digesting, Is.EqualTo(0f).Within(0.01f));
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// Slurry stays where it fell until five seconds after the last hit, then comes back to a Protean standing on it,
+    /// weightless and still as it is, and to one that moves onto it at any speed.
+    /// </summary>
+    [Test]
+    public async Task SlurryComesBackTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var timing = server.ResolveDependency<IGameTiming>();
+        var nanomass = entities.System<WGNanomassSystem>();
+        var blunt = server.ProtoMan.Index(Blunt);
+
+        EntityUid mob = default;
+        WGNanomassComponent comp = null;
+        await server.WaitPost(() =>
+        {
+            // A second spot on the same grid, to move onto.
+            var plating = server.ResolveDependency<ITileDefinitionManager>()["Plating"].TileId;
+            for (var x = 0; x <= 3; x++)
+                server.System<SharedMapSystem>().SetTile(map.Grid.Owner, map.Grid.Comp, new Vector2i(x, 0), new Tile(plating));
+            mob = entities.SpawnEntity(Protean, map.GridCoords.Offset(new Vector2(0.5f, 0.5f)));
+            comp = entities.GetComponent<WGNanomassComponent>(mob);
+            nanomass.SetMass(mob, 100f);
+            entities.System<DamageableSystem>().TryChangeDamage(mob, new DamageSpecifier(blunt, 10));
+        });
+
+        await pair.RunTicksSync((int) (3.5f * timing.TickRate));
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.EntityQuery<WGProteanSlurryComponent>().Count(), Is.EqualTo(1), "the trail was gone within five seconds");
+            Assert.That(nanomass.GetMass(mob), Is.LessThan(97f));
+        });
+
+        await pair.RunTicksSync((int) (3.5f * timing.TickRate));
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.EntityQuery<WGProteanSlurryComponent>().Any(), Is.False, "slurry under a Protean never came back");
+            Assert.That(nanomass.GetMass(mob), Is.GreaterThan(99f));
+
+            // With its own tick held off, only stepping onto it can bring this one back.
+            nanomass.SetMass(mob, 50f);
+            comp.NextUpdate = timing.CurTime + TimeSpan.FromMinutes(5);
+            entities.System<SharedTransformSystem>().SetCoordinates(mob, map.GridCoords.Offset(new Vector2(2.5f, 0.5f)));
+            nanomass.SpillSlurry(map.GridCoords.Offset(new Vector2(3.5f, 0.5f)), comp.SlurryPrototype, 5f);
+            entities.System<SharedPhysicsSystem>().SetLinearVelocity(mob, new Vector2(1.5f, 0f));
+        });
+
+        await pair.RunTicksSync(timing.TickRate);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(nanomass.GetMass(mob), Is.EqualTo(55f).Within(0.01f), "slurry didn't come back to a slow, weightless Protean");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Anyone can mop slurry up over two seconds, and its mass is gone.</summary>
+    [Test]
+    public async Task MopSlurryTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var timing = server.ResolveDependency<IGameTiming>();
+        var nanomass = entities.System<WGNanomassSystem>();
+
+        EntityUid slurry = default;
+        await server.WaitPost(() =>
+        {
+            var human = entities.SpawnEntity("MobHuman", map.GridCoords);
+            entities.System<SharedGodmodeSystem>().EnableGodmode(human);
+            var mop = entities.SpawnEntity("MopItem", map.GridCoords);
+            Assert.That(entities.System<SharedHandsSystem>().TryPickupAnyHand(human, mop), Is.True, "the human couldn't hold the mop");
+            slurry = nanomass.SpillSlurry(map.GridCoords, "WGProteanSlurry", 5f);
+            entities.System<SharedInteractionSystem>().InteractUsing(human, mop, slurry, map.GridCoords, checkCanInteract: false);
+        });
+
+        await pair.RunTicksSync(timing.TickRate);
+        await server.WaitAssertion(() => Assert.That(entities.Deleted(slurry), Is.False, "mopping was instant"));
+        await pair.RunTicksSync(2 * timing.TickRate);
+        await server.WaitAssertion(() => Assert.That(entities.Deleted(slurry), Is.True, "the mop left the slurry"));
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Absorbing by itself takes about 25 mass a second, carries on until full, and stops when hit.</summary>
+    [Test]
+    public async Task AbsorbBitesTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var timing = server.ResolveDependency<IGameTiming>();
+        var nanomass = entities.System<WGNanomassSystem>();
+        var stacks = entities.System<SharedStackSystem>();
+        var blunt = server.ProtoMan.Index(Blunt);
+
+        EntityUid mob = default;
+        EntityUid steel = default;
+        Entity<WGNanomassComponent> ent = default;
+        await server.WaitPost(() =>
+        {
+            mob = entities.SpawnEntity(Protean, map.GridCoords);
+            ent = (mob, entities.GetComponent<WGNanomassComponent>(mob));
+            nanomass.SetMass(mob, 0f);
+            steel = entities.SpawnEntity("SheetSteel", map.GridCoords);
+            stacks.SetCount(steel, 30);
+            Assert.That(nanomass.StartAbsorb(ent, steel, null), Is.True, "absorbing didn't start");
+        });
+
+        await pair.RunTicksSync((int) (1.5f * timing.TickRate));
+        await server.WaitAssertion(() =>
+            Assert.That(stacks.GetCount(steel), Is.EqualTo(28), "a bite took more or less than 25 mass allows"));
+
+        await pair.RunTicksSync((int) (5f * timing.TickRate));
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(stacks.GetCount(steel), Is.EqualTo(20), "four bites should fill an empty body with ten sheets");
+            Assert.That(nanomass.GetMass(mob), Is.GreaterThan(99f));
+            Assert.That(entities.GetComponent<DoAfterComponent>(mob).DoAfters.Values.All(d => d.Completed || d.Cancelled), Is.True,
+                "a full Protean went on eating");
+
+            nanomass.SetMass(mob, 10f);
+            Assert.That(nanomass.StartAbsorb(ent, steel, null), Is.True);
+            entities.System<DamageableSystem>().TryChangeDamage(mob, new DamageSpecifier(blunt, 5));
+        });
+
+        await pair.RunTicksSync(2 * timing.TickRate);
+        await server.WaitAssertion(() =>
+            Assert.That(stacks.GetCount(steel), Is.EqualTo(20), "a hit didn't stop the eating"));
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>A Protean is told once as its mass falls below where healing stops, and again only after recovering.</summary>
+    [Test]
+    public async Task TooThinToHealTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var nanomass = server.EntMan.System<WGNanomassSystem>();
+
+        await server.WaitAssertion(() =>
+        {
+            var mob = server.EntMan.SpawnEntity(Protean, map.GridCoords);
+            var comp = server.EntMan.GetComponent<WGNanomassComponent>(mob);
+            nanomass.SetMass(mob, 31f);
+            Assert.That(comp.CannotHeal, Is.False);
+            nanomass.SetMass(mob, 29f);
+            Assert.That(comp.CannotHeal, Is.True);
+            nanomass.SetMass(mob, 40f);
+            Assert.That(comp.CannotHeal, Is.False);
         });
 
         await pair.CleanReturnAsync();

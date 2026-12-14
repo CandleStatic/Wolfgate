@@ -8,8 +8,8 @@ namespace Content.Shared._WG.Proteans;
 
 /// <summary>
 /// What a worn Protean can do with its own mass: shoot it, grow a whip into the host's hand, split off a decoy or a
-/// hostile cell, send a blob to fetch something, and tend the host. Each costs nanomass and has its own cooldown, kept
-/// here so leaving and re-wearing doesn't reset it.
+/// hostile cell, send a blob to fetch something, and tend the host. The plain shots, whip, decoy and cell work from its
+/// own body too. Each costs nanomass and has its own cooldown, kept here so leaving and re-wearing doesn't reset it.
 /// </summary>
 [RegisterComponent, NetworkedComponent, AutoGenerateComponentState]
 public sealed partial class WGProteanAbilitiesComponent : Component
@@ -29,13 +29,20 @@ public sealed partial class WGProteanAbilitiesComponent : Component
     [DataField]
     public List<ProtoId<ModPatternPrototype>> StunPlates = new();
 
-    /// <summary>Mass shed as slurry per shot of a gun too heavy for a Protean: a two-handed one, or anything Large and up.</summary>
+    /// <summary>
+    /// Mass shed as slurry for each point of damage in a shot from a gun too heavy for a Protean: a two-handed one, or
+    /// anything Large and up. Energy weapons count the same.
+    /// </summary>
     [DataField]
-    public float RecoilMass = 1.5f;
+    public float RecoilPerDamage = 0.04f;
 
-    /// <summary>Recoil mass for a gun that has to be wielded in both hands.</summary>
+    /// <summary>The least a round from such a gun sheds, for rubber, disablers and the like.</summary>
     [DataField]
-    public float WieldedRecoilMass = 3f;
+    public float RecoilFloor = 0.25f;
+
+    /// <summary>The least a grenade or rocket sheds; most of its damage isn't in the shot.</summary>
+    [DataField]
+    public float WarheadRecoil = 3f;
 
     /// <summary>Opens a console the host stands at, for a worn Protean.</summary>
     [DataField]
@@ -52,7 +59,33 @@ public sealed partial class WGProteanAbilitiesComponent : Component
     [DataField]
     public float HostDriftPerContact = 0.05f;
 
-    /// <summary>When each action is ready again, by action prototype; game time.</summary>
+    /// <summary>Worn actions the Protean keeps while it drives its host's body, so it can tend them without letting go.</summary>
+    [DataField]
+    public List<EntProtoId> DriverActions = new() { "ActionWGProteanKnit", "ActionWGProteanDraw" };
+
+    /// <summary>Shots it can make with nobody wearing it.</summary>
+    [DataField]
+    public List<WGProteanShot> OwnShots = new() { WGProteanShot.Steady, WGProteanShot.Caustic };
+
+    /// <summary>Actions it has while nobody wears it, each with the worn action it stands for and shares a cooldown with.</summary>
+    [DataField]
+    public Dictionary<EntProtoId, EntProtoId> OwnActions = new()
+    {
+        ["ActionWGProteanOwnShot"] = "ActionWGProteanShot",
+        ["ActionWGProteanOwnShotMode"] = "ActionWGProteanShotMode",
+        ["ActionWGProteanOwnWhip"] = "ActionWGProteanWhip",
+        ["ActionWGProteanOwnDecoy"] = "ActionWGProteanDecoy",
+        ["ActionWGProteanOwnCell"] = "ActionWGProteanCell",
+    };
+
+    [DataField]
+    public List<EntityUid> OwnActionEntities = new();
+
+    /// <summary>Mass the shots, whip, decoy and cell leave alone while its host's plates are out; they would fall off.</summary>
+    [DataField]
+    public float PlateReserve = 20f;
+
+    /// <summary>When each action is ready again, by worn action prototype; game time.</summary>
     [DataField]
     public Dictionary<string, TimeSpan> Ready = new();
 
@@ -65,7 +98,7 @@ public sealed partial class WGProteanAbilitiesComponent : Component
     [DataField]
     public TimeSpan WhipCooldown = TimeSpan.FromSeconds(60);
 
-    /// <summary>The whip grown into the host's hand, while it lasts.</summary>
+    /// <summary>The whip grown into the host's hand, or its own, while it lasts.</summary>
     [DataField]
     public EntityUid? GrownWhip;
 
@@ -118,7 +151,7 @@ public sealed partial class WGProteanAbilitiesComponent : Component
     public TimeSpan DrawCooldown = TimeSpan.FromSeconds(15);
 }
 
-/// <summary>The three shots a worn Protean can make of itself.</summary>
+/// <summary>The shots a Protean can make of itself.</summary>
 [Serializable, NetSerializable]
 public enum WGProteanShot : byte
 {
@@ -128,10 +161,10 @@ public enum WGProteanShot : byte
     /// <summary>A spray of small globs, like an SMG.</summary>
     Spray,
 
-    /// <summary>A steady mid shot that spends little.</summary>
+    /// <summary>A steady mid shot that spends little; works unworn.</summary>
     Steady,
 
-    /// <summary>A glob that eats into what it hits.</summary>
+    /// <summary>A glob that eats into what it hits; works unworn.</summary>
     Caustic,
 
     /// <summary>A charged shot that drains stamina; police plates only.</summary>
@@ -181,7 +214,7 @@ public sealed partial class WGProteanFetchComponent : Component
     public const string Container = "wg-protean-fetch";
 }
 
-/// <summary>On a hostile cell, so it can be told apart and kept off its host.</summary>
+/// <summary>On a hostile cell, so it can be told apart and kept off its host, or off the Protean with none.</summary>
 [RegisterComponent]
 public sealed partial class WGProteanCellComponent : Component
 {
@@ -193,9 +226,25 @@ public sealed partial class WGProteanCellComponent : Component
 [ByRefEvent]
 public readonly record struct WGProteanWornEvent(EntityUid Host);
 
+/// <summary>Raised on a Protean that has just taken hold of its host's body.</summary>
+[ByRefEvent]
+public readonly record struct WGProteanDrivingEvent(EntityUid Host);
+
 public sealed partial class WGProteanShotActionEvent : WorldTargetActionEvent;
 
 public sealed partial class WGProteanShotModeActionEvent : InstantActionEvent;
+
+/// <summary>A worn Protean opens a wheel of its other actions, which come off its bar for it.</summary>
+public sealed partial class WGProteanWheelActionEvent : InstantActionEvent
+{
+    /// <summary>The actions the wheel holds, all instant ones.</summary>
+    [DataField]
+    public List<EntProtoId> Actions = new();
+
+    /// <summary>Lists the shots it can make in place of the actions, to choose one.</summary>
+    [DataField]
+    public bool Shots;
+}
 
 public sealed partial class WGProteanWhipActionEvent : InstantActionEvent;
 

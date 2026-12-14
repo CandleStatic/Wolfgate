@@ -19,6 +19,7 @@ using Content.Shared.Popups;
 using Content.Shared.Storage;
 using Content.Shared.Storage.EntitySystems;
 using Robust.Shared.Containers;
+using Robust.Shared.Map;
 using Robust.Shared.Timing;
 
 namespace Content.Server._WG.Proteans;
@@ -39,6 +40,7 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
     [Dependency] private SharedStorageSystem _storage = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private WGNanomassSystem _nanomass = default!;
+    [Dependency] private WGProteanSeatSystem _seats = default!;
     [Dependency] private WGProteanSystem _protean = default!;
 
     public const string BackSlot = "back";
@@ -54,10 +56,12 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
     public override void Initialize()
     {
         base.Initialize();
+        InitializeSearch();
 
         SubscribeLocalEvent<WGProteanPatternsComponent, MapInitEvent>(OnMapInit);
         SubscribeLocalEvent<WGProteanPatternsComponent, DidUnequipEvent>(OnDidUnequip);
         SubscribeLocalEvent<WGProteanPatternsComponent, WGProteanSlackEvent>(OnSlack);
+        SubscribeLocalEvent<WGProteanPatternsComponent, WGProteanCollapsingEvent>(OnCollapsing);
         SubscribeLocalEvent<WGProteanHarnessComponent, ModSuitGetBatteryEvent>(OnGetBattery);
         SubscribeLocalEvent<WGProteanHarnessComponent, GotUnequippedEvent>(OnHarnessUnequipped);
         SubscribeLocalEvent<WGProteanHarnessComponent, InventoryRelayedEvent<DamageModifyEvent>>(OnDamageModify);
@@ -102,9 +106,15 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
         while (query.MoveNext(out var uid, out var harness, out var suit))
         {
             var draw = harness.Protean is { } protean ? _nanomass.ModuleDraw(protean) : 1f;
-            draw *= MathF.Max(0f, 1f - harness.ContactSaving * harness.Contact);
+            draw *= ContactScale(harness);
             _modSuit.SetDrainScale((uid, suit), harness.MassPerJoule * draw);
         }
+    }
+
+    /// <summary>What a worn Protean's upkeep and its suit's draw come to, for the slots it covers with nothing of its host's under it.</summary>
+    public float ContactScale(WGProteanHarnessComponent harness)
+    {
+        return MathF.Max(0f, 1f - harness.ContactSaving * harness.Contact);
     }
 
     /// <summary>A Protean's harness: on its own back, on its host's while it is worn, or the one a kept Protean is stapled into.</summary>
@@ -138,8 +148,15 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
         if (HasComp<WGProteanWornComponent>(ent) || HasComp<WGProteanKeptComponent>(ent))
             return;
 
+        // Only the harness a Protean spawns with brings the metal, and only if it grew that one itself.
+        var first = !ent.Comp.Stocked;
+        ent.Comp.Stocked = true;
         if (GetHarness(ent) == null)
+        {
             GrowHarness(ent);
+            if (first && ent.Comp.Stock is { } stock && GetHarness(ent) is { } grown)
+                Stow(ent, grown.Owner, Spawn(stock, Transform(ent).Coordinates));
+        }
 
         if (!_inventory.TryGetSlotEntity(ent, WeaveSlot, out _) && _inventory.HasSlot(ent, WeaveSlot))
             GrowInto(ent, ent.Comp.Weave, WeaveSlot);
@@ -276,13 +293,29 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
             }
         }
 
-        var items = 0;
-        if (TryComp(ent, out StorageComponent? storage))
-            items = _container.EmptyContainer(storage.Container, true, coords).Count;
-
+        var items = SpillStorage(ent, coords);
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium,
             $"{ToPrettyString(args.Equipee):player} had their harness {ToPrettyString(ent.Owner):harness} forced off; {modules} modules and {items} items fell out");
         QueueDel(ent);
+    }
+
+    /// <summary>Drops everything in a harness's storage on the spot, and says how many items that was.</summary>
+    private int SpillStorage(EntityUid harness, EntityCoordinates coords)
+    {
+        return TryComp(harness, out StorageComponent? storage)
+            ? _container.EmptyContainer(storage.Container, true, coords).Count
+            : 0;
+    }
+
+    /// <summary>The harness folds into the seed with its modules; what it carried lands beside it.</summary>
+    private void OnCollapsing(Entity<WGProteanPatternsComponent> ent, ref WGProteanCollapsingEvent args)
+    {
+        if (GetHarness(ent) is not { } harness)
+            return;
+
+        var items = SpillStorage(harness, _transform.GetMoverCoordinates(ent.Owner));
+        if (items > 0)
+            _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"{ToPrettyString(ent.Owner):player} collapsed and {items} items fell out of their harness");
     }
 
     /// <summary>The weave only leaves the slot by force or for a real jumpsuit; either way it goes, and regrows when the slot is empty.</summary>
@@ -358,10 +391,44 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
             return;
 
         Entity<ModSuitComponent> suit = (harness.Owner, harness.Comp2);
+        if (harness.Comp1.Host is { } host && TryComp(ent, out WGProteanWornComponent? worn))
+        {
+            SlackWorn((ent.Owner, worn), suit, host, args.DropPlates);
+            return;
+        }
+
         if (suit.Comp.State != ModSuitState.Inactive)
             _modSuit.ForceDeactivate(suit, false);
 
         if (args.DropPlates && _modSuit.RetractAll(suit))
+            _seats.Tell(ent, Loc.GetString("wg-protean-plates-drop"), PopupType.MediumCaution);
+    }
+
+    /// <summary>
+    /// A worn Protean going slack takes its host's suit with it. The host gets one popup, as loud as the Protean's, or
+    /// the suit's own broken seal line above it if they were sealed in.
+    /// </summary>
+    private void SlackWorn(Entity<WGProteanWornComponent> ent, Entity<ModSuitComponent> suit, EntityUid host, bool dropPlates)
+    {
+        var state = suit.Comp.State;
+        var plated = _modSuit.GetDeployedParts(suit).Any();
+        var line = !dropPlates ? "wg-protean-host-emp"
+            : plated ? "wg-protean-host-thin-plates"
+            : "wg-protean-host-thin";
+
+        if (state == ModSuitState.Active)
+            _modSuit.BreakSeal(suit, Loc.GetString(line));
+        else if (state != ModSuitState.Inactive)
+            _modSuit.ForceDeactivate(suit, true);
+
+        if (state != ModSuitState.Active && (state != ModSuitState.Inactive || dropPlates && (plated || !ent.Comp.ToldThin)))
+            _popup.PopupEntity(Loc.GetString(line), host, host, PopupType.MediumCaution);
+
+        if (!dropPlates)
+            return;
+
+        ent.Comp.ToldThin = true;
+        if (_modSuit.RetractAll(suit))
             _popup.PopupEntity(Loc.GetString("wg-protean-plates-drop"), ent, ent, PopupType.MediumCaution);
     }
 

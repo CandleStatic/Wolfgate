@@ -7,16 +7,16 @@ namespace Content.Server.Atmos.EntitySystems;
 public sealed partial class BarotraumaSystem
 {
     /// <summary>
-    /// The pressure a worn Protean feels, which is whatever its host does through their suit and body; null for anyone
-    /// else. A host who pressure can't hurt at all shares that too.
+    /// The high pressure a worn Protean feels, which is whatever its host does through their suit and body; null for
+    /// anyone else. A host who pressure can't hurt at all shares that too. Low pressure hurts no Protean, so it needs none.
     /// </summary>
-    private float? WgProteanHostFeels(EntityUid uid, float pressure, Func<EntityUid, BarotraumaComponent, float, float> feels)
+    private float? WgProteanHostFeels(EntityUid uid, float pressure)
     {
         if (!TryComp(uid, out WGProteanWornComponent? worn))
             return null;
 
         return TryComp(worn.Host, out BarotraumaComponent? host)
-            ? feels(worn.Host, host, pressure)
+            ? GetFeltHighPressure(worn.Host, host, pressure)
             : Atmospherics.OneAtmosphere;
     }
 }

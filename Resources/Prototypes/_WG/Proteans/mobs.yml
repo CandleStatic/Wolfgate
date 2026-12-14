@@ -18,6 +18,15 @@
   - type: Damageable
     damageContainer: Biological
     damageModifierSet: WGProtean
+  # Space and cold do nothing: vacuum always feels like one atmosphere, and no temperature is cold enough to harm,
+  # slow or warn. High pressure and heat still hurt.
+  - type: PressureProtection
+    lowPressureMultiplier: 10000
+  - type: Temperature
+    coldDamageThreshold: -1000000
+    coldDamage:
+      types:
+        Cold: 0
   # Going critical collapses a Protean into its seed, so it never dies and never gibs. Dead is there only because
   # polymorphs scale damage by it; nothing reaches it, since collapsing heals the body.
   - type: MobThresholds
