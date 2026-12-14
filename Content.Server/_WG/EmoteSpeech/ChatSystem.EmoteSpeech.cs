@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Text;
 using Content.Shared._EinsteinEngines.Language;
+using Content.Shared._WG.ChatFormatting;
 using Content.Shared._WG.EmoteSpeech;
 using Content.Shared.Chat;
 using Content.Shared.Database;
@@ -29,9 +30,20 @@ public sealed partial class ChatSystem
         ChatTransmitRange range, NetUserId? author, LanguagePrototype language, bool hideLog)
     {
         action = WgQuoteEmoteAction(action);
-        var segments = WGEmoteSpeechParser.Split(FormattedMessage.RemoveMarkupPermissive(action));
+        action = FormattedMessage.RemoveMarkupPermissive(action);
+        var segments = WGEmoteSpeechParser.Split(action);
         if (!WGEmoteSpeechParser.HasSpeech(segments) || !_actionBlocker.CanSpeak(source))
             return false;
+
+        // The colours typed over each part; the parts are the action in order, without its quotation marks.
+        var styled = new WGStyledText[segments.Count];
+        var typed = WgStyleFor(source, action);
+        for (int i = 0, at = 0; i < segments.Count; i++)
+        {
+            at = action.IndexOf(segments[i].Text, at, StringComparison.Ordinal);
+            styled[i] = typed.Slice(at, segments[i].Text.Length);
+            at += segments[i].Text.Length;
+        }
 
         // Accents apply once to what is said, as they do to speech.
         var spoken = new string[segments.Count];
@@ -54,7 +66,7 @@ public sealed partial class ChatSystem
             var built = Loc.GetString("chat-manager-entity-me-wrap-message",
                 ("entityName", name),
                 ("entity", identity),
-                ("message", WgEmoteText(segments, spoken, foreign, heard, language)));
+                ("message", WgEmoteText(segments, styled, spoken, foreign, heard, language)));
             wraps[heard] = built;
             return built;
         }
@@ -86,8 +98,8 @@ public sealed partial class ChatSystem
         return true;
     }
 
-    /// <summary>The emote as one listener takes it in: narration as written, quotes in the speech colour.</summary>
-    private string WgEmoteText(List<WGEmoteSegment> segments, string[] spoken, string[] foreign, WgHeard heard,
+    /// <summary>The emote as one listener takes it in: narration as written, quotes in the speech colour where the player gave none.</summary>
+    private string WgEmoteText(List<WGEmoteSegment> segments, WGStyledText[] styled, string[] spoken, string[] foreign, WgHeard heard,
         LanguagePrototype language)
     {
         var color = DefaultSpeakColor;
@@ -99,7 +111,7 @@ public sealed partial class ChatSystem
         {
             if (!segments[i].Spoken)
             {
-                text.Append(WgSafeSpeech(segments[i].Text, italic: true));
+                text.Append(WGChatEmphasis.Safe(styled[i], italic: true));
                 continue;
             }
 
@@ -110,7 +122,7 @@ public sealed partial class ChatSystem
             }
 
             var words = heard == WgHeard.Clear ? spoken[i] : foreign[i];
-            text.Append($"[color={color.ToHex()}]\"{WgSafeSpeech(words, italic: true)}\"[/color]");
+            text.Append($"[color={color.ToHex()}]\"{WGChatEmphasis.Safe(styled[i].AlignTo(words), italic: true)}\"[/color]");
         }
 
         return text.ToString();

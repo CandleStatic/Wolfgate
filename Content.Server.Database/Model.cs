@@ -1100,6 +1100,8 @@ namespace Content.Server.Database
         public List<ServerRoleBan> AdminServerRoleBansLastEdited { get; set; } = null!;
         public List<RoleWhitelist> JobWhitelists { get; set; } = null!;
         public List<CompanyMember> CompanyMembers { get; set; } = null!; // Mono
+
+        public bool ChatStyleBlocked { get; set; } // WOLFGATE(ChatFormatting): staff stopped the player from styling their chat
     }
 
     [Table("whitelist")]

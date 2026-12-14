@@ -145,6 +145,7 @@ public sealed partial class RadioSystem : EntitySystem
         evt.FromRadio = true; // Mono/Crescent - Chatranks
         RaiseLocalEvent(messageSource, evt);
 
+        var wgSpeaker = messageSource; // WOLFGATE(ChatFormatting): who the typed colours are held under, before a radio renames the source
         // Frontier: add name transform event
         var transformEv = new RadioTransformMessageEvent(channel, radioSource, evt.VoiceName, message, messageSource);
         RaiseLocalEvent(radioSource, ref transformEv);
@@ -166,7 +167,8 @@ public sealed partial class RadioSystem : EntitySystem
             : message;
 
         // WOLFGATE(ChatFormatting): emphasis delimiters convert to BBCode after escape (so ~ replacement doesn't corrupt tags)
-        content = ChatSystem.ConvertCustomEmphasisToBBCode(content);
+        // With the speaker's colours, unless the game sent it as markup already.
+        content = escapeMarkup ? _chat.WgStyledSpeech(wgSpeaker, message) : ChatSystem.ConvertCustomEmphasisToBBCode(content);
 
         // Frontier: append frequency if the channel requests it
         string channelText;
@@ -199,9 +201,12 @@ public sealed partial class RadioSystem : EntitySystem
         var msg = new ChatMessage(ChatChannel.Radio, content, wrappedMessage, NetEntity.Invalid, null); // Einstein Engines - Language
 
         // Einstein Engines - Language begin
-        var obfuscated = _language.ObfuscateSpeech(content, language);
-        // WOLFGATE(ChatFormatting): emphasis delimiters convert to BBCode after obfuscation
-        obfuscated = ChatSystem.ConvertCustomEmphasisToBBCode(obfuscated);
+        // WOLFGATE(ChatFormatting) START: the plain words are scrambled, then marked up, so the scrambler never meets a tag
+        // var obfuscated = _language.ObfuscateSpeech(content, language);
+        // obfuscated = ChatSystem.ConvertCustomEmphasisToBBCode(obfuscated);
+        var obfuscated = _language.ObfuscateSpeech(escapeMarkup ? message : content, language);
+        obfuscated = escapeMarkup ? _chat.WgStyledSpeech(wgSpeaker, obfuscated) : ChatSystem.ConvertCustomEmphasisToBBCode(obfuscated);
+        // WOLFGATE END
         var obfuscatedWrapped = WrapRadioMessage(messageSource, channel, name, obfuscated, language, true);
         var notUdsMsg = new ChatMessage(ChatChannel.Radio, obfuscated, obfuscatedWrapped, NetEntity.Invalid, null);
         var ev = new RadioReceiveEvent(messageSource, channel, msg, notUdsMsg, language, radioSource, message); // WOLFGATE(ChatFormatting): the raw words, for speakers
@@ -294,7 +299,7 @@ public sealed partial class RadioSystem : EntitySystem
         bool obfuscated)
     {
         // TODO: code duplication with ChatSystem.WrapMessage
-        var speech = _chat.GetSpeechVerb(source, message);
+        var speech = _chat.GetSpeechVerb(source, FormattedMessage.RemoveMarkupPermissive(message)); // WOLFGATE(ChatFormatting): the verb reads the words, not their tags
         var languageColor = channel.Color;
 
         if (language.SpeechOverride.Color is { } colorOverride)
