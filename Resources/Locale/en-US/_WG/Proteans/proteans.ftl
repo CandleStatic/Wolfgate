@@ -39,11 +39,11 @@ wg-protean-trace-plasma-desc = You heal fast and catch fire easily.
 wg-protean-trace-uranium-name = Self-sustaining
 wg-protean-trace-uranium-desc = Your upkeep is lower. You glow a little.
 
-## Nanomass, from the critique (draft, not yet seen by Moon)
+## Nanomass, from the critique
 wg-protean-mass-no-heal = You are too thin to heal. Absorb some material.
 wg-protean-slurry-mopped = You mop up the slurry.
 
-## Feeding a Protean, from the critique (draft, not yet seen by Moon)
+## Feeding a Protean, from the critique
 wg-protean-feed-full = They cannot hold any more.
 wg-protean-feed-refuse-living = They won't take that. It is alive.
 wg-protean-feed-refuse-container = Empty that first.
@@ -65,7 +65,7 @@ wg-protean-reform-self = You are whole again, and soft. Give it a moment.
 wg-protean-fresh-name = Freshly reformed
 wg-protean-fresh-desc = Your body has not set. You are slow, and anything that hits you hits twice as hard.
 
-## Collapse and reform, from the critique (draft, not yet seen by Moon)
+## Collapse and reform, from the critique
 wg-protean-seed-stuck-fed-only = Only being fed will bring you back.
 wg-protean-reform-start = You begin to draw a body. You will stand up in about { $seconds } seconds.
 wg-protean-seed-alert-name = Dormant
@@ -111,7 +111,7 @@ wg-protean-module-overflow = { $module } no longer fits and drops into your stor
 wg-protean-plates-drop = Your plates slide off. There is not enough of you to hold them.
 wg-protean-recharger-refuse = The charger does nothing for you. You run on material, not current.
 
-## Harness, from the critique (draft, not yet seen by Moon)
+## Harness, from the critique
 wg-protean-harness-search-verb = Search harness
 wg-protean-harness-search-alert = { $user } is searching your harness!
 
@@ -160,9 +160,9 @@ ent-ActionWGProteanAssistMedical = { wg-protean-assist-medical-name }
 ent-ActionWGProteanAssistConstruction = { wg-protean-assist-build-name }
     .desc = { wg-protean-assist-build-desc }
 
-## Wearing a Protean, from the critique (draft, not yet seen by Moon)
-wg-protean-leave-desc = You let go. The suit comes off your host, sealed or not, and you are soft for a few seconds.
-wg-protean-bind-body-fast = { $name } asks to bind on. Your consent settings let a Protean hold on, so you will not be able to take them off or tear free. They leave when they choose.
+## Wearing a Protean, from the critique
+wg-protean-leave-desc = You let go. The suit comes off your host, sealed or not, and you are left soft and vulnerable for a few seconds.
+wg-protean-bind-body-fast = { $name } asks to bind on. Your consent settings let a Protean hold on, so you will not be able to take them off or tear free.
 wg-protean-bind-late = They said yes, but you can't bind on now.
 wg-protean-bound-host = They are bound to you. Use Tear free on the harness to get them off.
 wg-protean-bound-host-fast = They are bound to you, and your consent settings let them hold on. You can't tear free.
@@ -215,7 +215,7 @@ ent-ActionWGProteanMimicObject = { wg-protean-mimic-object-name }
 ent-ActionWGProteanMimicAnimal = { wg-protean-mimic-animal-name }
     .desc = { wg-protean-mimic-animal-desc }
 
-## Shapes, from the critique (draft, not yet seen by Moon)
+## Shapes, from the critique
 wg-protean-shift-worn = You are on someone's back. Leave them first.
 wg-protean-mimic-break-given-away = You can't hold the copy. The shape is gone.
 
@@ -330,10 +330,10 @@ ent-WGProteanHostileCell = hostile cell
 ent-WGProteanFetchBlob = rolling blob
     .desc = A ball of grey goo on an errand.
 
-## Use console, from the critique (draft, not yet seen by Moon)
+## Use console, from the critique
 wg-protean-console-denied = It won't open for you.
 
-## Abilities without a host, from the critique (draft, not yet seen by Moon)
+## Abilities without a host, from the critique
 wg-protean-reserve = That would leave too little of you to hold their plates.
 wg-protean-own-shape = You need your own shape, out in the open, for that.
 wg-protean-own-whip-no-hand = Your hands are full.
@@ -350,7 +350,7 @@ ent-ActionWGProteanOwnDecoy = { ent-ActionWGProteanDecoy }
 ent-ActionWGProteanOwnCell = { ent-ActionWGProteanCell }
     .desc = { ent-ActionWGProteanCell.desc }
 
-## Action wheels, from the critique (draft, not yet seen by Moon)
+## Action wheels, from the critique
 ent-ActionWGProteanShotWheel = { ent-ActionWGProteanShotMode }
     .desc = Choose what Shoot mass fires.
 ent-ActionWGProteanAssistWheel = Help your host
@@ -441,12 +441,12 @@ ent-ActionWGProteanTakeBack = { wg-protean-control-takeback-name }
 ent-WGProteanPassenger = yourself
     .desc = You, inside your own body, watching it move.
 
-## Driving and being worn, from the critique (draft, not yet seen by Moon)
+## Driving and being worn, from the critique
 wg-protean-control-offer-thin = There isn't enough of { $protean } left to hold you up.
 wg-protean-control-offer-busy = { $protean } can't take hold of you right now.
 wg-protean-control-low = There isn't much of you left. You can't hold { $host } up much longer.
 wg-protean-control-not-yours = That isn't yours to answer. Only your host can.
-wg-protean-away-hurt = Something is hurting your own body.
+wg-protean-away-hurt = Something is hurting your main body.
 wg-protean-inside-hint-worn-host = Write + before a message to talk to the Protean you are wearing without anyone hearing.
 wg-protean-inside-hint-worn-protean = Write + before a message to talk to your host without anyone hearing.
 
