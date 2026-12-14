@@ -48,6 +48,10 @@ public sealed partial class WGNanomassComponent : Component
     [DataField]
     public float HealThreshold = 30f;
 
+    /// <summary>Mass is below <see cref="HealThreshold"/>; the Protean is told once, as it falls below.</summary>
+    [DataField]
+    public bool CannotHeal;
+
     /// <summary>Healing waits this long after the last hit.</summary>
     [DataField]
     public TimeSpan HealDelay = TimeSpan.FromSeconds(30);
@@ -60,9 +64,13 @@ public sealed partial class WGNanomassComponent : Component
     [DataField]
     public float HealCost = 0.2f;
 
-    /// <summary>How long the Protean takes to absorb something itself.</summary>
+    /// <summary>How long each bite takes when the Protean absorbs something itself.</summary>
     [DataField]
     public TimeSpan AbsorbDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>Mass a bite takes of something the Protean absorbs itself. It keeps biting until full.</summary>
+    [DataField]
+    public float AbsorbBite = 25f;
 
     /// <summary>How long someone else takes to feed the Protean, as long as force-feeding a drink.</summary>
     [DataField]
@@ -99,6 +107,18 @@ public sealed partial class WGNanomassComponent : Component
     /// <summary>Spawned to carry shed mass when no slurry lies on the spot already.</summary>
     [DataField]
     public EntProtoId SlurryPrototype = "WGProteanSlurry";
+
+    /// <summary>How long after its last hit the Protean can take slurry back, so a shot one leaves a trail.</summary>
+    [DataField]
+    public TimeSpan ReclaimDelay = TimeSpan.FromSeconds(5);
+
+    /// <summary>The line for taking slurry back shows at most this often.</summary>
+    [DataField]
+    public TimeSpan ReclaimPopupInterval = TimeSpan.FromSeconds(5);
+
+    /// <summary>When the line for taking slurry back may next show.</summary>
+    [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
+    public TimeSpan NextReclaimPopup;
 
     /// <summary>Mass burnt by a heavy EMP.</summary>
     [DataField]
