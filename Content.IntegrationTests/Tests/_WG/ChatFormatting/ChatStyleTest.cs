@@ -148,7 +148,8 @@ public sealed class ChatStyleTest
                 await pair.RunTicksSync(1);
             }
 
-            Assert.That(task!.IsCompletedSuccessfully && task.Result, Is.True, "The block wasn't saved.");
+            Assert.That(task!.IsCompleted, Is.True, "Saving the block took too long.");
+            Assert.That(await task, Is.True, "The block wasn't saved.");
         }
 
         await SetBlocked(true);
