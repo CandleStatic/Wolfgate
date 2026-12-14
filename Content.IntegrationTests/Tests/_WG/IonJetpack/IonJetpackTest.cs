@@ -1,3 +1,4 @@
+using System.Numerics;
 using Content.Server.Movement.Systems;
 using Content.Server.Power.EntitySystems;
 using Content.Server.PowerCell;
@@ -6,10 +7,13 @@ using Content.Shared.Inventory;
 using Content.Shared.Movement.Components;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
+using static Content.IntegrationTests.Tests._WG.Planets.PlanetFixture;
 
 namespace Content.IntegrationTests.Tests._WG.IonJetpack;
 
-/// <summary>The ion jetpack lights on a charged cell, drains it, and cuts out when it is spent or pulled.</summary>
+/// <summary>
+/// The ion jetpack lights on a charged cell, drains it, and cuts out when it is spent or pulled, or in atmosphere.
+/// </summary>
 [TestFixture]
 public sealed class IonJetpackTest
 {
@@ -80,6 +84,46 @@ public sealed class IonJetpackTest
             entities.DeleteEntity(mob);
         });
 
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Its wearer carried out of orbit on a hull never changes parent, and it still cuts out in the air below.</summary>
+    [Test]
+    public async Task CutsOutOnAHullCarriedIntoAtmosphereTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        await EnableFeature(pair);
+        var layers = await BuildStandalone(pair);
+        EntityUid mob = default, pack = default;
+        MapId orbit = default;
+        await server.WaitPost(() => orbit = entities.GetComponent<TransformComponent>(layers[^1]).MapID);
+        var hull = await BuildDebris(pair, orbit);
+
+        await server.WaitAssertion(() =>
+        {
+            var deck = new EntityCoordinates(hull, new Vector2(1.5f));
+            mob = entities.SpawnEntity("MobHuman", deck);
+            pack = entities.SpawnEntity(Pack, deck);
+            Assert.That(entities.System<InventorySystem>().TryEquip(mob, pack, "back", force: true));
+            entities.System<JetpackSystem>().SetEnabled(pack, entities.GetComponent<JetpackComponent>(pack), true, mob);
+            Assert.That(entities.HasComponent<ActiveJetpackComponent>(pack), "it should light on a hull in orbit");
+
+            entities.System<SharedTransformSystem>().SetCoordinates(hull, new EntityCoordinates(layers[0], Vector2.Zero));
+            Assert.That(entities.GetComponent<TransformComponent>(mob).ParentUid, Is.EqualTo(hull), "the hull should carry its wearer");
+            Assert.That(entities.HasComponent<ActiveJetpackComponent>(pack), "nothing tells the pack about the move itself");
+        });
+        await pair.RunSeconds(1.5f);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.HasComponent<ActiveJetpackComponent>(pack), Is.False, "it should cut out in atmosphere");
+            Assert.That(entities.HasComponent<JetpackUserComponent>(mob), Is.False);
+            entities.DeleteEntity(mob);
+        });
+
+        await Teardown(pair, layers);
         await pair.CleanReturnAsync();
     }
 }

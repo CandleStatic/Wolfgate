@@ -7,7 +7,8 @@ minutes of thrust, and any cell that fits can be swapped in or charged.
 - `WGIonJetpackComponent.Draw` is the charge spent each second while it is on; a large body (BodyRig) takes more.
 - `WGIonJetpackSystem` (server) draws it once a second and cuts the jetpack when the cell is spent or taken out.
   `JetpackSystem.CanEnable` asks its `HasPower` in place of the gas tank check.
-- Sold in the AstroVend. Like gas jetpacks it doesn't fly in a planet's atmosphere.
+- Sold in the AstroVend. Like gas jetpacks it doesn't fly in a planet's atmosphere, and cuts out if a hull carries its
+  wearer into one.
 - The sprite is the blue jetpack, recoloured.
 
 <!-- WOLFGATE-GENERATED START -->
@@ -17,6 +18,7 @@ minutes of thrust, and any cell that fits can be swapped in or charged.
 
 ### Server
 
+- [`Content.Server/_WG/IonJetpack/JetpackSystem.IonJetpack.cs`](JetpackSystem.IonJetpack.cs)
 - [`Content.Server/_WG/IonJetpack/WGIonJetpackSystem.cs`](WGIonJetpackSystem.cs)
 
 ### Shared
