@@ -1,5 +1,6 @@
 using System.Linq;
 using Content.Server.Power.EntitySystems;
+using Content.Shared._WG.EnergyShield;
 using Content.Shared._WG.Modsuits;
 using Content.Shared._WG.Modsuits.Components;
 using Content.Shared._WG.Modsuits.Systems;
@@ -60,6 +61,8 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
         SubscribeLocalEvent<WGProteanHarnessComponent, ModSuitGetBatteryEvent>(OnGetBattery);
         SubscribeLocalEvent<WGProteanHarnessComponent, GotUnequippedEvent>(OnHarnessUnequipped);
         SubscribeLocalEvent<WGProteanHarnessComponent, InventoryRelayedEvent<DamageModifyEvent>>(OnDamageModify);
+        SubscribeLocalEvent<WGProteanHarnessComponent, WGEnergyShieldBlockAttemptEvent>(OnShieldBlock);
+        SubscribeLocalEvent<WGProteanHarnessComponent, WGEnergyShieldStoppedEvent>(OnShieldStopped);
         SubscribeLocalEvent<WGProteanHarnessComponent, InventoryRelayedEvent<FindInventoryBatteryEvent>>(OnFindBattery);
         SubscribeLocalEvent<WGProteanWeaveComponent, InteractUsingEvent>(OnWeaveInteractUsing);
         SubscribeLocalEvent<WGProteanWeaveComponent, GotUnequippedEvent>(OnWeaveUnequipped);
@@ -328,6 +331,20 @@ public sealed partial class WGProteanHarnessSystem : EntitySystem
         var stopped = before - Harm(damage);
         if (stopped > 0f)
             _nanomass.SpendMass(protean, stopped * ent.Comp.SoakCost);
+    }
+
+    /// <summary>A shield grown from the harness has nothing behind it while its Protean is thin.</summary>
+    private void OnShieldBlock(Entity<WGProteanHarnessComponent> ent, ref WGEnergyShieldBlockAttemptEvent args)
+    {
+        if (TryComp(ent.Comp.Protean, out WGNanomassComponent? nanomass) && nanomass.Thin)
+            args.Blocked = false;
+    }
+
+    /// <summary>What a shield grown from the harness stops costs as much as what the plates do.</summary>
+    private void OnShieldStopped(Entity<WGProteanHarnessComponent> ent, ref WGEnergyShieldStoppedEvent args)
+    {
+        if (ent.Comp.Protean is { } protean)
+            _nanomass.SpendMass(protean, args.Amount * ent.Comp.SoakCost);
     }
 
     private static float Harm(DamageSpecifier damage)

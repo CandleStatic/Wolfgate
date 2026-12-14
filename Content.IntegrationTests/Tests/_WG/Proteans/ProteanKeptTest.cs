@@ -1,18 +1,27 @@
+using System.Collections.Generic;
 using System.Linq;
 using Content.Client._WG.Proteans;
+using Content.Client.Popups;
+using Content.IntegrationTests.Pair;
 using Content.Server._WG.Proteans;
 using Content.Server.Ghost.Roles.Components;
 using Content.Shared._Common.Consent;
+using Content.Shared._Mono.PersonalShield;
+using Content.Shared._WG.EnergyShield;
 using Content.Shared._WG.Genitals.Components;
 using Content.Shared._WG.Modsuits;
 using Content.Shared._WG.Modsuits.Components;
 using Content.Shared._WG.Modsuits.Systems;
 using Content.Shared._WG.Proteans;
+using Content.Shared.Damage;
 using Content.Shared.Damage.Systems;
+using Content.Shared.Emp;
 using Content.Shared.Examine;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Interaction;
 using Content.Shared.Inventory;
+using Content.Shared.Item.ItemToggle;
+using Content.Shared.Jittering;
 using Content.Shared.Verbs;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
@@ -23,7 +32,8 @@ namespace Content.IntegrationTests.Tests._WG.Proteans;
 
 /// <summary>
 /// The kept Protean: a stapled Protean in a harness that works as a plain modsuit for its wearer, eats, runs thin,
-/// collapses and is fed back, reacts aloud, can be freed by a player Protean, and can't be reached by anything else.
+/// collapses and is fed back, reacts aloud unless it is hushed or neglected, can be loosened and freed by a player
+/// Protean, pays for the shield it carries, and can't be reached by anything else.
 /// </summary>
 [TestFixture]
 [TestOf(typeof(WGProteanKeptSystem))]
@@ -45,6 +55,23 @@ public sealed class ProteanKeptTest
         godmode.EnableGodmode(wearer);
         godmode.EnableGodmode(kept!.Value);
         return (wearer, harness, kept.Value);
+    }
+
+    /// <summary>Lets a kept Protean run thin, then out of mass as if it had been thin for this many seconds.</summary>
+    internal static async Task Starve(TestPair pair, EntityUid kept, int thinFor)
+    {
+        var server = pair.Server;
+        var nanomass = server.EntMan.System<WGNanomassSystem>();
+        await server.WaitPost(() => nanomass.SetMass(kept, 2f));
+        await pair.RunSeconds(2f);
+        await server.WaitAssertion(() =>
+        {
+            var comp = server.EntMan.GetComponent<WGProteanKeptComponent>(kept);
+            Assert.That(comp.ThinSince, Is.Not.Null, "it should know since when it has been thin");
+            comp.ThinSince = server.Timing.CurTime - TimeSpan.FromSeconds(thinFor);
+            nanomass.SetMass(kept, 0f);
+        });
+        await pair.RunSeconds(2f);
     }
 
     /// <summary>It spawns in the harness with only its body, powers the suit, and comes off like a bag.</summary>
@@ -220,8 +247,7 @@ public sealed class ProteanKeptTest
 
         await server.WaitPost(() => (wearer, harness, kept) = Wear(entities, map.GridCoords));
         await pair.RunTicksSync(5);
-        await server.WaitPost(() => nanomass.SetMass(kept, 0f));
-        await pair.RunSeconds(3f);
+        await Starve(pair, kept, 61);
 
         await server.WaitAssertion(() =>
         {
@@ -259,6 +285,325 @@ public sealed class ProteanKeptTest
                 Assert.That(entities.GetComponent<WGProteanKeptComponent>(kept).Recent, Does.Contain(WGProteanKeptReaction.Reform));
             });
         });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Emptied before it had been thin a minute, it collapses without that counting as neglect.</summary>
+    [Test]
+    public async Task SuddenCollapseTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var nanomass = entities.System<WGNanomassSystem>();
+        EntityUid harness = default, kept = default, quick = default, quickKept = default;
+
+        await server.WaitPost(() =>
+        {
+            (_, harness, kept) = Wear(entities, map.GridCoords);
+            (_, quick, quickKept) = Wear(entities, map.GridCoords);
+        });
+        await pair.RunTicksSync(5);
+        await server.WaitPost(() => nanomass.SetMass(kept, 0f));
+        await Starve(pair, quickKept, 50);
+
+        await server.WaitAssertion(() =>
+        {
+            foreach (var (suit, mob) in new[] { (harness, kept), (quick, quickKept) })
+            {
+                Assert.That(entities.HasComponent<WGProteanDormantComponent>(mob), "it should still collapse");
+                Assert.That(entities.GetComponent<WGProteanKeptHarnessComponent>(suit).NeglectCollapses, Is.Zero);
+            }
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>The wearer is told of a pulse their kept Protean takes.</summary>
+    [Test]
+    public async Task EmpNoticeTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true });
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var popups = pair.Client.System<PopupSystem>();
+        EntityUid wearer = default, kept = default;
+
+        await server.WaitPost(() =>
+        {
+            (wearer, _, kept) = Wear(entities, map.GridCoords);
+            server.PlayerMan.SetAttachedEntity(pair.Player!, wearer);
+        });
+        await pair.RunTicksSync(10);
+        await server.WaitPost(() => entities.System<SharedEmpSystem>().DoEmpEffects(kept, 1000f, TimeSpan.FromSeconds(1)));
+        await pair.RunTicksSync(10);
+
+        await pair.Client.WaitAssertion(() =>
+            Assert.That(popups.CursorLabels.Select(l => l.Text), Does.Contain(Loc.GetString("wg-protean-kept-emp")), "the wearer heard nothing"));
+
+        await server.WaitPost(() => server.PlayerMan.SetAttachedEntity(pair.Player!, null));
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// Starved once, it answers a reach only when it feels like it; starved twice, it only sighs and gasps to itself and
+    /// hardly ever speaks. With the starvations gone it is itself again.
+    /// </summary>
+    [Test]
+    public async Task NeglectedVoiceTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var system = entities.System<WGProteanKeptSystem>();
+        EntityUid wearer = default, harness = default, kept = default;
+        WGProteanKeptComponent comp = default;
+        WGProteanKeptHarnessComponent suit = default;
+
+        // Whether it answers the wearer's hand.
+        async Task<bool> Reached()
+        {
+            await server.WaitAssertion(() =>
+            {
+                comp.Recent.Clear();
+                comp.NextOfKind.Clear();
+                comp.NextReaction = TimeSpan.Zero;
+                Assert.That(system.StartReach((harness, suit), wearer));
+            });
+            await pair.RunSeconds(3f);
+            return comp.Recent.Contains(WGProteanKeptReaction.Reached);
+        }
+
+        // The emotes and lines of forty idle moments.
+        HashSet<string> Idle(out int spoke)
+        {
+            spoke = 0;
+            var emotes = new HashSet<string>();
+            for (var i = 0; i < 40; i++)
+            {
+                comp.NextBark = TimeSpan.Zero;
+                Assert.That(system.React((kept, comp), WGProteanKeptReaction.Idle, force: true));
+                emotes.Add(comp.LastEmote!.Value.Id);
+                if (comp.LastBark != null)
+                    spoke++;
+            }
+
+            return emotes;
+        }
+
+        await server.WaitPost(() =>
+        {
+            (wearer, harness, kept) = Wear(entities, map.GridCoords);
+            comp = entities.GetComponent<WGProteanKeptComponent>(kept);
+            suit = entities.GetComponent<WGProteanKeptHarnessComponent>(harness);
+        });
+        await pair.RunSeconds(3f);
+
+        Assert.That(comp.ShyReachChance, Is.EqualTo(0.5f));
+        comp.ShyReachChance = 0f;
+        Assert.That(await Reached(), "unstarved, it always answers");
+        suit.NeglectCollapses = 1;
+        Assert.That(await Reached(), Is.False);
+        comp.ShyReachChance = 1f;
+        Assert.That(await Reached());
+
+        await server.WaitAssertion(() =>
+        {
+            comp.Barks[WGProteanKeptReaction.Idle] = new() { "wg-protean-kept-bark-worn-1" };
+            comp.BarkChance = 1f;
+            Assert.That(comp.WithdrawnBarkChance, Is.LessThan(0.1f));
+            comp.WithdrawnBarkChance = 0f;
+
+            suit.NeglectCollapses = 2;
+            Assert.That(Idle(out var spoke), Is.SubsetOf(new[] { "Sigh", "Gasp" }));
+            Assert.That(spoke, Is.Zero, "starved twice, it keeps its words to itself");
+
+            suit.NeglectCollapses = 1;
+            Assert.That(Idle(out spoke), Does.Contain("Squish").Or.Contain("Bubble"), "with one taken off it is livelier");
+            Assert.That(spoke, Is.EqualTo(40));
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>Hushed by its wearer, it ignores the small things and answers a reach in silence, but still says it is hungry.</summary>
+    [Test]
+    public async Task HushTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var system = entities.System<WGProteanKeptSystem>();
+        var verbs = entities.System<SharedVerbSystem>();
+        EntityUid wearer = default, harness = default, kept = default, bystander = default;
+
+        Verb Find(EntityUid user, string key) => verbs.GetLocalVerbs(harness, user, typeof(Verb)).FirstOrDefault(v => v.Text == Loc.GetString(key));
+
+        await server.WaitPost(() =>
+        {
+            (wearer, harness, kept) = Wear(entities, map.GridCoords);
+            bystander = entities.SpawnEntity("MobHuman", map.GridCoords);
+        });
+        await pair.RunSeconds(3f);
+
+        await server.WaitAssertion(() =>
+        {
+            var comp = entities.GetComponent<WGProteanKeptComponent>(kept);
+            Entity<WGProteanKeptComponent> mob = (kept, comp);
+            Assert.That(Find(bystander, "wg-protean-kept-hush-verb"), Is.Null, "only its wearer can quiet it");
+            Find(wearer, "wg-protean-kept-hush-verb").Act!.Invoke();
+            Assert.That(comp.Hushed);
+
+            Assert.Multiple(() =>
+            {
+                foreach (var small in new[] { WGProteanKeptReaction.Idle, WGProteanKeptReaction.Vacuum, WGProteanKeptReaction.WearerHurt })
+                {
+                    Assert.That(system.React(mob, small, force: true), Is.False, $"{small} should pass in silence");
+                }
+
+                Assert.That(system.React(mob, WGProteanKeptReaction.Reached, force: true), "it should still feel a hand");
+                Assert.That(comp.LastEmote, Is.Null, "and make no sound of it");
+                Assert.That(comp.LastBark, Is.Null);
+                foreach (var loud in new[] { WGProteanKeptReaction.Hungry, WGProteanKeptReaction.Thin, WGProteanKeptReaction.Collapse })
+                {
+                    Assert.That(system.React(mob, loud, force: true) && comp.LastEmote != null, $"{loud} should still be heard");
+                }
+            });
+
+            Find(wearer, "wg-protean-kept-unhush-verb").Act!.Invoke();
+            Assert.That(system.React(mob, WGProteanKeptReaction.Idle, force: true) && comp.LastEmote != null, "let speak, it does");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// A player Protean beside one nobody wears loosens its staple over a minute, with the harness shaking meanwhile: its
+    /// mass spills, it collapses without that counting as neglect, and the staple can be pulled. Putting it on stops them.
+    /// </summary>
+    [Test]
+    public async Task LoosenTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var verbs = entities.System<SharedVerbSystem>();
+        var inventory = entities.System<InventorySystem>();
+        EntityUid wearer = default, harness = default, kept = default, protean = default;
+        WGProteanKeptHarnessComponent comp = default;
+
+        Verb Find(EntityUid user, string key) => verbs.GetLocalVerbs(harness, user, typeof(Verb)).FirstOrDefault(v => v.Text == Loc.GetString(key));
+
+        await server.WaitPost(() =>
+        {
+            (wearer, harness, kept) = Wear(entities, map.GridCoords);
+            comp = entities.GetComponent<WGProteanKeptHarnessComponent>(harness);
+            protean = entities.SpawnEntity(Protean, map.GridCoords);
+            entities.System<SharedGodmodeSystem>().EnableGodmode(protean);
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(comp.LoosenTime, Is.EqualTo(TimeSpan.FromSeconds(60)));
+            comp.LoosenTime = TimeSpan.FromSeconds(4);
+            Assert.That(entities.System<WGProteanKeptSystem>().CanLoosen((harness, comp), out _), Is.False, "not while someone wears it");
+            Assert.That(inventory.TryUnequip(wearer, "back", silent: true, force: true));
+            Assert.That(Find(wearer, "wg-protean-kept-loosen-verb"), Is.Null, "only a Protean can");
+            Find(protean, "wg-protean-kept-loosen-verb").Act!.Invoke();
+            Assert.That(entities.HasComponent<JitteringComponent>(harness), "the harness should show it");
+            Assert.That(inventory.TryEquip(wearer, harness, "back", silent: true, force: true));
+            Assert.That(entities.HasComponent<JitteringComponent>(harness), Is.False, "someone putting it on should stop them");
+        });
+        await pair.RunSeconds(6f);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.HasComponent<WGProteanDormantComponent>(kept), Is.False);
+            Assert.That(inventory.TryUnequip(wearer, "back", silent: true, force: true));
+            Find(protean, "wg-protean-kept-loosen-verb").Act!.Invoke();
+        });
+        await pair.RunSeconds(6f);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(entities.HasComponent<WGProteanDormantComponent>(kept), "it should collapse");
+                Assert.That(comp.NeglectCollapses, Is.Zero, "which is nobody's neglect");
+                Assert.That(entities.HasComponent<JitteringComponent>(harness), Is.False);
+                Assert.That(entities.EntityQuery<WGProteanSlurryComponent>().Sum(s => s.Mass), Is.GreaterThan(50f), "its mass should spill");
+                Assert.That(Find(protean, "wg-protean-kept-loosen-verb"), Is.Null);
+                Assert.That(Find(protean, "wg-protean-kept-free-verb"), Is.Not.Null, "and the staple should come out now");
+            });
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>The Aegis shield costs the Protean behind it a fifth of what it stops, and holds nothing once it is thin.</summary>
+    [Test]
+    public async Task ShieldTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var nanomass = entities.System<WGNanomassSystem>();
+        var modSuit = entities.System<ModSuitSystem>();
+        EntityUid wearer = default, harness = default, kept = default;
+        Entity<ModSuitComponent> suit = default;
+
+        await server.WaitPost(() =>
+        {
+            (wearer, harness, kept) = Wear(entities, map.GridCoords);
+            suit = (harness, entities.GetComponent<ModSuitComponent>(harness));
+            Assert.That(entities.System<WGProteanKeptSystem>().TrySetPattern(harness, "WGPatternAsfAegis"));
+        });
+        await pair.RunTicksSync(5);
+        await server.WaitPost(() => modSuit.ToggleAllParts(suit, wearer));
+        await pair.RunSeconds(5f);
+        await server.WaitAssertion(() => Assert.That(modSuit.TryToggleActivation(suit, wearer), "the suit should start"));
+        await pair.RunSeconds(10f);
+        await server.WaitAssertion(() =>
+            Assert.That(entities.System<ItemToggleSystem>().TryActivate(harness, wearer, predicted: false), "the shield should switch on"));
+        await pair.RunSeconds(4f);
+
+        await server.WaitAssertion(() =>
+        {
+            var field = entities.GetComponent<PersonalShieldComponent>(harness);
+            Assert.That(field.IsUp);
+            entities.System<SharedGodmodeSystem>().DisableGodmode(wearer);
+            field.Runtime.Charge = field.Shield.MaxCharge;
+            nanomass.SetMass(kept, 100f);
+
+            void Shoot(int amount)
+            {
+                var damage = new DamageSpecifier { DamageDict = { ["Piercing"] = amount } };
+                entities.System<DamageableSystem>().TryChangeDamage(wearer, damage, tool: entities.SpawnEntity("Bullet45_ACPFMJ", map.GridCoords));
+            }
+
+            Shoot(40);
+            Assert.That(field.Runtime.Charge, Is.EqualTo(field.Shield.MaxCharge - 40f).Within(0.01f), "the shield should stop the shot");
+            Assert.That(nanomass.GetMass(kept), Is.EqualTo(92f).Within(0.01f), "at 0.2 mass a point");
+
+            // Enough to run it thin: the shield goes with the suit.
+            nanomass.SetMass(kept, 6f);
+            Shoot(40);
+            Assert.That(entities.GetComponent<WGNanomassComponent>(kept).Thin);
+            var block = new WGEnergyShieldBlockAttemptEvent(wearer, null, null, WGShieldHitKind.Projectile, false, true);
+            entities.EventBus.RaiseLocalEvent(harness, ref block);
+            Assert.That(block.Blocked, Is.False, "thin, it should stop nothing");
+        });
+        await pair.RunTicksSync(5);
+        await server.WaitAssertion(() =>
+            Assert.That(entities.HasComponent<PersonalShieldComponent>(harness), Is.False, "and the suit it ran on is off"));
 
         await pair.CleanReturnAsync();
     }

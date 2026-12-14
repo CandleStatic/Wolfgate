@@ -20,6 +20,7 @@ using Content.Shared.GameTicking;
 using Content.Shared.Ghost;
 using Content.Shared.Humanoid;
 using Content.Shared.Inventory;
+using Content.Shared.Inventory.Events;
 using Content.Shared.Mobs.Components;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.Popups;
@@ -28,17 +29,19 @@ using Robust.Server.Player;
 using Robust.Shared.Containers;
 using Robust.Shared.Network;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Timing;
 
 namespace Content.Server._WG.Proteans;
 
 /// <summary>
 /// The kept suit bought in the creator, through a round. A loadout brings the harness in; on spawn it takes the plate
 /// the loadout or the creator picked, the modules it was saved with and its neglect count, and is marked as its
-/// buyer's. At round end, a harness held by a character who is alive, not cuffed and in their own body (or ghosted
-/// out of it, or asleep in cryo), as augments are kept, is saved: its buyer keeps its modules; anyone else holding it
-/// takes it, as stolen augments are, and the buyer loses it, unless they are a Protean, who can't own one. Repeated
-/// starvation lapses the purchase, a round its buyer ends with it fed takes one starvation off, and a freed one is lost.
-/// Buying and selling is <c>ServerPreferencesManager.SettleKeptSuit</c>.
+/// buyer's. While one marked as theirs is still about they don't get another (the OneOut partial). At round end, a
+/// harness held by a character who is alive, not cuffed and in their own body (or ghosted out of it, or asleep in cryo),
+/// as augments are kept, is saved: its buyer keeps its modules; anyone else who has worn it for a while this round takes
+/// it and the buyer loses it, unless that would gain them nothing. Repeated neglect lapses the purchase, a round its buyer
+/// ends with it fed takes one starvation off, and a freed one is lost. Buying and selling is
+/// <c>ServerPreferencesManager.SettleKeptSuit</c>.
 /// </summary>
 public sealed partial class WGKeptSuitSystem : EntitySystem
 {
@@ -48,6 +51,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
     [Dependency] private IServerDbManager _db = default!;
     [Dependency] private IServerPreferencesManager _preferences = default!;
     [Dependency] private IDependencyCollection _dependencies = default!;
+    [Dependency] private IGameTiming _timing = default!;
     [Dependency] private ISharedAdminLogManager _adminLog = default!;
     [Dependency] private CryoSleepSystem _cryoSleep = default!;
     [Dependency] private InventorySystem _inventory = default!;
@@ -76,6 +80,9 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
         SubscribeLocalEvent<PlayerSpawnCompleteEvent>(OnPlayerSpawnComplete);
         SubscribeLocalEvent<RoundEndedEvent>(_ => SaveAllAtRoundEnd());
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => OnRoundRestart());
+        SubscribeLocalEvent<WGKeptSuitOwnerComponent, GotEquippedEvent>(OnEquipped);
+        SubscribeLocalEvent<WGKeptSuitOwnerComponent, GotUnequippedEvent>(OnUnequipped);
+        SubscribeLocalEvent<WGKeptSuitOwnerComponent, WGProteanKeptNeglectAttemptEvent>(OnNeglectAttempt);
         SubscribeLocalEvent<WGKeptSuitOwnerComponent, WGProteanKeptNeglectedEvent>(OnNeglected);
         SubscribeLocalEvent<WGKeptSuitOwnerComponent, WGProteanKeptFreedEvent>(OnFreed);
         InitializeInRound();
@@ -101,13 +108,21 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
         OnSpawned(args.Mob, new WGKeptSuitOwner(args.Player.UserId, prefs.SelectedCharacterIndex), mind, args.Profile, args.JobId);
     }
 
-    /// <summary>Notes the character, and fits out the kept harness a loadout put on its back.</summary>
+    /// <summary>
+    /// Notes the character, and fits out the kept harness a loadout put on its back, or takes it away again if their last
+    /// one is still about.
+    /// </summary>
     internal void OnSpawned(EntityUid mob, WGKeptSuitOwner owner, EntityUid mind, HumanoidCharacterProfile profile, string? jobId)
     {
         Track(new KeptCharacter(owner, mind, mob, jobId));
-        if (_inventory.TryGetSlotEntity(mob, "back", out var back)
-            && HasComp<WGProteanKeptHarnessComponent>(back)
-            && !HasComp<WGKeptSuitOwnerComponent>(back))
+        if (!_inventory.TryGetSlotEntity(mob, BackSlot, out var back)
+            || !HasComp<WGProteanKeptHarnessComponent>(back)
+            || HasComp<WGKeptSuitOwnerComponent>(back))
+            return;
+
+        if (profile.KeptSuit.Owned && Outstanding(owner) != null)
+            Withhold(mob, back.Value, owner, profile, jobId);
+        else
             Outfit(back.Value, owner, profile, jobId);
     }
 
@@ -118,8 +133,8 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
     }
 
     /// <summary>
-    /// Puts the bought plate, the saved modules and the neglect count on a harness a loadout brought in, and marks it
-    /// as the buyer's in place of any harness of an earlier life. A character that owns none loses the harness.
+    /// Puts the bought plate, the saved modules, the neglect count and the serial on a harness a loadout brought in, and
+    /// marks it as the buyer's. A character that owns none loses the harness.
     /// </summary>
     internal void Outfit(EntityUid harness, WGKeptSuitOwner owner, HumanoidCharacterProfile profile, string? jobId)
     {
@@ -134,13 +149,6 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
             Log.Warning($"User {owner.User}'s {profile.Name} spawned with a bonded harness they don't own; it was removed.");
             QueueDel(harness);
             return;
-        }
-
-        var earlier = EntityQueryEnumerator<WGKeptSuitOwnerComponent>();
-        while (earlier.MoveNext(out _, out var mark))
-        {
-            if (mark.Buyer == owner)
-                mark.Buyer = null;
         }
 
         var plate = LoadoutPlate(profile, jobId) ?? suit.Plate ?? shop.Standard;
@@ -165,7 +173,30 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
 
         keptHarness.NeglectCollapses = suit.Neglect;
         Dirty(harness, keptHarness);
-        EnsureComp<WGKeptSuitOwnerComponent>(harness).Buyer = owner;
+        _kept.SetSerial(harness, owner.Serial);
+        var mark = EnsureComp<WGKeptSuitOwnerComponent>(harness);
+        mark.Buyer = owner;
+        mark.Wearer = suitComp.Wearer;
+        mark.WornSince = _timing.CurTime;
+    }
+
+    private void OnEquipped(Entity<WGKeptSuitOwnerComponent> ent, ref GotEquippedEvent args)
+    {
+        ent.Comp.Wearer = args.Equipee;
+        ent.Comp.WornSince = _timing.CurTime;
+    }
+
+    private void OnUnequipped(Entity<WGKeptSuitOwnerComponent> ent, ref GotUnequippedEvent args)
+    {
+        ent.Comp.Worn[args.Equipee] = WornFor(ent, args.Equipee);
+        ent.Comp.Wearer = null;
+    }
+
+    /// <summary>How long a body has worn a bonded harness, all told.</summary>
+    internal TimeSpan WornFor(Entity<WGKeptSuitOwnerComponent> harness, EntityUid body)
+    {
+        var worn = harness.Comp.Worn.GetValueOrDefault(body);
+        return harness.Comp.Wearer == body ? worn + (_timing.CurTime - harness.Comp.WornSince) : worn;
     }
 
     /// <summary>The faction plate the role's picked loadout brings the suit in, if it brings one.</summary>
@@ -195,8 +226,9 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
     /// <summary>Saves or hands over every bought harness in play.</summary>
     internal Task SaveAllAtRoundEnd()
     {
+        // Whoever sleeps in cryo is on a paused map.
         var harnesses = new List<Entity<WGKeptSuitOwnerComponent>>();
-        var query = EntityQueryEnumerator<WGKeptSuitOwnerComponent>();
+        var query = AllEntityQuery<WGKeptSuitOwnerComponent>();
         while (query.MoveNext(out var uid, out var mark))
         {
             harnesses.Add((uid, mark));
@@ -206,9 +238,10 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
     }
 
     /// <summary>
-    /// A harness its buyer holds safely keeps its modules and neglect, less one if it ends the round fed and never
-    /// starved in it; one another character holds safely becomes theirs and the buyer loses it. One nobody holds
-    /// safely changes nothing, nor does one a Protean holds, who can't own it.
+    /// A harness its buyer holds safely keeps its modules and neglect, less one if it ends the round fed and was never
+    /// neglected in it; one another character holds safely, and has worn for <see cref="WGKeptSuitShopPrototype.ClaimTime"/>,
+    /// becomes theirs and the buyer loses it. One nobody holds safely changes nothing, nor does one held by someone who
+    /// hasn't worn it long enough, or whom it would gain nothing, such as a Protean, who can't own it.
     /// </summary>
     internal Task? SaveAtRoundEnd(Entity<WGKeptSuitOwnerComponent> harness)
     {
@@ -238,17 +271,30 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
             return Write(owner, profile => Kept(profile, modules, neglect, relief), null);
         }
 
-        if (HasComp<WGProteanComponent>(holder.Body))
+        if (HasComp<WGProteanComponent>(holder.Body) || WornFor(harness, holder.Body) < shop.ClaimTime)
             return null;
 
-        var pattern = suit.Pattern ?? shop.Standard;
+        return Claim(harness, owner, holder, shop, suit.Pattern ?? shop.Standard, modules, neglect);
+    }
+
+    /// <summary>Passes a harness to whoever ended the round with it, if their profile gains by it; only then does its buyer lose it.</summary>
+    private async Task Claim(Entity<WGKeptSuitOwnerComponent> harness,
+        WGKeptSuitOwner owner,
+        KeptCharacter holder,
+        WGKeptSuitShopPrototype shop,
+        ProtoId<ModPatternPrototype> pattern,
+        List<EntProtoId> modules,
+        int neglect)
+    {
+        var name = ToPrettyString(harness);
+        var taker = ToPrettyString(holder.Body);
+        if (!await Write(holder.Owner, profile => Claimed(profile, shop, pattern, modules, neglect), "wg-kept-suit-claimed"))
+            return;
+
         harness.Comp.Buyer = holder.Owner;
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium,
-            $"bonded harness {ToPrettyString(harness):harness} ended the round with {ToPrettyString(holder.Body):player}, so it passes from user {owner.User} slot {owner.Slot} to them");
-
-        return Task.WhenAll(
-            Write(owner, profile => profile.KeptSuit.Owned ? profile.WithKeptSuit(WGKeptSuitRules.Lost()) : null, "wg-kept-suit-stolen"),
-            Write(holder.Owner, profile => Claimed(profile, shop, pattern, modules, neglect), "wg-kept-suit-claimed"));
+            $"bonded harness {name:harness} ended the round with {taker:player}, so it passes from user {owner.User} slot {owner.Slot} to them");
+        await Write(owner, profile => profile.KeptSuit.Owned ? profile.WithKeptSuit(WGKeptSuitRules.Lost()) : null, "wg-kept-suit-stolen");
     }
 
     /// <summary>The buyer's profile with the modules and neglect the harness ended the round with, one less with relief.</summary>
@@ -351,6 +397,20 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
                    || HasComp<GhostComponent>(mind.Value.Comp.OwnedEntity) && !_mind.TryGetMind(body, out _, out _));
     }
 
+    /// <summary>A starvation on someone else's back isn't the buyer's neglect.</summary>
+    private void OnNeglectAttempt(Entity<WGKeptSuitOwnerComponent> ent, ref WGProteanKeptNeglectAttemptEvent args)
+    {
+        if (ent.Comp.Buyer is { } owner && args.Wearer is { } wearer && !IsBuyer(owner, wearer))
+            args.Cancelled = true;
+    }
+
+    /// <summary>Whether a body is the buyer's: the one they spawned in, or one their mind is in.</summary>
+    private bool IsBuyer(WGKeptSuitOwner owner, EntityUid body)
+    {
+        return _played.TryGetValue(owner.User, out var played) && played.Owner == owner && played.Body == body
+               || _mind.TryGetMind(body, out _, out var mind) && mind.UserId == owner.User;
+    }
+
     /// <summary>Counts a starvation on the buyer's profile, and lapses the purchase once there are enough.</summary>
     private void OnNeglected(Entity<WGKeptSuitOwnerComponent> ent, ref WGProteanKeptNeglectedEvent args)
     {
@@ -400,17 +460,19 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
 
     /// <summary>
     /// Changes a character's profile, online or not, after the augments' writes queued before it, telling the player
-    /// with <paramref name="message"/> if it changed.
+    /// with <paramref name="message"/> if it changed. Gives whether it did.
     /// </summary>
-    private Task Write(WGKeptSuitOwner owner,
+    private async Task<bool> Write(WGKeptSuitOwner owner,
         Func<HumanoidCharacterProfile, HumanoidCharacterProfile?> change,
         string? message,
         params (string, object)[] args)
     {
-        return _augments.Queued(owner.User, () => WriteProfile(owner, change, message, args));
+        var changed = false;
+        await _augments.Queued(owner.User, async () => changed = await WriteProfile(owner, change, message, args));
+        return changed;
     }
 
-    private async Task WriteProfile(WGKeptSuitOwner owner,
+    private async Task<bool> WriteProfile(WGKeptSuitOwner owner,
         Func<HumanoidCharacterProfile, HumanoidCharacterProfile?> change,
         string? message,
         (string, object)[] args)
@@ -422,7 +484,7 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
             {
                 if (cached.Characters.GetValueOrDefault(owner.Slot) is not HumanoidCharacterProfile profile
                     || change(profile) is not { } updated)
-                    return;
+                    return false;
 
                 if (message != null)
                     _chat.DispatchServerMessage(session, Loc.GetString(message, args.Append(("name", profile.Name)).ToArray()));
@@ -435,17 +497,21 @@ public sealed partial class WGKeptSuitSystem : EntitySystem
                     && _preferences.GetPreferencesOrNull(owner.User)?.Characters.GetValueOrDefault(selected) is { } current)
                     await _preferences.SetProfile(owner.User, selected, current);
                 _preferences.ResendPreferences(owner.User);
-                return;
+                return true;
             }
 
             var stored = await _db.GetPlayerPreferencesAsync(owner.User, default);
-            if (stored?.Characters.GetValueOrDefault(owner.Slot) is HumanoidCharacterProfile offline
-                && change(offline) is { } rest)
-                await _db.SaveCharacterSlotAsync(owner.User, rest, owner.Slot);
+            if (stored?.Characters.GetValueOrDefault(owner.Slot) is not HumanoidCharacterProfile offline
+                || change(offline) is not { } rest)
+                return false;
+
+            await _db.SaveCharacterSlotAsync(owner.User, rest, owner.Slot);
+            return true;
         }
         catch (Exception e)
         {
             Log.Error($"Failed to write the bonded suit of user {owner.User}'s character {owner.Slot}: {e}");
+            return false;
         }
     }
 }

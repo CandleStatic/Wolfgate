@@ -34,6 +34,7 @@
       Vacuum: [ Gasp ]
       Idle: [ Bubble, Squish, Sigh ]
       Reached: [ Squish, Bubble, Sigh ]
+    withdrawnIdle: [ Sigh, Gasp ]
     barks:
       Worn:
       - wg-protean-kept-bark-worn-1

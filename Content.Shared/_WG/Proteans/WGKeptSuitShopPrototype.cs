@@ -25,9 +25,13 @@ public sealed partial class WGKeptSuitShopPrototype : IPrototype
     [DataField(required: true)]
     public int Price;
 
-    /// <summary>Starvation collapses, over every round, that lapse the purchase.</summary>
+    /// <summary>Starvations from neglect, over every round, that lapse the purchase.</summary>
     [DataField]
     public int NeglectLapse = 3;
+
+    /// <summary>How long someone other than the buyer must have worn it in a round to keep it at the end.</summary>
+    [DataField]
+    public TimeSpan ClaimTime = TimeSpan.FromMinutes(5);
 
     /// <summary>The plates sold for it, in the order the creator lists them.</summary>
     [DataField]

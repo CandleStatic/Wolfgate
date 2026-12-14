@@ -47,6 +47,18 @@ public sealed partial class WGProteanKeptComponent : Component
     [DataField]
     public float BarkChance = 0.3f;
 
+    /// <summary>Chance it answers being reached for once it has starved.</summary>
+    [DataField]
+    public float ShyReachChance = 0.5f;
+
+    /// <summary>Emotes its idle sounds come down to once it has starved twice.</summary>
+    [DataField]
+    public List<ProtoId<EmotePrototype>> WithdrawnIdle = new();
+
+    /// <summary><see cref="BarkChance"/> once it has starved twice.</summary>
+    [DataField]
+    public float WithdrawnBarkChance = 0.05f;
+
     /// <summary>Least time between two barks.</summary>
     [DataField]
     public TimeSpan BarkCooldown = TimeSpan.FromMinutes(4);
@@ -98,6 +110,21 @@ public sealed partial class WGProteanKeptComponent : Component
     [ViewVariables]
     public bool Thin;
 
+    /// <summary>When it last ran thin, while it still is; a starvation soon after isn't neglect.</summary>
+    [ViewVariables, AutoPausedField]
+    public TimeSpan? ThinSince;
+
+    /// <summary>Its wearer quieted it: no idle, vacuum, hurt or reach sounds. Not saved, so it ends with the round.</summary>
+    [ViewVariables]
+    public bool Hushed;
+
+    /// <summary>The emote and the line of its last reaction, null for none, for admins and tests.</summary>
+    [ViewVariables]
+    public ProtoId<EmotePrototype>? LastEmote;
+
+    [ViewVariables]
+    public LocId? LastBark;
+
     [ViewVariables]
     public bool InVacuum;
 
@@ -118,11 +145,23 @@ public sealed partial class WGProteanKeptHarnessComponent : Component
     public EntProtoId Kept = "MobWGProteanKept";
 
     /// <summary>
-    /// Times its Protean has collapsed from starvation. Kept on the harness for whoever owns it to persist; repeated
+    /// Times its Protean has collapsed from neglect. Kept on the harness for whoever owns it to persist; repeated
     /// neglect lapses the purchase.
     /// </summary>
     [DataField, AutoNetworkedField]
     public int NeglectCollapses;
+
+    /// <summary>How long its Protean must have been thin before starving for it to count as neglect.</summary>
+    [DataField]
+    public TimeSpan NeglectTime = TimeSpan.FromSeconds(60);
+
+    /// <summary>How long a player Protean takes to loosen the staple, which collapses the Protean inside.</summary>
+    [DataField]
+    public TimeSpan LoosenTime = TimeSpan.FromSeconds(60);
+
+    /// <summary>Someone loosening the staple right now; the harness shakes meanwhile.</summary>
+    [ViewVariables]
+    public DoAfterId? Loosening;
 
     /// <summary>How long a player Protean takes to pull the staple.</summary>
     [DataField]
@@ -171,6 +210,10 @@ public enum WGProteanKeptReaction : byte
 [Serializable, NetSerializable]
 public sealed partial class WGProteanKeptFreeDoAfterEvent : SimpleDoAfterEvent;
 
+/// <summary>A player Protean finished loosening the staple of a kept Protean.</summary>
+[Serializable, NetSerializable]
+public sealed partial class WGProteanKeptLoosenDoAfterEvent : SimpleDoAfterEvent;
+
 /// <summary>Someone finished reaching for a kept Protean.</summary>
 [Serializable, NetSerializable]
 public sealed partial class WGProteanKeptReachDoAfterEvent : SimpleDoAfterEvent;
@@ -210,7 +253,14 @@ public sealed class WGKeptSuitInRoundEvent(List<int> slots) : EntityEventArgs
 [ByRefEvent]
 public readonly record struct WGProteanKeptFreedEvent(EntityUid Harness, EntityUid Protean, EntityUid Freer);
 
-/// <summary>Raised on the harness each time its kept Protean collapses from starvation.</summary>
+/// <summary>
+/// Raised on the harness when its kept Protean starves, before it counts as neglect. Cancelled when it wasn't thin for
+/// long, or when someone other than its owner was wearing it.
+/// </summary>
+[ByRefEvent]
+public record struct WGProteanKeptNeglectAttemptEvent(EntityUid? Wearer, bool Cancelled);
+
+/// <summary>Raised on the harness each time its kept Protean starves from neglect.</summary>
 [ByRefEvent]
 public readonly record struct WGProteanKeptNeglectedEvent(EntityUid Protean, int Collapses);
 

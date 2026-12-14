@@ -28,6 +28,7 @@ using Content.Shared.Mobs.Systems;
 using Content.Shared.Preferences;
 using Content.Shared.Preferences.Loadouts;
 using Content.Shared.Roles;
+using Content.Shared.Storage.EntitySystems;
 using Content.Shared.Verbs;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +37,7 @@ using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Server.Player;
 using Robust.Shared.Configuration;
+using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
 using Robust.Shared.IoC;
 using Robust.Shared.Localization;
@@ -49,10 +51,11 @@ namespace Content.IntegrationTests.Tests._WG.Proteans;
 
 /// <summary>
 /// Buying a kept suit: a creator save pays for the harness and its plates once and sells them back for half; only an
-/// owner can pick its loadout, judges never can; spawning puts on the bought plate and saved modules; a harness held
-/// safely at round end keeps its modules, one held by someone else becomes theirs; repeated starvation and freeing end
-/// the purchase; nothing sells while the character is in the round; its wearer can change plates for others their job
-/// could have brought; and the profile keeps it through the database.
+/// owner can pick its loadout, judges never can; spawning puts on the bought plate and saved modules, one harness out at
+/// a time; a harness held safely at round end keeps its modules, one someone else wore for five minutes becomes theirs;
+/// repeated neglect and freeing end the purchase; nothing sells while the character is in the round; its wearer can change
+/// plates for others their job could have brought; every card says what its plate does; and the profile keeps it through
+/// the database.
 /// </summary>
 [TestFixture]
 [TestOf(typeof(WGKeptSuitSystem))]
@@ -306,6 +309,8 @@ public sealed class ProteanKeptShopTest
             List<WGAugmentRowButton> Locked() => Descendants(suits).OfType<WGAugmentRowButton>().Where(c => c.Disabled).ToList();
             suits.SetProfile(owned, default, false);
             Assert.That(Locked(), Is.Empty);
+            var terms = Loc.GetString("wg-kept-suit-terms", ("minutes", 5));
+            Assert.That(Descendants(suits).OfType<RichTextLabel>().Any(l => l.GetMessage() == terms), "it should say who keeps the harness");
             Assert.That(Says(suits, "wg-kept-suit-in-round"), Is.False);
             suits.SetProfile(owned, default, true);
             Assert.That(Locked(), Has.Count.EqualTo(2));
@@ -510,8 +515,8 @@ public sealed class ProteanKeptShopTest
         // A fresh harness on the buyer, spawned as a job.
         void Wear(string job)
         {
+            entities.DeleteEntity(harness);
             harness = entities.SpawnEntity(Harness, map.GridCoords);
-            inventory.TryUnequip(mob, "back", silent: true, force: true);
             Assert.That(inventory.TryEquip(mob, harness, "back", silent: true, force: true));
             kept.OnSpawned(mob, owner, EntityUid.Invalid, (HumanoidCharacterProfile) prefs.GetPreferences(userId).Characters[0], job);
             marked = (harness, entities.GetComponent<WGKeptSuitOwnerComponent>(harness));
@@ -580,7 +585,10 @@ public sealed class ProteanKeptShopTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>Spawning fits the bought plate, the role's faction plate, the saved modules and the neglect count.</summary>
+    /// <summary>
+    /// Spawning fits the bought plate, the role's faction plate, the saved modules, the neglect count and the same serial
+    /// every time.
+    /// </summary>
     [Test]
     public async Task SpawnTest()
     {
@@ -603,6 +611,8 @@ public sealed class ProteanKeptShopTest
 
         EntityUid Back(EntityUid mob) => inventory.TryGetSlotEntity(mob, "back", out var back) ? back.Value : EntityUid.Invalid;
 
+        string Serial(EntityUid mob) => entities.GetComponent<MetaDataComponent>(entities.GetComponent<WGProteanHarnessComponent>(Back(mob)).Protean!.Value).EntityName;
+
         await server.WaitAssertion(() =>
         {
             var suit = Owned(Engineer, Volta);
@@ -622,7 +632,11 @@ public sealed class ProteanKeptShopTest
                 Assert.That(entities.GetComponent<WGKeptSuitOwnerComponent>(harness).Buyer, Is.EqualTo(owner));
             });
 
-            // A TSF engineer who picked the Volta loadout wears the Volta plate, and last life's harness is let go.
+            var serial = Serial(mob);
+            Assert.That(serial, Is.EqualTo(Loc.GetString("wg-protean-kept-serial", ("serial", owner.Serial.ToString()))));
+
+            // A TSF engineer who picked the Volta loadout wears the Volta plate, now that last life's harness is gone.
+            entities.DeleteEntity(mob);
             var role = new RoleLoadout("JobTsfEngineer");
             role.SetDefault(profile, null, proto, force: true);
             role.AddLoadout("TsfmcEngiModsuit", VoltaLoadout, proto);
@@ -631,9 +645,9 @@ public sealed class ProteanKeptShopTest
             Assert.Multiple(() =>
             {
                 Assert.That(entities.GetComponent<ModSuitComponent>(Back(second)).Pattern, Is.EqualTo(Volta));
-                Assert.That(entities.GetComponent<WGKeptSuitOwnerComponent>(harness).Buyer, Is.Null,
-                    "an earlier life's harness is no longer the buyer's to lose");
+                Assert.That(Serial(second), Is.EqualTo(serial), "it should be the same Protean");
             });
+            entities.DeleteEntity(second);
 
             // A TSF civilian wears the Volta too, from the group it shares with contractors.
             var civilian = new RoleLoadout("JobTsfCivilian");
@@ -642,6 +656,7 @@ public sealed class ProteanKeptShopTest
             var third = Wear(map.GridCoords);
             kept.OnSpawned(third, owner, EntityUid.Invalid, profile.WithLoadout(civilian), "TsfCivilian");
             Assert.That(entities.GetComponent<ModSuitComponent>(Back(third)).Pattern, Is.EqualTo(Volta));
+            entities.DeleteEntity(third);
 
             // Every plate sold fits the harness, and it comes out fed.
             var sold = entities.SpawnEntity(Harness, map.GridCoords);
@@ -657,6 +672,180 @@ public sealed class ProteanKeptShopTest
             var unowned = Back(thief);
             kept.OnSpawned(thief, owner, EntityUid.Invalid, Human(), "Contractor");
             Assert.That(entities.IsQueuedForDeletion(unowned) || entities.Deleted(unowned));
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// While a harness marked as theirs is still about, a buyer who spawns gets their role's ordinary bag instead, with
+    /// everything packed in the harness in it or beside them. One that is gone or going, freed or lapsed doesn't count.
+    /// </summary>
+    [Test]
+    public async Task OneAtATimeTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var proto = server.ProtoMan;
+        var map = await pair.CreateTestMap();
+        var kept = entities.System<WGKeptSuitSystem>();
+        var inventory = entities.System<InventorySystem>();
+        var storage = entities.System<SharedStorageSystem>();
+        var containers = entities.System<SharedContainerSystem>();
+        var owner = new WGKeptSuitOwner(new NetUserId(Guid.NewGuid()), 0);
+        var profile = Human().WithKeptSuit(Owned(Engineer, Volta));
+        var packed = new List<EntityUid>();
+
+        EntityUid Spawn(HumanoidCharacterProfile who, string job, int items = 0)
+        {
+            var mob = entities.SpawnEntity("MobHuman", map.GridCoords);
+            var harness = entities.SpawnEntity(Harness, map.GridCoords);
+            Assert.That(inventory.TryEquip(mob, harness, "back", silent: true, force: true));
+            packed.Clear();
+            for (var i = 0; i < items; i++)
+            {
+                var item = entities.SpawnEntity("SheetSteel", map.GridCoords);
+                Assert.That(storage.Insert(harness, item, out _, playSound: false, stackAutomatically: false), $"{i} sheets should fit the harness");
+                packed.Add(item);
+            }
+
+            kept.OnSpawned(mob, owner, EntityUid.Invalid, who, job);
+            return mob;
+        }
+
+        string Bag(EntityUid mob) => inventory.TryGetSlotEntity(mob, "back", out var back)
+            ? entities.GetComponent<MetaDataComponent>(back.Value).EntityPrototype!.ID
+            : "nothing";
+
+        // An engineer's group falls back to the plating, which is no bag, so the first bag it lists stands in.
+        var role = new RoleLoadout("JobTsfEngineer");
+        EntityUid first = default, second = default;
+        await server.WaitAssertion(() =>
+        {
+            first = Spawn(profile, "Contractor");
+            Assert.That(Bag(first), Is.EqualTo(Harness));
+            Assert.That(inventory.TryGetSlotEntity(first, "back", out var harness));
+            Assert.That(kept.Outstanding(owner), Is.EqualTo(harness));
+
+            second = Spawn(profile, "Contractor", items: 5);
+            Assert.That(Bag(second), Is.EqualTo("ClothingBackpack"), "the last one is still about");
+            Assert.That(kept.Outstanding(owner), Is.EqualTo(harness), "and still theirs");
+
+            role.SetDefault(profile, null, proto, force: true);
+            role.AddLoadout("TsfmcEngiModsuit", VoltaLoadout, proto);
+            Assert.That(Bag(Spawn(profile.WithLoadout(role), "TsfEngineer")), Is.EqualTo("ClothingBackpackTsfmc"));
+            Spawn(profile, "Contractor", items: 5);
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(packed, Has.Count.EqualTo(5));
+            Assert.That(packed.All(i => !entities.Deleted(i)), "nothing packed should go with the harness");
+            Assert.That(packed.Any(i => containers.IsEntityInContainer(i)), "what fits should be in the bag");
+
+            // Its wearer's old body is going, as a cryo body does when they respawn.
+            entities.QueueDeleteEntity(first);
+            Assert.That(kept.Outstanding(owner), Is.Null);
+            var third = Spawn(profile, "Contractor");
+            Assert.That(Bag(third), Is.EqualTo(Harness), "with the last one gone they get another");
+
+            // Freed or lapsed, it is no longer theirs.
+            Assert.That(inventory.TryGetSlotEntity(third, "back", out var lapsed));
+            entities.GetComponent<WGKeptSuitOwnerComponent>(lapsed!.Value).Buyer = null;
+            Assert.That(Bag(Spawn(profile, "Contractor")), Is.EqualTo(Harness));
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>A bonded harness aboard a ship that is sold goes with it, leaving what was packed in it.</summary>
+    [Test]
+    public async Task SoldShipTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var entities = server.EntMan;
+        var map = await pair.CreateTestMap();
+        var kept = entities.System<WGKeptSuitSystem>();
+        var owner = new WGKeptSuitOwner(new NetUserId(Guid.NewGuid()), 0);
+
+        await server.WaitAssertion(() =>
+        {
+            var harness = entities.SpawnEntity(Harness, map.GridCoords);
+            kept.Outfit(harness, owner, Human().WithKeptSuit(Owned()), null);
+            var item = entities.SpawnEntity("SheetSteel", map.GridCoords);
+            Assert.That(entities.System<SharedStorageSystem>().Insert(harness, item, out _, playSound: false));
+
+            kept.ClearFromSale(map.Grid.Owner);
+            Assert.That(entities.Deleted(harness));
+            Assert.That(kept.Outstanding(owner), Is.Null, "its buyer should get another");
+            Assert.That(entities.Deleted(item), Is.False, "the rest is the ship's buyer's");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// Every faction plate brings something of its own, and each card says what its plate does in one line; only the
+    /// Loader leaks, as its parts do.
+    /// </summary>
+    [Test]
+    public async Task PlateTextTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var client = pair.Client;
+        var shop = server.ProtoMan.Index(WGKeptSuitRules.Shop);
+
+        await server.WaitAssertion(() => Assert.Multiple(() =>
+        {
+            foreach (var pattern in server.ProtoMan.EnumeratePrototypes<ModPatternPrototype>())
+            {
+                var holds = new[] { "head", "outerClothing" }.All(slot =>
+                    server.ProtoMan.Index(pattern.Parts[slot]).TryComp<ModSealedComponentsComponent>(out var sealedComps, server.EntMan.ComponentFactory)
+                    && sealedComps.Components.ContainsKey("PressureProtection"));
+                Assert.That(pattern.Airtight, Is.EqualTo(holds), $"{pattern.ID}: run Tools/_WG/Modsuits/patterns.py");
+            }
+        }));
+
+        await client.WaitAssertion(() =>
+        {
+            string Text(ProtoId<ModPatternPrototype> plate) => WGKeptPlateText.Describe(client.ProtoMan.Index(plate), client.ProtoMan, client.EntMan.ComponentFactory);
+
+            // "Built in", by the plate, or room for more modules than Standard.
+            var extras = new Dictionary<string, string>
+            {
+                ["WGPatternVolta"] = "insulated gauntlets",
+                ["WGPatternVaryag"] = "integrated flash protection",
+                ["WGPatternMercenary"] = "ionic jump jet",
+                ["WGPatternAsfField"] = "voidboots",
+                ["WGPatternAsfAegis"] = "integrated hardlight shield",
+                ["WGPatternRogue"] = Loc.GetString("wg-kept-suit-plate-room", ("room", 20)),
+                ["WGPatternZastavnik"] = Loc.GetString("wg-kept-suit-plate-room", ("room", 20)),
+            };
+
+            Assert.Multiple(() =>
+            {
+                foreach (var plate in shop.Plates.Select(p => p.Pattern).Append(Standard))
+                {
+                    var text = Text(plate);
+                    TestContext.Out.WriteLine($"{plate.Id}: {text}");
+                    Assert.That(text, Does.StartWith("Stops ").Or.StartWith(Loc.GetString("wg-kept-suit-plate-leaks")), plate.Id);
+                    Assert.That(text, Does.Not.Contain("{").And.Not.Contain("wg-").And.Not.Contain("[").And.Not.Contain("\n"), plate.Id);
+                    Assert.That(text, Does.Contain("Module room: "), plate.Id);
+                    Assert.That(text.Contains(Loc.GetString("wg-kept-suit-plate-leaks")), Is.EqualTo(plate.Id == "WGPatternLoader"), plate.Id);
+                }
+
+                foreach (var offer in shop.Plates.Where(p => p.Faction != null))
+                {
+                    Assert.That(extras.ContainsKey(offer.Pattern.Id), $"{offer.Pattern} has nothing of its own");
+                    Assert.That(Text(offer.Pattern), Does.Contain(extras.GetValueOrDefault(offer.Pattern.Id, "?")));
+                }
+
+                Assert.That(Text("WGPatternMercenary"), Does.Contain("Spall Liner, Blast Liner"));
+            });
         });
 
         await pair.CleanReturnAsync();
@@ -694,10 +883,15 @@ public sealed class ProteanKeptShopTest
             Fit(entities, harness, Flashlight);
         });
 
-        // Alive in its own body: the module is saved.
+        // Alive in its own body, on a paused map as someone asleep in cryo is: the module is saved.
+        var maps = entities.System<SharedMapSystem>();
+        await server.WaitPost(() => maps.SetPaused(map.MapId, true));
         await Run(pair, () => kept.SaveAllAtRoundEnd());
         await server.WaitAssertion(() =>
-            Assert.That(Stored().KeptSuit.Modules.Select(m => m.Id), Is.EqualTo(new[] { Flashlight })));
+        {
+            Assert.That(Stored().KeptSuit.Modules.Select(m => m.Id), Is.EqualTo(new[] { Flashlight }));
+            maps.SetPaused(map.MapId, false);
+        });
 
         // Dead at the end: nothing changes.
         await server.WaitPost(() =>
@@ -734,7 +928,10 @@ public sealed class ProteanKeptShopTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>Whoever holds it safely at round end owns it, with its plate and modules; the buyer loses it.</summary>
+    /// <summary>
+    /// Whoever holds it safely at round end and has worn it five minutes owns it, with its plate and modules, and the buyer
+    /// loses it. Before that, and if the taker would gain nothing, nobody's purchase changes.
+    /// </summary>
     [Test]
     public async Task TheftTest()
     {
@@ -776,9 +973,40 @@ public sealed class ProteanKeptShopTest
             Fit(entities, harness, Gps);
         });
 
+        async Task<WGKeptSuit> BuyerSuit()
+        {
+            var buyerPrefs = await db.GetPlayerPreferencesAsync(buyerUser, default);
+            return ((HumanoidCharacterProfile) buyerPrefs!.Characters[0]).KeptSuit;
+        }
+
+        WGKeptSuitOwnerComponent Mark() => entities.GetComponent<WGKeptSuitOwnerComponent>(harness);
+
+        // Worn for a moment, then carried: it is still the buyer's.
+        await pair.RunSeconds(2f);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(kept.WornFor((harness, Mark()), thief), Is.InRange(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30)));
+            Assert.That(kept.SaveAtRoundEnd((harness, Mark())), Is.Null, "a moment on their back isn't enough");
+            Assert.That(Mark().Buyer, Is.EqualTo(buyer));
+
+            // On and off again, it adds up.
+            Mark().WornSince -= TimeSpan.FromMinutes(3);
+            Assert.That(inventory.TryUnequip(thief, "back", silent: true, force: true));
+            Assert.That(inventory.TryEquip(thief, harness, "back", silent: true, force: true));
+            Assert.That(kept.SaveAtRoundEnd((harness, Mark())), Is.Null);
+            Mark().WornSince -= TimeSpan.FromMinutes(3);
+        });
+
+        // Someone with a suit and that plate already would gain nothing, so nobody loses anything.
+        await Run(pair, () => prefs.SetProfile(userId, slot, Human().WithKeptSuit(Owned(Engineer))));
         await Run(pair, () => kept.SaveAllAtRoundEnd());
-        var buyerPrefs = await db.GetPlayerPreferencesAsync(buyerUser, default);
-        var lost = ((HumanoidCharacterProfile) buyerPrefs!.Characters[0]).KeptSuit;
+        Assert.That(await BuyerSuit(), Is.EqualTo(bought), "the buyer should keep what the taker has no use for");
+        Assert.That(Stored().KeptSuit, Is.EqualTo(Owned(Engineer)));
+        await server.WaitAssertion(() => Assert.That(Mark().Buyer, Is.EqualTo(buyer)));
+        await Run(pair, () => prefs.SetProfile(userId, slot, Human()));
+
+        await Run(pair, () => kept.SaveAllAtRoundEnd());
+        var lost = await BuyerSuit();
         await server.WaitAssertion(() =>
         {
             var taken = Stored().KeptSuit;
@@ -837,6 +1065,7 @@ public sealed class ProteanKeptShopTest
             kept.Outfit(harness, buyer, buyerProfile, null);
             Assert.That(entities.System<SharedHandsSystem>().TryPickupAnyHand(protean, harness, checkActionBlocker: false), "the Protean should hold it");
             Assert.That(kept.IsSafe(holder), "the Protean holds it safely");
+            entities.GetComponent<WGKeptSuitOwnerComponent>(harness).Worn[protean] = TimeSpan.FromMinutes(10);
             Assert.That(kept.SaveAtRoundEnd((harness, entities.GetComponent<WGKeptSuitOwnerComponent>(harness))), Is.Null, "nothing should be written");
             Assert.That(entities.GetComponent<WGKeptSuitOwnerComponent>(harness).Buyer, Is.EqualTo(buyer), "it is still the buyer's");
         });
@@ -918,7 +1147,7 @@ public sealed class ProteanKeptShopTest
         }), Is.EqualTo(2), "ending thin takes nothing off");
         Assert.That(await EndRound(3, 1, async protean =>
         {
-            await server.WaitPost(() => nanomass.SetMass(protean, 0f));
+            await ProteanKeptTest.Starve(pair, protean, 61);
             await PoolManager.WaitUntil(server, () => Stored(3).KeptSuit.Neglect == 2, maxTicks: 600);
             await server.WaitPost(() =>
             {
@@ -932,7 +1161,10 @@ public sealed class ProteanKeptShopTest
         await pair.CleanReturnAsync();
     }
 
-    /// <summary>Each starvation counts on the buyer's profile, and the count reaching the limit lapses the purchase.</summary>
+    /// <summary>
+    /// Each starvation while its buyer or nobody wears it counts on the buyer's profile, and the count reaching the limit
+    /// lapses the purchase. One on someone else's back counts for nothing.
+    /// </summary>
     [Test]
     public async Task NeglectTest()
     {
@@ -942,7 +1174,6 @@ public sealed class ProteanKeptShopTest
         var entities = server.EntMan;
         var prefs = server.ResolveDependency<IServerPreferencesManager>();
         var kept = entities.System<WGKeptSuitSystem>();
-        var nanomass = entities.System<WGNanomassSystem>();
         var map = await pair.CreateTestMap();
         const int slot = 0;
         var owner = new WGKeptSuitOwner(userId, slot);
@@ -950,21 +1181,45 @@ public sealed class ProteanKeptShopTest
 
         HumanoidCharacterProfile Stored() => (HumanoidCharacterProfile) prefs.GetPreferences(userId).Characters[slot];
 
-        // Spawns a harness for the stored profile and starves its Protean.
-        async Task<EntityUid> Starve()
+        // Spawns a harness for the stored profile, on someone's back if given, and starves its Protean.
+        async Task<EntityUid> Starve(EntityUid? wearer = null)
         {
-            EntityUid harness = default;
+            EntityUid harness = default, protean = default;
             await server.WaitPost(() =>
             {
                 harness = entities.SpawnEntity(Harness, map.GridCoords);
                 kept.Outfit(harness, owner, Stored(), null);
-                nanomass.SetMass(entities.GetComponent<WGProteanHarnessComponent>(harness).Protean!.Value, 0f);
+                protean = entities.GetComponent<WGProteanHarnessComponent>(harness).Protean!.Value;
+                if (wearer is { } who)
+                {
+                    entities.System<InventorySystem>().TryUnequip(who, "back", silent: true, force: true);
+                    Assert.That(entities.System<InventorySystem>().TryEquip(who, harness, "back", silent: true, force: true));
+                }
             });
+            await ProteanKeptTest.Starve(pair, protean, 61);
             return harness;
         }
 
         await Run(pair, () => prefs.SetProfile(userId, slot, Human().WithKeptSuit(Owned())));
-        var first = await Starve();
+        EntityUid buyer = default, thief = default;
+        await server.WaitPost(() =>
+        {
+            buyer = entities.SpawnEntity("MobHuman", map.GridCoords);
+            thief = entities.SpawnEntity("MobHuman", map.GridCoords);
+            entities.System<SharedGodmodeSystem>().EnableGodmode(buyer);
+            entities.System<SharedGodmodeSystem>().EnableGodmode(thief);
+            kept.Track(new WGKeptSuitSystem.KeptCharacter(owner, EntityUid.Invalid, buyer, null));
+        });
+
+        var stolen = await Starve(thief);
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(entities.HasComponent<WGProteanDormantComponent>(entities.GetComponent<WGProteanHarnessComponent>(stolen).Protean));
+            Assert.That(entities.GetComponent<WGProteanKeptHarnessComponent>(stolen).NeglectCollapses, Is.Zero, "a thief's neglect isn't the buyer's");
+            Assert.That(Stored().KeptSuit.Neglect, Is.Zero);
+        });
+
+        var first = await Starve(buyer);
         await PoolManager.WaitUntil(server, () => Stored().KeptSuit.Neglect == 1, maxTicks: 600);
         await server.WaitAssertion(() => Assert.That(Stored().KeptSuit.Owned, "one starvation is not enough to lapse"));
 
@@ -978,8 +1233,10 @@ public sealed class ProteanKeptShopTest
             Assert.That(Stored().KeptSuit.Owned, Is.False, $"starving {limit} times should lapse the purchase");
             Assert.That(entities.GetComponent<WGProteanKeptHarnessComponent>(second).NeglectCollapses, Is.EqualTo(limit));
             Assert.That(entities.GetComponent<WGKeptSuitOwnerComponent>(second).Buyer, Is.Null);
-            entities.DeleteEntity(first);
             entities.DeleteEntity(second);
+            entities.DeleteEntity(buyer);
+            entities.DeleteEntity(thief);
+            Assert.That(entities.Deleted(first) && entities.Deleted(stolen));
         });
 
         await pair.CleanReturnAsync();

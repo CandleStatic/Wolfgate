@@ -3,15 +3,47 @@ using Robust.Shared.Network;
 namespace Content.Server._WG.Proteans;
 
 /// <summary>The character a kept suit was bought by: a player and one of their character slots.</summary>
-public readonly record struct WGKeptSuitOwner(NetUserId User, int Slot);
+public readonly record struct WGKeptSuitOwner(NetUserId User, int Slot)
+{
+    /// <summary>
+    /// The four-digit serial of their kept Protean, the same every round: worked out from who they are, as nothing
+    /// stores it. Two buyers can share one.
+    /// </summary>
+    public int Serial
+    {
+        get
+        {
+            // FNV-1a, as a hash code isn't the same from one run to the next.
+            var hash = 2166136261u;
+            foreach (var part in User.UserId.ToByteArray())
+            {
+                hash = unchecked((hash ^ part) * 16777619u);
+            }
+
+            hash = unchecked((hash ^ (uint) Slot) * 16777619u);
+            return 1000 + (int) (hash % 9000u);
+        }
+    }
+}
 
 /// <summary>
-/// On a kept harness a loadout brought in: whose purchase it is. Null once that character no longer owns it this
-/// round, after a lapse, a freeing or a newer spawn.
+/// On a kept harness a loadout brought in: whose purchase it is, null once that character no longer owns it this round,
+/// after a lapse or a freeing, and how long each body has worn it. Nothing here is saved with a map.
 /// </summary>
 [RegisterComponent]
 public sealed partial class WGKeptSuitOwnerComponent : Component
 {
     [ViewVariables]
     public WGKeptSuitOwner? Buyer;
+
+    /// <summary>How long each body wore it before the one wearing it now.</summary>
+    [ViewVariables]
+    public Dictionary<EntityUid, TimeSpan> Worn = new();
+
+    /// <summary>Who wears it now, and since when.</summary>
+    [ViewVariables]
+    public EntityUid? Wearer;
+
+    [ViewVariables]
+    public TimeSpan WornSince;
 }

@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
+using Content.Server._WG.Proteans;
 using Content.Shared._WG.Modsuits;
 using Content.Shared._WG.Proteans;
 using NUnit.Framework;
+using Robust.Shared.Network;
 using Robust.Shared.Prototypes;
 
 namespace Content.Tests._WG.Proteans;
@@ -9,7 +12,7 @@ namespace Content.Tests._WG.Proteans;
 /// <summary>
 /// Settling a kept suit buys the harness and plates once from the balance, drops what it can't cover, sells back what
 /// is no longer asked for at the refund share, never takes ownership from the client, sells nothing while the character
-/// is in the round, and the bill matches.
+/// is in the round, and the bill matches. A buyer's serial is always the same.
 /// </summary>
 [TestFixture]
 [TestOf(typeof(WGKeptSuitRules))]
@@ -216,6 +219,25 @@ public sealed class KeptSuitSettleTest
             Assert.That(WGKeptSuitRules.StartingPlate(Volta, owned, shop), Is.Null, "a faction plate is never the default");
             Assert.That(WGKeptSuitRules.StartingPlate(Zastavnik, owned, shop), Is.Null, "a plate not owned");
             Assert.That(WGKeptSuitRules.StartingPlate(shop.Standard, owned, shop), Is.Null, "Standard is stored as none");
+        });
+    }
+
+    /// <summary>Nothing stores the serial, so it has to come out the same for a buyer and slot on every server start.</summary>
+    [Test]
+    public void SerialIsFixed()
+    {
+        var user = new NetUserId(new Guid("7d3f0c52-1a7e-4e0b-9f0e-5f1c2b3a4d5e"));
+        var other = new NetUserId(new Guid("0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0"));
+        var serial = new WGKeptSuitOwner(user, 0).Serial;
+        Assert.Multiple(() =>
+        {
+            Assert.That(serial, Is.EqualTo(1086), "changing how it is worked out gives every buyer a stranger");
+            Assert.That(new WGKeptSuitOwner(user, 1).Serial, Is.Not.EqualTo(serial), "each character has their own");
+            Assert.That(new WGKeptSuitOwner(other, 0).Serial, Is.Not.EqualTo(serial));
+            for (var slot = 0; slot < 50; slot++)
+            {
+                Assert.That(new WGKeptSuitOwner(other, slot).Serial, Is.InRange(1000, 9999));
+            }
         });
     }
 

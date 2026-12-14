@@ -173,8 +173,11 @@ What a Protean is now:
   the usual 0.05 a second with plates out and a sixteenth with them stowed (`Pooled`); the suit draws a fifth more
   (`massPerJoule` 1/5000). Thin drops the plates and tells the wearer. At 0 mass it collapses in place
   (`WGProteanCollapseSystem.Kept.cs`): suit off, plates in, the seed stays in the body and the body in the harness,
-  and the suit gets no power, until the wearer feeds it to 40; it never rebuilds by itself. Each starvation collapse
-  counts on `WGProteanKeptHarnessComponent.NeglectCollapses` and raises `WGProteanKeptNeglectedEvent`.
+  and the suit gets no power, until the wearer feeds it to 40; it never rebuilds by itself. A starvation counts as
+  neglect (`WGProteanKeptHarnessComponent.NeglectCollapses`, `WGProteanKeptNeglectedEvent`) only if it had been thin for
+  60 s and its buyer or nobody was wearing it (`WGProteanKeptNeglectAttemptEvent`), so an EMP, a beating or a thief
+  doesn't count. The wearer is told of an EMP. A shield built into the plates (Aegis) costs the Protean behind it 0.2
+  mass a point stopped, as the plates do, and stops nothing while it is thin (`WGEnergyShieldStoppedEvent`).
   - Framing is stapled: a damper in its seed. Examine says so, with its mass or its rebuild progress, and an extra line
     for a Protean. Its accent is a flat grey-white, so a wearer's plates show grey seams. They flicker while it is
     hungry (below 25; thin itself drops the plates), or only dim with reduced motion
@@ -183,12 +186,18 @@ What a Protean is now:
     collapsing, reforming, its wearer being hit for 5 or more, vacuum around its wearer, and now and then while worn.
     It answers with sounding emotes (Squish, Bubble, Pop, Sigh, Gasp; lists on `WGProteanKeptComponent`), each kind
     20 s apart and any two 2 s apart, and with a 30% chance one short fixed line, no more than one every 4 minutes.
-    There is no darkness reaction: nothing cheap measures light server-side.
+    There is no darkness reaction: nothing cheap measures light server-side. Starved twice, its idle sounds are only Sigh
+    and Gasp and it speaks 5% of the time; it recovers as starvations come off. The wearer can quiet it with a verb, for
+    the round: no idle, vacuum, hurt or reach sounds.
   - Reach for it (`WGProteanKeptSystem.Reach.cs`): a verb on the harness for its wearer, or for a player
-    Protean on a loose harness or on whoever wears it, over 2 s. It answers with the Reached reaction, or not at all if it just reacted, and nothing else changes.
+    Protean on a loose harness or on whoever wears it, over 2 s. It answers with the Reached reaction, or not at all if it
+    just reacted, and about half the time once it has starved; nothing else changes.
   - Guardrails: it never leaves the harness, so nothing reaches it on the map; it has no mind, and at map init every
     consent toggle is set off on it, because a mob without `ConsentComponent` consents to everything. It is immune to
     pressure and temperature while kept, as a contained mob otherwise feels the tile's air and vacuum would wear it down.
+  - Loosening (`WGProteanKeptSystem.Loosen.cs`): a player Protean's verb on a kept harness nobody wears whose Protean
+    hasn't collapsed, over 60 s beside it, with the harness shaking and everyone near told. Its mass spills as slurry and
+    it collapses, which is no neglect, so the staple can be pulled. Admin log High.
   - Freeing: a player Protean's Pull the staple verb, on a kept harness nobody wears whose Protean has collapsed, takes
     6 s. The mob loses its marker and gets the player layer from `MobWGProtean`, a ghost role and an ordinary
     collapse into its own seed, wearing the harness as its own (`ReleaseKept`). `WGProteanKeptFreedEvent` goes out on
@@ -218,19 +227,26 @@ What a Protean is now:
     hidden from every other role (`WGLoadoutKeptHarnessVoltaCivilian`, `WGLoadoutKeptHarnessRogueCivilian`). Companies can't issue one to their ranks (`WGCompanyLoadouts`). Judges
     (`SecurityGuard`, `StationRepresentative`) list none. On spawn the harness takes the
     faction loadout's plate, else the starting plate (civilian or Standard), then the saved modules
-    (`ModSuitSystem.TryFitModule`) and the neglect count, and is marked as the buyer's
-    (`WGKeptSuitOwnerComponent`) in place of an earlier life's harness.
+    (`ModSuitSystem.TryFitModule`), the neglect count and a serial worked out from the player and slot, so it is the same
+    Protean every round, and is marked as the buyer's (`WGKeptSuitOwnerComponent`).
+  - One at a time (`WGKeptSuitSystem.OneOut.cs`): while a harness marked as theirs exists, a buyer who spawns gets their
+    back group's first free bag instead, with the harness's contents, and is told why. A deleted, freed or lapsed one
+    doesn't count, nor one going with a cryo body; one aboard a sold ship is deleted, not copied with it.
+  - Faction plates each have something of their own: Volta insulated gauntlets, Varyag flash protection, Mercenary a jump
+    jet, Rogue and Zastavnik 20 module room, ASF Field insulation, void boots and 20 room, Aegis those and its shield. The
+    creator's cards say what a plate does, read off its prototypes (`WGKeptPlateText`).
   - Change plates (`WGKeptSuitSystem.Swap.cs`): a verb on the harness for its buyer, in the body they spawned in,
     wearing it with the suit off and its plates in, over 5 s. It offers the plates they own that their job's loadouts
     could have brought (`WGKeptSuitRules.RolePlates`), so a faction role never reaches a civilian plate, nor anyone
     another faction's. It goes through `TrySetPattern`; modules that no longer fit drop into the storage.
   - Round end, as augments are kept: a marked harness worn or carried by a played character who is alive, uncuffed
     and in their own body (or ghosted out of it, or asleep in cryo) is saved. Held by its buyer, its modules and
-    neglect are written; held by anyone else, it is theirs (with the plate it wears and its modules) and the buyer
-    loses it, the augment rule for theft. A Protean can't own one, so one held by a Protean counts as held by nobody.
+    neglect are written; held by anyone else who wore it for `claimTime` (5 minutes) this round, it is theirs (with the
+    plate it wears and its modules) and the buyer loses it. If they would gain nothing, as with that plate owned already or
+    a Protean, who can't own one, nobody loses anything.
     Anything else changes nothing, and a harness destroyed in a round is not lost. Writes share the augments'
     per-player queue.
-  - Each starvation is written to the buyer's profile; `NeglectLapse` (3) of them lapse the purchase, and freeing
+  - Each starvation from neglect is written to the buyer's profile; `NeglectLapse` (3) of them lapse the purchase, and freeing
     its Protean loses it. A round it ends held safely by its buyer, neither thin nor collapsed and with no starvation
     counted in it, takes one off, once a round and never below 0. The player is told in chat, and admins see theft,
     lapse and freeing as `WGProtean`.
@@ -265,7 +281,7 @@ Entry points: `WGProteanSystem` (shared: surgery, hardsuits, examine, seed EMP, 
 `SpillSlurry`, `Reclaim`) on `WGNanomassComponent`; `WGProteanCollapseSystem` (`TryCollapse`, `Reform`);
 `WGProteanLookSystem` (profile look, `Shimmer`); `WGProteanHarnessSystem` (`GetHarness`);
 `WGProteanPlatesSystem` (`TryLearn`, `TryShift`); `WGProteanKeptSystem` (`React`, `CanFree`, `StartFree`, `TryFree`,
-`TrySetPattern`, `GetModules`, `IsFed`, `StartReach`); `WGKeptSuitSystem` (`Outfit`, `SaveAllAtRoundEnd`, `InRound`,
+`TrySetPattern`, `GetModules`, `IsFed`, `StartReach`, `StartLoosen`); `WGKeptSuitSystem` (`Outfit`, `Outstanding`, `SaveAllAtRoundEnd`, `InRound`,
 `TrySwap`) and `WGKeptSuitRules` (`Settle`, `Bill`, `CreatorBill`, `RolePlates`, `Validate`); `WGProteanWornSystem` (`TryWear`, `Leave`, `Contact`, `TryStartControl`, `EndControl`); `WGProteanFormsSystem` (`TryPuddle`,
 `Gather`, `FinishSeep`, `TrySelectAnimal`); `WGProteanPetSystem` (`TrySplit`, `Recall`, `TryFocus`, `Unfocus`, `Dissolve`); `WGProteanDietPrototype` (`wgProteanDiet`) and
 `WGProteanTraceComponent` for what materials give. Prototypes: `species.yml` (species, speech verb, damage set),
@@ -286,9 +302,10 @@ its returns, a hat, its hand, dropping its things, accent and speech, the body a
 (wearing, leaving, binding, contact, assists, shared protection), `ProteanControlTest` (a critical host, a dead host walking slower,
 sleeping and knocked-out hosts, critical actions, the hidden view, the private line,
 release, ask and take back, offer, upkeep and shared damage, running thin, collapsing, leaving, host deletion), `ProteanStackTest` (a Protean wearing a Protean, its rider's storage), `ProteanKeptTest` (the kept harness worn, upkeep and thin, feeding,
-collapse and reform, examine, reactions, reaching for it, seams, freeing, consent and verbs), `ProteanKeptShopTest`
+collapse and reform, what counts as neglect, its neglected and hushed voice, the Aegis shield's cost, examine, reactions,
+reaching for it, seams, loosening and freeing, consent and verbs), `ProteanKeptShopTest`
 (buying and selling back, no selling in the round, the shared bill, the loadout gate, each role's plates and judges,
-spawning, changing plates, round-end saving, theft, a Protean holder, neglect, freeing, the profile and database) with
+spawning, one at a time, a sold ship, plate cards, changing plates, round-end saving, theft, a Protean holder, neglect, freeing, the profile and database) with
 `KeptSuitSettleTest` in `Content.Tests`, `ProteanFormsTest` (puddle, seep, animals), `ProteanLockTest` (no
 spawnable control unit but the kept harness, every one migrates, no gear hands one out but the bought kept harness) and `ProteanKilledTest` (a collapse completes a kill
 objective and pays a shipbreaker warrant).
@@ -311,6 +328,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Server/_WG/Proteans/WGKeptSuitStore.cs`](WGKeptSuitStore.cs)
 - [`Content.Server/_WG/Proteans/WGKeptSuitSystem.cs`](WGKeptSuitSystem.cs)
 - [`Content.Server/_WG/Proteans/WGKeptSuitSystem.InRound.cs`](WGKeptSuitSystem.InRound.cs)
+- [`Content.Server/_WG/Proteans/WGKeptSuitSystem.OneOut.cs`](WGKeptSuitSystem.OneOut.cs)
 - [`Content.Server/_WG/Proteans/WGKeptSuitSystem.Swap.cs`](WGKeptSuitSystem.Swap.cs)
 - [`Content.Server/_WG/Proteans/WGNanomassSystem.cs`](WGNanomassSystem.cs)
 - [`Content.Server/_WG/Proteans/WGNanomassSystem.Share.cs`](WGNanomassSystem.Share.cs)
@@ -322,6 +340,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 - [`Content.Server/_WG/Proteans/WGProteanGlowComponent.cs`](WGProteanGlowComponent.cs)
 - [`Content.Server/_WG/Proteans/WGProteanHarnessSystem.cs`](WGProteanHarnessSystem.cs)
 - [`Content.Server/_WG/Proteans/WGProteanKeptSystem.cs`](WGProteanKeptSystem.cs)
+- [`Content.Server/_WG/Proteans/WGProteanKeptSystem.Loosen.cs`](WGProteanKeptSystem.Loosen.cs)
 - [`Content.Server/_WG/Proteans/WGProteanKeptSystem.Reach.cs`](WGProteanKeptSystem.Reach.cs)
 - [`Content.Server/_WG/Proteans/WGProteanKeptSystem.Voice.cs`](WGProteanKeptSystem.Voice.cs)
 - [`Content.Server/_WG/Proteans/WGProteanLookSystem.cs`](WGProteanLookSystem.cs)
@@ -369,6 +388,7 @@ explicit, with `WOLFMED_RANGE_OUT` set).
 
 - [`Content.Client/_WG/Proteans/HumanoidProfileEditor.KeptSuit.cs`](../../../Content.Client/_WG/Proteans/HumanoidProfileEditor.KeptSuit.cs)
 - [`Content.Client/_WG/Proteans/HumanoidProfileEditor.Proteans.cs`](../../../Content.Client/_WG/Proteans/HumanoidProfileEditor.Proteans.cs)
+- [`Content.Client/_WG/Proteans/UI/WGKeptPlateText.cs`](../../../Content.Client/_WG/Proteans/UI/WGKeptPlateText.cs)
 - [`Content.Client/_WG/Proteans/UI/WGKeptSuitEditor.cs`](../../../Content.Client/_WG/Proteans/UI/WGKeptSuitEditor.cs)
 - [`Content.Client/_WG/Proteans/WGKeptSuitInRoundSystem.cs`](../../../Content.Client/_WG/Proteans/WGKeptSuitInRoundSystem.cs)
 - [`Content.Client/_WG/Proteans/WGProteanAskEui.cs`](../../../Content.Client/_WG/Proteans/WGProteanAskEui.cs)

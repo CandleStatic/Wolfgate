@@ -4,13 +4,15 @@ using Content.Shared.Database;
 using Content.Shared.DoAfter;
 using Content.Shared.Popups;
 using Content.Shared.Verbs;
+using Robust.Shared.Random;
 using Robust.Shared.Utility;
 
 namespace Content.Server._WG.Proteans;
 
 /// <summary>
 /// Reaching for a kept Protean: its wearer, or a player Protean at the harness or at whoever wears it, lays a hand over
-/// the seed and the Protean inside answers with a sound. It changes nothing else.
+/// the seed and the Protean inside answers with a sound, or only a stir while it is hushed. One that has starved answers
+/// about half the time. It changes nothing else.
 /// </summary>
 public sealed partial class WGProteanKeptSystem
 {
@@ -85,7 +87,8 @@ public sealed partial class WGProteanKeptSystem
 
         // It doesn't answer again so soon after its last sound.
         args.Handled = true;
-        var answered = React(mob, WGProteanKeptReaction.Reached);
+        var answered = (Neglect(mob) < ShyNeglect || _random.Prob(mob.Comp.ShyReachChance))
+                       && React(mob, WGProteanKeptReaction.Reached);
         _popup.PopupEntity(Loc.GetString(answered ? "wg-protean-kept-reach-self" : "wg-protean-kept-reach-still"), args.User, args.User);
         if (answered && CompOrNull<ModSuitComponent>(ent)?.Wearer is { } wearer && wearer != args.User)
             _popup.PopupEntity(Loc.GetString("wg-protean-kept-reach-wearer"), wearer, wearer);

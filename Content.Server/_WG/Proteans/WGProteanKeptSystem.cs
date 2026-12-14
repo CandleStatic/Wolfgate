@@ -12,6 +12,7 @@ using Content.Shared.Administration.Logs;
 using Content.Shared.Damage;
 using Content.Shared.Database;
 using Content.Shared.DoAfter;
+using Content.Shared.Emp;
 using Content.Shared.Examine;
 using Content.Shared.FixedPoint;
 using Content.Shared.IdentityManagement;
@@ -33,8 +34,8 @@ namespace Content.Server._WG.Proteans;
 /// The kept Protean: a stapled Protean in a harness (<see cref="WGProteanKeptHarnessComponent"/>) that works as a
 /// plain modsuit for whoever wears it. It eats, runs thin and collapses like any Protean, is fed only by its wearer,
 /// and never acts. A player Protean can pull the staple from a collapsed one nobody wears, which makes it a ghost role
-/// and ends the purchase (<see cref="WGProteanKeptFreedEvent"/>). Its sounds and barks are in the Voice partial, and
-/// reaching for it in the Reach one.
+/// and ends the purchase (<see cref="WGProteanKeptFreedEvent"/>). Its sounds and barks are in the Voice partial,
+/// reaching for it in the Reach one and loosening the staple in the Loosen one.
 /// </summary>
 public sealed partial class WGProteanKeptSystem : EntitySystem
 {
@@ -71,10 +72,12 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
         SubscribeLocalEvent<WGProteanKeptHarnessComponent, GetVerbsEvent<Verb>>(OnVerbs);
         SubscribeLocalEvent<WGProteanKeptHarnessComponent, WGProteanKeptFreeDoAfterEvent>(OnFreeDoAfter);
         SubscribeLocalEvent<WGProteanKeptHarnessComponent, WGProteanKeptReachDoAfterEvent>(OnReachDoAfter);
+        SubscribeLocalEvent<WGProteanKeptHarnessComponent, WGProteanKeptLoosenDoAfterEvent>(OnLoosenDoAfter);
         SubscribeLocalEvent<WGProteanKeptHarnessComponent, InventoryRelayedEvent<DamageModifyEvent>>(OnWearerHurt);
         SubscribeLocalEvent<WGProteanComponent, GetVerbsEvent<InnateVerb>>(OnProteanVerbs);
         SubscribeLocalEvent<WGProteanKeptComponent, MapInitEvent>(OnKeptMapInit);
         SubscribeLocalEvent<WGProteanKeptComponent, WGProteanSlackEvent>(OnSlack);
+        SubscribeLocalEvent<WGProteanKeptComponent, EmpPulseEvent>(OnEmp);
         SubscribeLocalEvent<WGProteanKeptComponent, WGProteanCollapsingEvent>(OnCollapsing);
         SubscribeLocalEvent<WGProteanKeptComponent, WGProteanFedEvent>(OnFed);
     }
@@ -96,10 +99,10 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
         Dirty(ent, harness);
     }
 
-    /// <summary>A serial for a name, and every consent toggle off: it has no mind to give one.</summary>
+    /// <summary>A serial for a name, until it is known whose it is, and every consent toggle off: it has no mind to give one.</summary>
     private void OnKeptMapInit(Entity<WGProteanKeptComponent> ent, ref MapInitEvent args)
     {
-        _meta.SetEntityName(ent, Loc.GetString(ent.Comp.SerialName, ("serial", _random.Next(1000, 10000).ToString())));
+        SetSerial(ent, _random.Next(1000, 10000));
 
         var consent = EnsureComp<ConsentComponent>(ent);
         foreach (var toggle in _proto.EnumeratePrototypes<ConsentTogglePrototype>())
@@ -115,9 +118,24 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
         ScheduleIdle(ent);
     }
 
+    private void SetSerial(Entity<WGProteanKeptComponent> ent, int serial)
+    {
+        _meta.SetEntityName(ent, Loc.GetString(ent.Comp.SerialName, ("serial", serial.ToString())));
+    }
+
+    /// <summary>Gives the kept Protean in a harness the serial its buyer knows it by.</summary>
+    public void SetSerial(EntityUid harness, int serial)
+    {
+        if (CompOrNull<WGProteanHarnessComponent>(harness)?.Protean is { } mob && TryComp(mob, out WGProteanKeptComponent? kept))
+            SetSerial((mob, kept), serial);
+    }
+
     /// <summary>The wearer becomes the harness's host, which lets them feed it through the harness.</summary>
     private void OnEquipped(Entity<WGProteanKeptHarnessComponent> ent, ref GotEquippedEvent args)
     {
+        if (_doAfter.IsRunning(ent.Comp.Loosening))
+            _doAfter.Cancel(ent.Comp.Loosening);
+
         if (!TryComp(ent, out WGProteanHarnessComponent? harness) || harness.Protean is not { } mob || mob == args.Equipee)
             return;
 
@@ -178,11 +196,16 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
     private void UpdateKept(Entity<WGProteanKeptHarnessComponent> keptHarness, Entity<ModSuitComponent> suit,
         Entity<WGProteanKeptComponent, WGNanomassComponent> mob, TimeSpan now)
     {
+        // Whoever was loosening the staple may have gone without a word.
+        if (keptHarness.Comp.Loosening != null && !_doAfter.IsRunning(keptHarness.Comp.Loosening))
+            StopLoosening(keptHarness);
+
         // Collapsed: the suit stays off and the plates in until it is fed back up.
         var kept = mob.Comp1;
         if (HasComp<WGProteanDormantComponent>(mob))
         {
             kept.Collapsed = true;
+            kept.ThinSince = null;
             if (suit.Comp.State != ModSuitState.Inactive)
                 _modSuit.ForceDeactivate(suit, false);
             _modSuit.RetractAll(suit);
@@ -195,10 +218,15 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
             React((mob.Owner, kept), WGProteanKeptReaction.Reform, force: true);
         }
 
+        if (!mob.Comp2.Thin)
+            kept.ThinSince = null;
+        else
+            kept.ThinSince ??= now;
+
         var mass = _nanomass.GetMass(mob);
         if (mass <= StarvedMass)
         {
-            Starve(keptHarness, mob);
+            Starve(keptHarness, (mob.Owner, kept), suit.Comp.Wearer, now);
             return;
         }
 
@@ -249,16 +277,30 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
         }
     }
 
-    /// <summary>Collapses a kept Protean that ran out of mass and counts it as neglect.</summary>
-    private void Starve(Entity<WGProteanKeptHarnessComponent> keptHarness, EntityUid mob)
+    /// <summary>
+    /// Collapses a kept Protean that ran out of mass. It counts as neglect if it had been thin for
+    /// <see cref="WGProteanKeptHarnessComponent.NeglectTime"/>, unless whoever wore it isn't its owner, so neither an
+    /// EMP, a beating nor a thief counts.
+    /// </summary>
+    private void Starve(Entity<WGProteanKeptHarnessComponent> keptHarness, Entity<WGProteanKeptComponent> mob, EntityUid? wearer, TimeSpan now)
     {
+        var thin = now - (mob.Comp.ThinSince ?? now);
         if (!_collapse.TryCollapse(mob))
             return;
+
+        var attempt = new WGProteanKeptNeglectAttemptEvent(wearer, thin < keptHarness.Comp.NeglectTime);
+        RaiseLocalEvent(keptHarness, ref attempt);
+        if (attempt.Cancelled)
+        {
+            _adminLog.Add(LogType.WGProtean, LogImpact.Low,
+                $"bonded Protean {ToPrettyString(mob.Owner):protean} in {ToPrettyString(keptHarness.Owner):harness} ran out of mass, {thin.TotalSeconds:F0} s after running thin, worn by {ToPrettyString(wearer):wearer}; not counted as neglect");
+            return;
+        }
 
         keptHarness.Comp.NeglectCollapses++;
         Dirty(keptHarness);
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium,
-            $"bonded Protean {ToPrettyString(mob):protean} in {ToPrettyString(keptHarness.Owner):harness} starved; neglect collapses now {keptHarness.Comp.NeglectCollapses}");
+            $"bonded Protean {ToPrettyString(mob.Owner):protean} in {ToPrettyString(keptHarness.Owner):harness} starved; neglect collapses now {keptHarness.Comp.NeglectCollapses}");
 
         var ev = new WGProteanKeptNeglectedEvent(mob, keptHarness.Comp.NeglectCollapses);
         RaiseLocalEvent(keptHarness, ref ev);
@@ -276,6 +318,13 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
 
         if (args.DropPlates && _modSuit.RetractAll(suit) && suit.Comp.Wearer is { } wearer)
             _popup.PopupEntity(Loc.GetString("wg-protean-kept-plates-drop"), wearer, wearer, PopupType.MediumCaution);
+    }
+
+    /// <summary>Its own notice goes to nobody, so the wearer hears about a pulse at their cursor, clear of the plates' one.</summary>
+    private void OnEmp(Entity<WGProteanKeptComponent> ent, ref EmpPulseEvent args)
+    {
+        if (!HasComp<WGProteanDormantComponent>(ent) && CompOrNull<ModSuitComponent>(ent.Comp.Harness)?.Wearer is { } wearer)
+            _popup.PopupCursor(Loc.GetString("wg-protean-kept-emp"), wearer, PopupType.MediumCaution);
     }
 
     private void OnCollapsing(Entity<WGProteanKeptComponent> ent, ref WGProteanCollapsingEvent args)
@@ -325,13 +374,16 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
             args.PushMarkup(Loc.GetString(thin ? "wg-protean-kept-examine-thin" : "wg-protean-kept-examine-mass", ("percent", percent)));
         }
 
+        if (ent.Comp.Loosening != null)
+            args.PushMarkup(Loc.GetString("wg-protean-kept-examine-loosening"));
+
         if (HasComp<WGProteanWearableComponent>(args.Examiner))
             args.PushMarkup(Loc.GetString(CanFree(ent, out _) ? "wg-protean-kept-examine-protean-free" : "wg-protean-kept-examine-protean"));
     }
 
     /// <summary>
-    /// Reaching for the kept Protean, and a player Protean's way to pull the staple out of a collapsed one that nobody
-    /// wears.
+    /// Reaching for the kept Protean, its wearer's hush, and a player Protean's way to loosen the staple of one nobody
+    /// wears and pull it once it has collapsed.
     /// </summary>
     private void OnVerbs(Entity<WGProteanKeptHarnessComponent> ent, ref GetVerbsEvent<Verb> args)
     {
@@ -339,9 +391,12 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
             return;
 
         AddReachVerb(ent, ref args);
-        if (!HasComp<WGProteanWearableComponent>(args.User)
-            || HasComp<WGProteanDormantComponent>(args.User)
-            || !CanFree(ent, out _))
+        AddHushVerb(ent, ref args);
+        if (!HasComp<WGProteanWearableComponent>(args.User) || HasComp<WGProteanDormantComponent>(args.User))
+            return;
+
+        AddLoosenVerb(ent, ref args);
+        if (!CanFree(ent, out _))
             return;
 
         var user = args.User;
@@ -418,6 +473,7 @@ public sealed partial class WGProteanKeptSystem : EntitySystem
         RemComp<WGProteanKeptComponent>(mob);
         RemComp<PressureImmunityComponent>(mob);
         RemComp<TemperatureImmunityComponent>(mob);
+        StopLoosening(ent);
         RemComp<WGProteanKeptHarnessComponent>(ent);
         harness.Host = null;
         harness.MassPerJoule = new WGProteanHarnessComponent().MassPerJoule;

@@ -99,6 +99,7 @@ public sealed class WGKeptSuitEditor : BoxContainer
         // A sale asked for before the character spawned is off again.
         var suit = _inRound ? WGKeptSuitRules.Unsold(_profile.KeptSuit, _profile.KeptSuit) : _profile.KeptSuit;
         AddChild(_theme.Wrapped(Loc.GetString("wg-kept-suit-intro", ("percent", WGAugmentRules.RefundPercent)), _theme.Muted));
+        AddChild(_theme.Wrapped(Loc.GetString("wg-kept-suit-terms", ("minutes", (int) shop.ClaimTime.TotalMinutes)), _theme.Muted));
 
         var columns = new BoxContainer { Orientation = LayoutOrientation.Horizontal, SeparationOverride = 10, VerticalExpand = true };
         AddChild(columns);
@@ -127,7 +128,7 @@ public sealed class WGKeptSuitEditor : BoxContainer
 
         var harness = new WGAugmentCardInfo(_icons.Of(HarnessIcon),
             Loc.GetString("wg-kept-suit-harness"),
-            Loc.GetString("wg-kept-suit-harness-desc"),
+            Loc.GetString("wg-kept-suit-harness-desc") + " " + PlateText(shop.Standard),
             null,
             suit.Owned ? Loc.GetString("wg-kept-suit-owned") : BankSystemExtensions.ToSpesoString(shop.Price),
             suit.Owned ? _theme.Good : _theme.Price);
@@ -201,7 +202,7 @@ public sealed class WGKeptSuitEditor : BoxContainer
                 : null;
             var info = new WGAugmentCardInfo(_icons.Of(PlateIcon),
                 PlateName(offer.Pattern),
-                null,
+                PlateText(offer.Pattern),
                 note,
                 owned ? Loc.GetString("wg-kept-suit-owned") : BankSystemExtensions.ToSpesoString(offer.Price),
                 owned ? _theme.Good : _theme.Price);
@@ -258,6 +259,11 @@ public sealed class WGKeptSuitEditor : BoxContainer
     private string PlateName(ProtoId<ModPatternPrototype> plate)
     {
         return _proto.TryIndex(plate, out var pattern) ? Loc.GetString(pattern.Name) : plate.Id;
+    }
+
+    private string PlateText(ProtoId<ModPatternPrototype> plate)
+    {
+        return _proto.TryIndex(plate, out var pattern) ? WGKeptPlateText.Describe(pattern, _proto, _entities.ComponentFactory) : string.Empty;
     }
 
     private string ModuleNames(WGKeptSuit suit)
