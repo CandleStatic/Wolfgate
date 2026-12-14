@@ -350,7 +350,7 @@ ent-ActionWGProteanOwnDecoy = { ent-ActionWGProteanDecoy }
 ent-ActionWGProteanOwnCell = { ent-ActionWGProteanCell }
     .desc = { ent-ActionWGProteanCell.desc }
 
-## Action wheels, from the critique (draft, not yet seen by Moon)
+## Action wheels, from the critique
 ent-ActionWGProteanShotWheel = { ent-ActionWGProteanShotMode }
     .desc = Choose what Shoot mass fires.
 ent-ActionWGProteanAssistWheel = Help your host
@@ -441,11 +441,11 @@ ent-ActionWGProteanTakeBack = { wg-protean-control-takeback-name }
 ent-WGProteanPassenger = yourself
     .desc = You, inside your own body, watching it move.
 
-## Driving and being worn, from the critique (draft, not yet seen by Moon)
+## Driving and being worn, from the critique
 wg-protean-control-offer-thin = There isn't enough of { $protean } left to hold you up.
 wg-protean-control-offer-busy = { $protean } can't take hold of you right now.
 wg-protean-control-low = There isn't much of you left. You can't hold { $host } up much longer.
 wg-protean-control-not-yours = That isn't yours to answer. Only your host can.
-wg-protean-away-hurt = Something is hurting your own body.
+wg-protean-away-hurt = Something is hurting your main body.
 wg-protean-inside-hint-worn-host = Write + before a message to talk to the Protean you are wearing without anyone hearing.
 wg-protean-inside-hint-worn-protean = Write + before a message to talk to your host without anyone hearing.
