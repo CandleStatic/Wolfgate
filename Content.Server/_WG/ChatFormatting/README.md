@@ -53,6 +53,10 @@ Entry points: `ChatSystem.WgSafeSpeech` and `ChatSystem.ConvertCustomEmphasisToB
 
 - [`Content.Tests/_WG/ChatFormatting/WGChatEmphasisTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatEmphasisTest.cs)
 
+### Docs
+
+- [`Docs/_WG/ChatFormatting/DESIGN.md`](../../../Docs/_WG/ChatFormatting/DESIGN.md)
+
 ## Non-modular edits
 
 - [`Content.Client/UserInterface/Systems/Chat/ChatUIController.cs`](../../../Content.Client/UserInterface/Systems/Chat/ChatUIController.cs): the length is checked before the input is cleared, so a long message isn't lost
