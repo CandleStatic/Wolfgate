@@ -7,9 +7,7 @@ using Robust.Shared.Timing;
 
 namespace Content.Server._WG.IonJetpack;
 
-/// <summary>
-/// Draws an active ion jetpack's power from its cell and cuts it when the cell is spent or pulled out, or in atmosphere.
-/// </summary>
+/// <summary>Draws an active ion jetpack's power from its cell; cuts it when the cell is spent or pulled, or in atmosphere.</summary>
 public sealed partial class WGIonJetpackSystem : EntitySystem
 {
     [Dependency] private BodyRigShapeSystem _shape = default!;

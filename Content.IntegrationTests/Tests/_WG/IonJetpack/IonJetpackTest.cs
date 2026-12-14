@@ -11,9 +11,7 @@ using static Content.IntegrationTests.Tests._WG.Planets.PlanetFixture;
 
 namespace Content.IntegrationTests.Tests._WG.IonJetpack;
 
-/// <summary>
-/// The ion jetpack lights on a charged cell, drains it, and cuts out when it is spent or pulled, or in atmosphere.
-/// </summary>
+/// <summary>The ion jetpack lights on a charged cell, drains it, and cuts out when it is spent or pulled, or in atmosphere.</summary>
 [TestFixture]
 public sealed class IonJetpackTest
 {
