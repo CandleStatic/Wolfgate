@@ -29,13 +29,20 @@ public sealed partial class WGProteanAbilitiesComponent : Component
     [DataField]
     public List<ProtoId<ModPatternPrototype>> StunPlates = new();
 
-    /// <summary>Mass shed as slurry per shot of a gun too heavy for a Protean: a two-handed one, or anything Large and up.</summary>
+    /// <summary>
+    /// Mass shed as slurry for each point of damage in a shot from a gun too heavy for a Protean: a two-handed one, or
+    /// anything Large and up. Energy weapons count the same.
+    /// </summary>
     [DataField]
-    public float RecoilMass = 1.5f;
+    public float RecoilPerDamage = 0.04f;
 
-    /// <summary>Recoil mass for a gun that has to be wielded in both hands.</summary>
+    /// <summary>The least a round from such a gun sheds, for rubber, disablers and the like.</summary>
     [DataField]
-    public float WieldedRecoilMass = 3f;
+    public float RecoilFloor = 0.25f;
+
+    /// <summary>The least a grenade or rocket sheds; most of its damage isn't in the shot.</summary>
+    [DataField]
+    public float WarheadRecoil = 3f;
 
     /// <summary>Opens a console the host stands at, for a worn Protean.</summary>
     [DataField]
@@ -54,13 +61,14 @@ public sealed partial class WGProteanAbilitiesComponent : Component
 
     /// <summary>Shots it can make with nobody wearing it.</summary>
     [DataField]
-    public List<WGProteanShot> OwnShots = new() { WGProteanShot.Steady };
+    public List<WGProteanShot> OwnShots = new() { WGProteanShot.Steady, WGProteanShot.Caustic };
 
     /// <summary>Actions it has while nobody wears it, each with the worn action it stands for and shares a cooldown with.</summary>
     [DataField]
     public Dictionary<EntProtoId, EntProtoId> OwnActions = new()
     {
         ["ActionWGProteanOwnShot"] = "ActionWGProteanShot",
+        ["ActionWGProteanOwnShotMode"] = "ActionWGProteanShotMode",
         ["ActionWGProteanOwnWhip"] = "ActionWGProteanWhip",
         ["ActionWGProteanOwnDecoy"] = "ActionWGProteanDecoy",
         ["ActionWGProteanOwnCell"] = "ActionWGProteanCell",
@@ -152,7 +160,7 @@ public enum WGProteanShot : byte
     /// <summary>A steady mid shot that spends little; works unworn.</summary>
     Steady,
 
-    /// <summary>A glob that eats into what it hits.</summary>
+    /// <summary>A glob that eats into what it hits; works unworn.</summary>
     Caustic,
 
     /// <summary>A charged shot that drains stamina; police plates only.</summary>

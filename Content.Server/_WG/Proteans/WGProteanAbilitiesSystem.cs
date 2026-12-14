@@ -3,6 +3,7 @@ using System.Numerics;
 using Content.Server._WG.Wolfmed.Stasis;
 using Content.Server._WG.Lattice;
 using Content.Server._WG.Wolfmed.Wounds;
+using Content.Server.Explosion.Components;
 using Content.Server.NPC;
 using Content.Server.NPC.Systems;
 using Content.Shared._Onyx.Wounds;
@@ -17,9 +18,11 @@ using Content.Shared.Body.Systems;
 using Content.Shared.Damage;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.Database;
+using Content.Shared.Explosion.Components;
 using Content.Shared.FixedPoint;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.IdentityManagement;
+using Content.Shared.Interaction;
 using Content.Shared.Interaction.Components;
 using Content.Shared.Item;
 using Content.Shared.Mobs.Components;
@@ -27,7 +30,10 @@ using Content.Shared.Movement.Components;
 using Content.Shared.Movement.Systems;
 using Content.Shared.NPC.Systems;
 using Content.Shared.Popups;
+using Content.Shared.Projectiles;
 using Content.Shared.UserInterface;
+using Content.Shared.Weapons.Hitscan.Components;
+using Content.Shared.Weapons.Ranged;
 using Content.Shared.Weapons.Ranged.Components;
 using Content.Shared.Weapons.Ranged.Events;
 using Content.Shared.Weapons.Ranged.Systems;
@@ -66,6 +72,8 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private WGNanomassSystem _nanomass = default!;
     [Dependency] private WGProteanHarnessSystem _harness = default!;
+    [Dependency] private WGProteanReachSystem _reach = default!;
+    [Dependency] private SharedInteractionSystem _interaction = default!;
     [Dependency] private SharedItemSystem _item = default!;
     [Dependency] private SharedUserInterfaceSystem _ui = default!;
     [Dependency] private WGProteanWornSystem _worn = default!;
@@ -75,6 +83,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
 
     private static readonly ProtoId<DamageGroupPrototype> Brute = "Brute";
     private static readonly ProtoId<DamageGroupPrototype> Burn = "Burn";
+    private static readonly ProtoId<DamageTypePrototype> Structural = "Structural";
     private static readonly ProtoId<ItemSizePrototype> LargeSize = "Large";
 
     /// <summary>A fetching blob takes its item, or hands it over, this close.</summary>
@@ -361,48 +370,60 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
     }
 
     /// <summary>
-    /// Opens a console the host stands at for the Protean riding them, so it can watch, fly or fire from their back.
+    /// Opens a console the host stands at for the Protean riding them, or closes it again, as if the Protean had pressed
+    /// it: power, locks, company and access are asked of the Protean. <see cref="WGProteanReachSystem"/> keeps it open.
     /// </summary>
     private void OnConsole(Entity<WGProteanWornComponent> ent, ref WGProteanConsoleActionEvent args)
     {
-        if (args.Handled || !TryComp(ent, out WGProteanAbilitiesComponent? abilities))
+        if (args.Handled)
             return;
 
         var host = ent.Comp.Host;
         var console = args.Target;
-        var hostAt = _transform.GetMapCoordinates(host);
-        var consoleAt = _transform.GetMapCoordinates(console);
-        if (!TryComp(console, out ActivatableUIComponent? ui) || ui.Key is not { } key
-            || hostAt.MapId != consoleAt.MapId
-            || (hostAt.Position - consoleAt.Position).Length() > abilities.ConsoleReach)
+        if (!TryComp(console, out ActivatableUIComponent? ui) || ui.Key is not { } key || !_reach.AtHost(ent, console))
         {
             _popup.PopupEntity(Loc.GetString("wg-protean-console-refuse"), host, ent);
             return;
         }
 
+        var wasOpen = _ui.IsUiOpen(console, key, ent.Owner);
+        _interaction.InteractionActivate(ent, console, checkAccess: false);
+        if (_ui.IsUiOpen(console, key, ent.Owner) == wasOpen)
+        {
+            _popup.PopupEntity(Loc.GetString("wg-protean-console-denied"), host, ent);
+            return;
+        }
+
         args.Handled = true;
-        _ui.OpenUi(console, key, ent.Owner);
-        Log(ent, host, $"opened {ToPrettyString(console)}");
+        Log(ent, host, $"{(wasOpen ? "closed" : "opened")} {ToPrettyString(console)}");
     }
 
     /// <summary>
     /// A Protean can fire a light gun as anyone can. A heavy one, wielded in both hands or Large and up, kicks pieces of
-    /// it loose as slurry with every shot, and one too thin to spare them can't fire it.
+    /// it loose as slurry, more the harder the shot hits, and one too thin to spare them can't fire it.
     /// </summary>
     private void OnGunShot(Entity<WGProteanAbilitiesComponent> ent, ref SelfBeforeGunShotEvent args)
     {
         if (args.Cancelled)
             return;
 
-        var gun = args.Gun.Owner;
-        var perShot = HasComp<GunRequiresWieldComponent>(gun) ? ent.Comp.WieldedRecoilMass
-            : TryComp(gun, out ItemComponent? item) && _item.GetSizePrototype(item.Size).Weight >= _item.GetSizePrototype(LargeSize).Weight
-                ? ent.Comp.RecoilMass
-                : 0f;
-        if (perShot <= 0f)
+        var gun = args.Gun;
+        if (!HasComp<GunRequiresWieldComponent>(gun)
+            && (!TryComp(gun, out ItemComponent? item)
+                || _item.GetSizePrototype(item.Size).Weight < _item.GetSizePrototype(LargeSize).Weight))
             return;
 
-        var cost = perShot * Math.Max(args.Ammo.Count, 1);
+        var modifier = new GunDamageModifierEvent(gun.Comp.DamageModifier);
+        RaiseLocalEvent(gun, ref modifier);
+        var cost = 0f;
+        foreach (var (round, shootable) in args.Ammo)
+        {
+            cost += Recoil(ent, round, shootable, modifier.Modifier);
+        }
+
+        if (cost <= 0f)
+            return;
+
         if (_nanomass.GetMass(ent) < cost)
         {
             args.Cancel();
@@ -413,6 +434,42 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
         _nanomass.SpendMass(ent.Owner, cost);
         if (TryComp(ent, out WGNanomassComponent? nanomass))
             _nanomass.SpillSlurry(_transform.GetMoverCoordinates(ent), nanomass.SlurryPrototype, cost);
+    }
+
+    /// <summary>The mass one round kicks loose: by its damage, every pellet counted, or a flat amount for a warhead.</summary>
+    private float Recoil(WGProteanAbilitiesComponent abilities, EntityUid? round, IShootable shootable, float modifier)
+    {
+        if (shootable is CartridgeAmmoComponent { Spent: true })
+            return 0f;
+
+        // A cartridge fires another prototype; anything else fires itself.
+        EntityPrototype? proto = null;
+        if (shootable is CartridgeAmmoComponent cartridge)
+            _proto.TryIndex(cartridge.Prototype, out proto);
+        else if (round is { } fired)
+            proto = MetaData(fired).EntityPrototype;
+
+        if (proto == null)
+            return abilities.RecoilFloor;
+
+        var damage = Harm(proto);
+        if (proto.TryComp(out ProjectileSpreadComponent? spread, Factory) && _proto.TryIndex(spread.Proto, out var pellet))
+            damage += Harm(pellet) * Math.Max(spread.Count - 1, 0);
+
+        // What a grenade or rocket does it does where it lands, so its own damage says nothing about the launch.
+        var floor = proto.HasComp<TriggerOnCollideComponent>(Factory) || proto.HasComp<ExplosiveComponent>(Factory)
+            ? abilities.WarheadRecoil
+            : abilities.RecoilFloor;
+        return Math.Max(damage * modifier * abilities.RecoilPerDamage, floor);
+    }
+
+    /// <summary>Damage one bullet, beam or bolt does to a body; the extra some do to walls is no part of its kick.</summary>
+    private float Harm(EntityPrototype proto)
+    {
+        var damage = proto.TryComp(out ProjectileComponent? projectile, Factory) ? projectile.Damage
+            : proto.TryComp(out HitscanBasicDamageComponent? hitscan, Factory) ? hitscan.Damage
+            : null;
+        return damage == null ? 0f : (damage.GetTotal() - damage.DamageDict.GetValueOrDefault(Structural.Id)).Float();
     }
 
     /// <summary>The Coda that made a Protean has less hold on it.</summary>
