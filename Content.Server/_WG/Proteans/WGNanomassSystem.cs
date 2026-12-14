@@ -71,6 +71,7 @@ public sealed partial class WGNanomassSystem : EntitySystem
     [Dependency] private TagSystem _tags = default!;
     [Dependency] private WGProteanControlledSystem _controlled = default!;
     [Dependency] private WGProteanSeatSystem _seats = default!;
+    [Dependency] private WGProteanSoundSystem _sounds = default!;
     [Dependency] private WGProteanHarnessSystem _harness = default!;
 
     /// <summary>Slurry this close to a new spill takes its mass instead of a second puddle.</summary>
@@ -518,6 +519,7 @@ public sealed partial class WGNanomassSystem : EntitySystem
         {
             nanomass.NextReclaimPopup = _timing.CurTime + nanomass.ReclaimPopupInterval;
             _popup.PopupEntity(Loc.GetString("wg-protean-slurry-reclaim"), protean, protean);
+            _sounds.Play(protean, WGProteanSound.Reclaim);
         }
 
         Refresh((protean, nanomass));
@@ -748,6 +750,13 @@ public sealed partial class WGNanomassSystem : EntitySystem
         var itemName = Identity.Entity(item, EntityManager);
 
         _battery.SetCharge(seed, seed.Comp.CurrentCharge + gained, seed.Comp);
+        if (_timing.CurTime >= ent.Comp.NextAbsorbSound)
+        {
+            // Longer than a bite, so it isn't started again over itself.
+            ent.Comp.NextAbsorbSound = _timing.CurTime + ent.Comp.AbsorbSoundTime;
+            _sounds.Play(anchor, WGProteanSound.Absorb);
+        }
+
         foreach (var trace in traces.Distinct())
         {
             _status.TrySetStatusEffectDuration(ent, trace, diet.TraceDuration);

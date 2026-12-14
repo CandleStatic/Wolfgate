@@ -285,6 +285,7 @@ public sealed partial class WGProteanWornSystem
 
         _popup.PopupEntity(Loc.GetString("wg-protean-control-taken", ("host", Identity.Entity(host, EntityManager))), host, host);
         _popup.PopupEntity(Loc.GetString("wg-protean-control-taken-others", ("host", Identity.Entity(host, EntityManager))), host, Filter.PvsExcept(host), true);
+        _sounds.Play(host, WGProteanSound.Control);
         var how = consented ? "with their consent"
             : _mobState.IsDead(host) ? "while dead"
             : _mobState.IsAlive(host) ? "while asleep or knocked out"

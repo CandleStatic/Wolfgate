@@ -77,6 +77,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
     [Dependency] private SharedItemSystem _item = default!;
     [Dependency] private SharedUserInterfaceSystem _ui = default!;
     [Dependency] private WGProteanSeatSystem _seats = default!;
+    [Dependency] private WGProteanSoundSystem _sounds = default!;
     [Dependency] private WGProteanWornSystem _worn = default!;
     [Dependency] private WoundBleedingSystem _bleeding = default!;
     [Dependency] private WolfmedEmbeddedRemovalSystem _embedded = default!;
@@ -357,6 +358,14 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
             _gun.ShootProjectile(bolt, aimed, velocity, harness, host, shot.Speed);
         }
 
+        _sounds.Play(host, ent.Comp.Shot switch
+        {
+            WGProteanShot.Heavy => WGProteanSound.ShotHeavy,
+            WGProteanShot.Spray => WGProteanSound.ShotSpray,
+            WGProteanShot.Caustic => WGProteanSound.ShotCaustic,
+            WGProteanShot.Stun => WGProteanSound.ShotCharged,
+            _ => WGProteanSound.ShotSteady,
+        });
         Log(ent, host, $"fired a {ent.Comp.Shot} shot");
     }
 
@@ -378,15 +387,18 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
     /// <summary>The shot the chosen mode fires with these plates, or null for a stun shot the plates can't charge.</summary>
     private WGProteanShotEntry? CurrentShot(Entity<WGProteanAbilitiesComponent> ent)
     {
-        if (!Works(ent, ent.Comp.Shot))
-            return null;
+        return Works(ent, ent.Comp.Shot) ? EntryFor(ent, ent.Comp.Shot) : null;
+    }
 
+    /// <summary>What a shot is with these plates.</summary>
+    private WGProteanShotEntry? EntryFor(Entity<WGProteanAbilitiesComponent> ent, WGProteanShot shot)
+    {
         if (Plates(ent) is { } plates
             && ent.Comp.PlateShots.TryGetValue(plates, out var variants)
-            && variants.TryGetValue(ent.Comp.Shot, out var variant))
+            && variants.TryGetValue(shot, out var variant))
             return variant;
 
-        return ent.Comp.Shots.GetValueOrDefault(ent.Comp.Shot);
+        return ent.Comp.Shots.GetValueOrDefault(shot);
     }
 
     /// <summary>Cycles the shots that work now.</summary>
@@ -404,12 +416,39 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
             if (!Works(ent, next))
                 continue;
 
-            ent.Comp.Shot = next;
-            break;
+            SetShot(ent, next, from);
+            return;
         }
+    }
 
+    private void SetShot(Entity<WGProteanAbilitiesComponent> ent, WGProteanShot shot, EntityUid from)
+    {
+        ent.Comp.Shot = shot;
         Dirty(ent);
-        _popup.PopupEntity(Loc.GetString("wg-protean-shot-mode", ("mode", ent.Comp.Shot.ToString())), from, ent);
+        _popup.PopupEntity(Loc.GetString("wg-protean-shot-mode", ("mode", shot.ToString())), from, ent);
+    }
+
+    /// <summary>Chooses a shot, if the Protean can make it now.</summary>
+    public bool TrySetShot(EntityUid protean, WGProteanShot shot)
+    {
+        if (!TryComp(protean, out WGProteanAbilitiesComponent? abilities) || !Works((protean, abilities), shot) || !TryActFrom(protean, out var from))
+            return false;
+
+        SetShot((protean, abilities), shot, from);
+        return true;
+    }
+
+    /// <summary>The shots that work now, with what each fires.</summary>
+    public IEnumerable<(WGProteanShot Shot, EntProtoId Projectile)> ShotsNow(EntityUid protean)
+    {
+        if (!TryComp(protean, out WGProteanAbilitiesComponent? abilities))
+            yield break;
+
+        foreach (var shot in Enum.GetValues<WGProteanShot>())
+        {
+            if (Works((protean, abilities), shot) && EntryFor((protean, abilities), shot) is { } entry)
+                yield return (shot, entry.Projectile);
+        }
     }
 
     /// <summary>
@@ -568,6 +607,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
         EnsureComp<UnremoveableComponent>(whip).DeleteOnDrop = true;
         abilities.GrownWhip = whip;
         _popup.PopupEntity(Loc.GetString(own ? "wg-protean-own-whip-others" : "wg-protean-whip-others", ("host", Identity.Entity(host, EntityManager))), host);
+        _sounds.Play(host, WGProteanSound.Whip);
         Log(ent, host, "grew a whip");
     }
 
@@ -586,6 +626,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
         var holo = EnsureComp<WGHoloDecoyComponent>(decoy);
         holo.Source = host;
         Dirty(decoy, holo);
+        _sounds.Play(host, WGProteanSound.Decoy);
         _meta.SetEntityName(decoy, Identity.Name(host, EntityManager));
         _meta.SetEntityDescription(decoy, MetaData(host).EntityDescription);
         if (TryComp<MovementSpeedModifierComponent>(host, out var move))
@@ -621,6 +662,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
         _npc.SetBlackboard(cell, NPCBlackboard.FollowTarget, new EntityCoordinates(host, Vector2.Zero));
 
         _popup.PopupEntity(Loc.GetString(host == ent.Owner ? "wg-protean-own-cell-others" : "wg-protean-cell-others", ("host", Identity.Entity(host, EntityManager))), host);
+        _sounds.Play(host, WGProteanSound.Cell);
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(ent.Owner):player} set a hostile cell on {ToPrettyString(target):target} from {ToPrettyString(host):host}");
     }
 
@@ -663,6 +705,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
         fetch.Mass = share;
         _container.EnsureContainer<ContainerSlot>(blob, WGProteanFetchComponent.Container);
         _npc.SetBlackboard(blob, NPCBlackboard.FollowTarget, Transform(item).Coordinates);
+        _sounds.Play(host, WGProteanSound.Fetch);
         Log(ent, host, $"sent a blob after {ToPrettyString(item)}");
     }
 
@@ -763,6 +806,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
         }
 
         _popup.PopupEntity(Loc.GetString("wg-protean-knit-others", ("host", Identity.Entity(host, EntityManager))), host);
+        _sounds.Play(host, WGProteanSound.Knit);
         Log(ent, host, "knit wounds");
     }
 
@@ -791,6 +835,7 @@ public sealed class WGProteanAbilitiesSystem : EntitySystem
         }
 
         _popup.PopupEntity(Loc.GetString("wg-protean-draw-others", ("host", Identity.Entity(host, EntityManager))), host);
+        _sounds.Play(host, WGProteanSound.Draw);
         Log(ent, host, "drew out a lodged round");
     }
 }

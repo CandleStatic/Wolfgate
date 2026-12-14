@@ -47,6 +47,7 @@ public sealed class WGProteanPetSystem : EntitySystem
     [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private WGNanomassSystem _nanomass = default!;
+    [Dependency] private WGProteanSoundSystem _sounds = default!;
     [Dependency] private WGProteanWornSystem _worn = default!;
 
     private const string FollowCloseRange = "FollowCloseRange";
@@ -242,6 +243,7 @@ public sealed class WGProteanPetSystem : EntitySystem
         _popup.PopupEntity(Loc.GetString("wg-protean-pet-split-others", ("name", Identity.Entity(anchor, EntityManager))),
             uid, Filter.PvsExcept(ent), true);
         _popup.PopupEntity(Loc.GetString("wg-protean-pet-split-self"), ent, ent);
+        _sounds.Play(uid, WGProteanSound.PetSplit);
         _adminLog.Add(LogType.WGProtean, LogImpact.Low, $"{ToPrettyString(ent.Owner):player} split off a sludge pet {ToPrettyString(uid):pet} for {ent.Comp.PetMass:F1} mass");
         return uid;
     }
@@ -297,6 +299,7 @@ public sealed class WGProteanPetSystem : EntitySystem
         Forget(ent);
         DropAll(ent);
         _popup.PopupEntity(Loc.GetString("wg-protean-pet-dissolve"), ent, PopupType.Small);
+        _sounds.Play(ent, WGProteanSound.PetEnd);
         QueueDel(ent);
     }
 

@@ -64,6 +64,8 @@ public sealed partial class WGProteanWornSystem : EntitySystem
     [Dependency] private WGProteanControlledSystem _controlled = default!;
     [Dependency] private WGProteanHarnessSystem _harness = default!;
     [Dependency] private WGProteanSeatSystem _seats = default!;
+    [Dependency] private WGProteanSoundSystem _sounds = default!;
+    [Dependency] private WGProteanWheelSystem _wheels = default!;
     [Dependency] private WGProteanSystem _protean = default!;
 
     private static readonly TimeSpan ContactInterval = TimeSpan.FromSeconds(1);
@@ -437,6 +439,7 @@ public sealed partial class WGProteanWornSystem : EntitySystem
 
         Dirty(protean, worn);
         _popup.PopupEntity(Loc.GetString("wg-protean-worn-others", ("protean", Identity.Entity(protean, EntityManager)), ("host", Identity.Entity(host, EntityManager))), host);
+        _sounds.Play(host, WGProteanSound.Wear);
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(protean):player} is now worn by {ToPrettyString(host):host}");
         return true;
     }
@@ -497,7 +500,9 @@ public sealed partial class WGProteanWornSystem : EntitySystem
 
         foreach (var action in ent.Comp.Actions)
         {
-            _actions.RemoveAction(ent.Owner, action);
+            // What its wheels hold is off the bar already.
+            if (_actions.TryGetActionData(action, out var data) && data.AttachedEntity == ent.Owner)
+                _actions.RemoveAction(ent.Owner, action, action: data);
         }
 
         CloseInsideLine(ent, ent.Comp.Line);
@@ -525,6 +530,7 @@ public sealed partial class WGProteanWornSystem : EntitySystem
         if (message is { } line)
             _popup.PopupEntity(Loc.GetString(line), ent, ent, PopupType.MediumCaution);
         _popup.PopupEntity(Loc.GetString("wg-protean-leave-others", ("protean", Identity.Entity(ent, EntityManager)), ("host", Identity.Entity(host, EntityManager))), ent, Filter.PvsExcept(ent), true);
+        _sounds.Play(coords, WGProteanSound.Leave);
         _adminLog.Add(LogType.WGProtean, LogImpact.Medium, $"{ToPrettyString(ent.Owner):player} left {ToPrettyString(host):host}");
     }
 
@@ -965,6 +971,8 @@ public sealed partial class WGProteanWornSystem : EntitySystem
             if (TryComp(action, out InstantActionComponent? instant) && instant.Event is WGProteanAssistActionEvent assist)
                 _actions.SetToggled(action, assist.Assist == held);
         }
+
+        _wheels.ShowLit(ent.Comp);
     }
 
     /// <summary>The movement assist's cooldown, kept on the Protean so it carries over to its next wearing.</summary>

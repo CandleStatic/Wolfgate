@@ -5,6 +5,7 @@ using Content.Server._WG.Proteans;
 using Content.Server.Chat.Systems;
 using Content.Shared._Starlight.CollectiveMind;
 using Content.Shared._WG.Augments;
+using Content.Shared._WG.Modsuits;
 using Content.Shared._WG.Modsuits.Components;
 using Content.Shared._WG.Modsuits.Systems;
 using Content.Shared._WG.Proteans;
@@ -117,7 +118,15 @@ public sealed class ProteanStackTest
                 Assert.That(entities.System<SharedVerbSystem>().GetLocalVerbs(hostHarness, host, typeof(Verb)).Any(v => v.Text == tear),
                     "the host should find the tear-free verb on its own harness");
             });
+
+            var window = new WGProteanSuitActionEvent { Performer = rider };
+            entities.EventBus.RaiseLocalEvent(rider, window);
         });
+
+        await pair.RunTicksSync(30);
+        await server.WaitAssertion(() => Assert.That(
+            entities.System<SharedUserInterfaceSystem>().IsUiOpen(Harness(entities, host), ModSuitUiKey.Key, rider),
+            "the host's suit window should stay open for the rider"));
 
         await pair.CleanReturnAsync();
     }

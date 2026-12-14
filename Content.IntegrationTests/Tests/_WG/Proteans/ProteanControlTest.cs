@@ -951,7 +951,9 @@ public sealed class ProteanControlTest
 
             worn.EndControl(host);
             Assert.That(Tending(host), Is.Empty, "the host is left with none of it");
-            Assert.That(Tending(mob).Any(a => a.Comp.Cooldown is { } wait && wait.End > server.Timing.CurTime),
+            Assert.That(entities.GetComponent<WGProteanWornComponent>(mob).Actions
+                    .Where(a => entities.GetComponent<MetaDataComponent>(a).EntityPrototype?.ID == "ActionWGProteanKnit")
+                    .Any(a => actions.TryGetActionData(a, out var data) && data.Cooldown is { } wait && wait.End > server.Timing.CurTime),
                 "the Protean's own action waits too");
         });
 

@@ -350,6 +350,20 @@ ent-ActionWGProteanOwnDecoy = { ent-ActionWGProteanDecoy }
 ent-ActionWGProteanOwnCell = { ent-ActionWGProteanCell }
     .desc = { ent-ActionWGProteanCell.desc }
 
+## Action wheels, from the critique (draft, not yet seen by Moon)
+ent-ActionWGProteanShotWheel = { ent-ActionWGProteanShotMode }
+    .desc = Choose what Shoot mass fires.
+ent-ActionWGProteanAssistWheel = Help your host
+    .desc = Hurry their legs, steady their hands or guide their tools.
+ent-ActionWGProteanTendWheel = Tend your host
+    .desc = Knit their wounds or draw out what is lodged in them.
+wg-protean-wheel-wait = That isn't ready yet.
+wg-protean-shot-name-heavy = Heavy shot
+wg-protean-shot-name-spray = Spray
+wg-protean-shot-name-steady = Steady shot
+wg-protean-shot-name-caustic = Caustic shot
+wg-protean-shot-name-stun = Charged shot
+
 ## Sludge pets
 wg-protean-pet-already = Your pet is already out.
 wg-protean-pet-none = You have no pet out.

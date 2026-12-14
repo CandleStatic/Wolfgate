@@ -139,6 +139,14 @@ public sealed partial class WGNanomassComponent : Component
     [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
     public TimeSpan NextReclaimPopup;
 
+    /// <summary>How long the sound of absorbing runs, over bites that follow each other.</summary>
+    [DataField]
+    public TimeSpan AbsorbSoundTime = TimeSpan.FromSeconds(2);
+
+    /// <summary>When absorbing may next make its sound.</summary>
+    [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
+    public TimeSpan NextAbsorbSound;
+
     /// <summary>Mass burnt by a heavy EMP.</summary>
     [DataField]
     public float EmpHeavyBurn = 10f;

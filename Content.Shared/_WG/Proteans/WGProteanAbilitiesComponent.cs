@@ -234,6 +234,18 @@ public sealed partial class WGProteanShotActionEvent : WorldTargetActionEvent;
 
 public sealed partial class WGProteanShotModeActionEvent : InstantActionEvent;
 
+/// <summary>A worn Protean opens a wheel of its other actions, which come off its bar for it.</summary>
+public sealed partial class WGProteanWheelActionEvent : InstantActionEvent
+{
+    /// <summary>The actions the wheel holds, all instant ones.</summary>
+    [DataField]
+    public List<EntProtoId> Actions = new();
+
+    /// <summary>Lists the shots it can make in place of the actions, to choose one.</summary>
+    [DataField]
+    public bool Shots;
+}
+
 public sealed partial class WGProteanWhipActionEvent : InstantActionEvent;
 
 public sealed partial class WGProteanDecoyActionEvent : InstantActionEvent;
