@@ -1,13 +1,19 @@
 #nullable enable
 using System.Collections.Generic;
 using System.Linq;
+using Content.Server._WG.Warmth;
+using Content.Server.Atmos.Components;
+using Content.Server.Atmos.EntitySystems;
 using Content.Server.Medical;
+using Content.Server.Temperature.Systems;
 using Content.Shared._Goobstation.Autosurgeon;
 using Content.Shared._Onyx.Wounds;
 using Content.Shared._Shitmed.Medical.Surgery;
 using Content.Shared._WG.Augments;
 using Content.Shared._WG.Biotype;
 using Content.Shared._WG.Proteans;
+using Content.Shared._WG.Warmth;
+using Content.Shared.Atmos;
 using Content.Shared.Body.Components;
 using Content.Shared.Body.Part;
 using Content.Shared.Body.Systems;
@@ -25,6 +31,7 @@ using Content.Server.Body.Components;
 using Content.Server.Destructible;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Prototypes;
+using StatusEffectsSystem = Content.Shared.StatusEffectNew.StatusEffectsSystem;
 
 namespace Content.IntegrationTests.Tests._WG.Proteans;
 
@@ -36,6 +43,8 @@ public sealed class ProteanBodyTest
     private const string Protean = "MobWGProtean";
     private const string Species = "WGProtean";
     private static readonly ProtoId<DamageTypePrototype> Blunt = "Blunt";
+    private static readonly ProtoId<DamageTypePrototype> Cold = "Cold";
+    private static readonly ProtoId<DamageTypePrototype> Heat = "Heat";
     private static readonly ProtoId<DamageTypePrototype> Poison = "Poison";
 
     [Test]
@@ -105,6 +114,55 @@ public sealed class ProteanBodyTest
 
             Assert.DoesNotThrow(() => entities.System<HealthAnalyzerSystem>().UpdateScannedUser(analyzer, mob, true),
                 "the health analyzer throws on a Protean");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>
+    /// Vacuum and cold neither hurt a bare Protean nor slow it; high pressure still does, and heat lands at 1.5, or 2.25
+    /// with the trace plasma leaves.
+    /// </summary>
+    [Test]
+    public async Task SpaceAndColdTest()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var server = pair.Server;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        var barotrauma = entities.System<BarotraumaSystem>();
+        var temperature = entities.System<TemperatureSystem>();
+        var damageable = entities.System<DamageableSystem>();
+
+        EntityUid mob = default;
+        await server.WaitAssertion(() =>
+        {
+            mob = entities.SpawnEntity(Protean, map.GridCoords);
+            var pressure = entities.GetComponent<BarotraumaComponent>(mob);
+            Assert.That(barotrauma.GetFeltLowPressure(mob, pressure, 1f), Is.EqualTo(Atmospherics.OneAtmosphere), "a Protean feels vacuum");
+            Assert.That(barotrauma.GetFeltHighPressure(mob, pressure, 1000f), Is.EqualTo(1000f), "a Protean shrugs off high pressure");
+            temperature.ForceChangeTemperature(mob, 20f);
+        });
+
+        // The test map is vacuum.
+        await pair.RunSeconds(4f);
+        await server.WaitAssertion(() =>
+        {
+            var damage = entities.GetComponent<DamageableComponent>(mob);
+            Assert.That(damage.TotalDamage, Is.EqualTo(FixedPoint2.Zero), "space or cold hurt a Protean");
+
+            temperature.ForceChangeTemperature(mob, 20f);
+            entities.System<WGWarmthSystem>().Tick(mob, 1f);
+            Assert.That(entities.GetComponent<WGWarmthComponent>(mob).Strain, Is.EqualTo(WGWarmthStrain.None), "cold slows a Protean");
+            temperature.ForceChangeTemperature(mob, Atmospherics.T20C);
+
+            damageable.TryChangeDamage(mob, new DamageSpecifier(server.ProtoMan.Index(Cold), 10));
+            Assert.That(damage.TotalDamage, Is.EqualTo(FixedPoint2.Zero), "Cold damage hurts a Protean");
+            damageable.TryChangeDamage(mob, new DamageSpecifier(server.ProtoMan.Index(Heat), 10));
+            Assert.That(damage.TotalDamage, Is.EqualTo(FixedPoint2.New(15)), "Heat is not taken at 1.5");
+            Assert.That(entities.System<StatusEffectsSystem>().TrySetStatusEffectDuration(mob, "WGStatusEffectProteanSurging", System.TimeSpan.FromMinutes(1)), Is.True);
+            damageable.TryChangeDamage(mob, new DamageSpecifier(server.ProtoMan.Index(Heat), 10));
+            Assert.That(damage.TotalDamage, Is.EqualTo(FixedPoint2.New(37.5)), "Surging doesn't add to the weakness");
         });
 
         await pair.CleanReturnAsync();

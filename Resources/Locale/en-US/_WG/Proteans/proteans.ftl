@@ -39,6 +39,10 @@ wg-protean-trace-plasma-desc = You heal fast and catch fire easily.
 wg-protean-trace-uranium-name = Self-sustaining
 wg-protean-trace-uranium-desc = Your upkeep is lower. You glow a little.
 
+## Nanomass, from the critique (draft, not yet seen by Moon)
+wg-protean-mass-no-heal = You are too thin to heal. Absorb some material.
+wg-protean-slurry-mopped = You mop up the slurry.
+
 ## Collapse and reform
 wg-protean-collapse-others = { $name } loses their shape and pours down around a small, hard seed.
 wg-protean-collapse-self = You cannot hold together. You fall back into your seed and wait.
