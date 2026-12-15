@@ -5,17 +5,18 @@ using Robust.Client.UserInterface.Controls;
 namespace Content.Client._WG.Mentors;
 
 /// <summary>
-/// The leaderboard and My stats for a period: in the mentor window for mentors, and in the staff Mentors tab, where
-/// the server adds escalations and fallbacks.
+/// The leaderboard for a period, as a table with the asker's own row picked out: in the mentor window for mentors,
+/// and in the staff Mentors tab, where the server adds escalations and fallbacks.
 /// </summary>
 public sealed class MentorBoardControl : BoxContainer
 {
     [Dependency] private IEntitySystemManager _systems = default!;
 
     private readonly ButtonGroup _periods = new();
-    private readonly Label _mine = new();
-    private readonly Label _fallbacks = new();
-    private readonly GridContainer _grid = new() { HorizontalExpand = true };
+    private readonly Label _mine = new() { ClipText = true, HorizontalExpand = true, Align = Label.AlignMode.Right };
+    private readonly Label _fallbacks = new() { StyleClasses = { "LabelSubText" } };
+    private readonly Label _empty;
+    private readonly GridContainer _grid = new() { HorizontalExpand = true, HSeparationOverride = 12, VSeparationOverride = 4 };
     private MentorBoardPeriod _period = MentorBoardPeriod.Week;
     private WGClientMentorPageSystem? _system;
 
@@ -23,26 +24,30 @@ public sealed class MentorBoardControl : BoxContainer
     {
         IoCManager.InjectDependencies(this);
         Orientation = LayoutOrientation.Vertical;
+        HorizontalExpand = true;
         SeparationOverride = 4;
 
-        var row = new BoxContainer { Orientation = LayoutOrientation.Horizontal, SeparationOverride = 4 };
-        AddPeriod(row, MentorBoardPeriod.Week, "wg-mentor-board-week");
-        AddPeriod(row, MentorBoardPeriod.Month, "wg-mentor-board-month");
-        AddPeriod(row, MentorBoardPeriod.All, "wg-mentor-board-all");
+        var row = MentorUi.Row();
+        AddPeriod(row, MentorBoardPeriod.Week, "wg-mentor-board-week", "OpenRight");
+        AddPeriod(row, MentorBoardPeriod.Month, "wg-mentor-board-month", "OpenBoth");
+        AddPeriod(row, MentorBoardPeriod.All, "wg-mentor-board-all", "OpenLeft");
+        _mine.Margin = new Thickness(8, 0, 0, 0);
+        row.AddChild(_mine);
         AddChild(row);
 
-        AddChild(new Label { Text = Loc.GetString("wg-mentor-board-mine"), StyleClasses = { "LabelHeading" } });
-        AddChild(_mine);
+        _empty = MentorUi.Note(Loc.GetString("wg-mentor-board-empty"));
+        var table = MentorUi.Column(4);
+        table.Margin = new Thickness(8, 6);
+        table.AddChild(_grid);
+        table.AddChild(_empty);
+        AddChild(MentorUi.Dark(MentorUi.Scroll(table)));
         AddChild(_fallbacks);
-
-        var scroll = new ScrollContainer { VerticalExpand = true, HScrollEnabled = false };
-        scroll.AddChild(_grid);
-        AddChild(scroll);
     }
 
-    private void AddPeriod(BoxContainer row, MentorBoardPeriod period, string text)
+    private void AddPeriod(BoxContainer row, MentorBoardPeriod period, string text, string style)
     {
-        var button = new Button { Text = Loc.GetString(text), ToggleMode = true, Group = _periods, Pressed = period == _period };
+        var button = MentorUi.Toggle(Loc.GetString(text), style, period == _period);
+        button.Group = _periods;
         button.OnPressed += _ =>
         {
             _period = period;
@@ -77,42 +82,45 @@ public sealed class MentorBoardControl : BoxContainer
         if (ev.Period != _period)
             return;
 
-        _mine.Text = ev.Mine != null
+        MentorUi.SetLine(_mine, ev.Mine != null
             ? Loc.GetString("wg-mentor-board-rank", ("rank", ev.MyRank), ("total", ev.Rows.Count))
-            : "";
+            : "");
 
         _fallbacks.Visible = ev.Staff;
         _fallbacks.Text = Loc.GetString("wg-mentor-board-fallbacks", ("count", ev.Fallbacks));
 
         _grid.RemoveAllChildren();
-        _grid.Columns = ev.Staff ? 7 : 6;
-        Header("wg-mentor-board-col-mentor");
-        Header("wg-mentor-board-col-resolved");
-        Header("wg-mentor-board-col-helpful");
-        Header("wg-mentor-board-col-rating");
-        Header("wg-mentor-board-col-first-answer");
-        Header("wg-mentor-board-col-assists");
-        if (ev.Staff)
-            Header("wg-mentor-board-col-escalations");
-
+        _grid.Visible = ev.Rows.Count > 0;
+        _empty.Visible = ev.Rows.Count == 0;
         if (ev.Rows.Count == 0)
-        {
-            _mine.Text = Loc.GetString("wg-mentor-board-empty");
             return;
-        }
 
-        foreach (var row in ev.Rows)
+        _grid.Columns = ev.Staff ? 8 : 7;
+        Header("wg-mentor-board-col-rank", false);
+        Header("wg-mentor-board-col-mentor", true);
+        Header("wg-mentor-board-col-resolved", false);
+        Header("wg-mentor-board-col-helpful", false);
+        Header("wg-mentor-board-col-rating", false);
+        Header("wg-mentor-board-col-first-answer", false);
+        Header("wg-mentor-board-col-assists", false);
+        if (ev.Staff)
+            Header("wg-mentor-board-col-escalations", false);
+
+        for (var i = 0; i < ev.Rows.Count; i++)
         {
-            Cell(row.Name);
-            Cell(row.Resolved.ToString());
-            Cell(row.Helpful.ToString());
+            var row = ev.Rows[i];
+            Color? color = ev.Mine is { } mine && row.Name == mine.Name ? MentorUi.Own : null;
+            Cell((i + 1).ToString(), color);
+            Cell(row.Name, color, name: true);
+            Cell(row.Resolved.ToString(), color);
+            Cell(row.Helpful.ToString(), color);
             Cell(row.Rated >= MentorBoardRules.MinRatingsShown
                 ? $"{100 * row.Helpful / row.Rated}%"
-                : Loc.GetString("wg-mentor-board-few-ratings"));
-            Cell(row.MedianFirstAnswer is { } seconds ? Duration(seconds) : "-");
-            Cell(row.Assists.ToString());
+                : Loc.GetString("wg-mentor-board-few-ratings"), row.Rated >= MentorBoardRules.MinRatingsShown ? color : Color.Gray);
+            Cell(row.MedianFirstAnswer is { } seconds ? Duration(seconds) : "-", color);
+            Cell(row.Assists.ToString(), color);
             if (ev.Staff)
-                Cell(row.Escalations.ToString());
+                Cell(row.Escalations.ToString(), color);
         }
     }
 
@@ -122,13 +130,29 @@ public sealed class MentorBoardControl : BoxContainer
         return span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"m\:ss");
     }
 
-    private void Header(string text)
+    private void Header(string text, bool name)
     {
-        _grid.AddChild(new Label { Text = Loc.GetString(text), FontColorOverride = Color.Gray, Margin = new Thickness(0, 0, 8, 0) });
+        _grid.AddChild(new Label
+        {
+            Text = Loc.GetString(text),
+            StyleClasses = { "LabelSubText" },
+            HorizontalExpand = name,
+            Align = name ? Label.AlignMode.Left : Label.AlignMode.Right,
+        });
     }
 
-    private void Cell(string text)
+    /// <summary>A table cell: the name column takes the spare width and clips, the numbers sit right.</summary>
+    private void Cell(string text, Color? color, bool name = false)
     {
-        _grid.AddChild(new Label { Text = text, Margin = new Thickness(0, 0, 8, 0) });
+        _grid.AddChild(new Label
+        {
+            Text = text,
+            FontColorOverride = color,
+            HorizontalExpand = name,
+            ClipText = name,
+            ToolTip = name ? text : null,
+            MouseFilter = name ? MouseFilterMode.Stop : MouseFilterMode.Ignore,
+            Align = name ? Label.AlignMode.Left : Label.AlignMode.Right,
+        });
     }
 }

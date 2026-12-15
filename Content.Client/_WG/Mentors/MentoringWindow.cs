@@ -1,9 +1,11 @@
 using System.Linq;
 using System.Numerics;
+using Content.Client.Guidebook;
 using Content.Client.UserInterface.Controls;
 using Content.Client.UserInterface.Systems.Guidebook;
 using Content.Shared._WG.Mentors;
 using Content.Shared.Guidebook;
+using Robust.Client.Graphics;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Client.UserInterface.CustomControls;
@@ -13,8 +15,9 @@ using Robust.Shared.Utility;
 namespace Content.Client._WG.Mentors;
 
 /// <summary>
-/// The Mentoring page from the Esc menu: progress toward the hours, what stops an application, the form and the Code
-/// of Conduct, and for mentors their status with Resign or Reactivate. Shows the Discord link state and Link Discord.
+/// The Mentoring page from the Esc menu, one scrolling page of headed sections: progress toward the hours, what stops
+/// an application, the Discord link, the Code of Conduct and the form; for mentors their status with Resign or
+/// Reactivate.
 /// </summary>
 public sealed class MentoringWindow : DefaultWindow
 {
@@ -23,84 +26,138 @@ public sealed class MentoringWindow : DefaultWindow
     public event Action<Dictionary<string, string>, bool>? ApplyPressed;
     public event Action<MentorPageAction>? ActionPressed;
 
-    private readonly RichTextLabel _status = Wrapped();
-    private readonly BoxContainer _blocks = Column();
-    private readonly BoxContainer _form = Column();
+    private readonly Label _statusHeading;
+    private readonly RichTextLabel _status = MentorUi.Text("");
+    private readonly BoxContainer _progressBox = MentorUi.Column();
+    private readonly ProgressBar _progress = new() { MinHeight = 14, HorizontalExpand = true, MinValue = 0 };
+    private readonly Label _progressText = new() { StyleClasses = { "LabelSubText" } };
+    private readonly BoxContainer _mentorActions = MentorUi.Row();
+    private readonly ConfirmButton _resign = new();
+    private readonly Button _reactivate = new();
+
+    private readonly BoxContainer _requirements = MentorUi.Column();
+    private readonly BoxContainer _checklist = MentorUi.Column();
+
+    private readonly BoxContainer _discordSection = MentorUi.Column();
+    private readonly RichTextLabel _discord = MentorUi.Text("");
+    private readonly Button _link = new();
+
+    private readonly BoxContainer _codeBody = MentorUi.Column(4);
+    private bool _codeLoaded;
+
+    private readonly BoxContainer _form = MentorUi.Column(4);
     private readonly Dictionary<string, LineEdit> _answers = new();
     private readonly CheckBox _agree = new();
     private readonly Button _apply = new();
-    private readonly ConfirmButton _resign = new();
-    private readonly Button _reactivate = new();
-    private readonly RichTextLabel _discord = Wrapped();
-    private readonly Button _link = new();
 
     public MentoringWindow()
     {
         Title = Loc.GetString("wg-mentor-page-title");
         MinSize = new Vector2(460, 420);
-        SetSize = new Vector2(520, 560);
+        SetSize = new Vector2(560, 640);
 
-        var root = Column();
-        root.Margin = new Thickness(8);
-        root.AddChild(Wrapped(Loc.GetString("wg-mentor-page-intro")));
+        var root = MentorUi.Column(4);
+        root.Margin = new Thickness(8, 4, 8, 8);
+        root.AddChild(MentorUi.Text(Loc.GetString("wg-mentor-page-intro")));
+
+        // Status, with progress toward the hours for applicants and Resign or Reactivate for mentors.
+        _statusHeading = MentorUi.Heading("");
+        root.AddChild(_statusHeading);
         root.AddChild(_status);
-        root.AddChild(_blocks);
+        _progressBox.AddChild(_progress);
+        _progressBox.AddChild(_progressText);
+        root.AddChild(_progressBox);
 
-        var code = new Button { Text = Loc.GetString("wg-mentor-page-read-code"), HorizontalAlignment = HAlignment.Left };
-        code.OnPressed += _ => IoCManager.Resolve<IUserInterfaceManager>()
+        _reactivate.Text = Loc.GetString("wg-mentor-page-reactivate");
+        _reactivate.StyleClasses.Add("OpenRight");
+        _reactivate.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.Reactivate);
+        _resign.Text = Loc.GetString("wg-mentor-page-resign");
+        _resign.StyleClasses.Add("OpenLeft");
+        _resign.ResetTime = TimeSpan.FromSeconds(4);
+        _resign.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.Resign);
+        _mentorActions.Margin = new Thickness(0, 4, 0, 0);
+        _mentorActions.AddChild(_reactivate);
+        _mentorActions.AddChild(_resign);
+        root.AddChild(_mentorActions);
+
+        // What an application needs, met or not.
+        _requirements.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-requirements")));
+        _requirements.AddChild(_checklist);
+        root.AddChild(_requirements);
+
+        // Discord.
+        _discordSection.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-discord")));
+        var discordRow = MentorUi.Row();
+        discordRow.SeparationOverride = 6;
+        discordRow.AddChild(_discord);
+        _link.Text = Loc.GetString("wg-mentor-page-link");
+        _link.StyleClasses.Add("OpenBoth");
+        _link.VerticalAlignment = VAlignment.Center;
+        _link.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.LinkDiscord);
+        discordRow.AddChild(_link);
+        _discordSection.AddChild(discordRow);
+        root.AddChild(_discordSection);
+
+        // The Code of Conduct, read in place; its text loads the first time it opens.
+        root.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-code")));
+        var guidebook = new Button
+        {
+            Text = Loc.GetString("wg-mentor-page-open-guidebook"),
+            StyleClasses = { "OpenBoth" },
+            HorizontalAlignment = HAlignment.Left,
+        };
+        guidebook.OnPressed += _ => IoCManager.Resolve<IUserInterfaceManager>()
             .GetUIController<GuidebookUIController>()
             .OpenGuidebook(selected: CodeOfConduct);
-        root.AddChild(code);
+        _codeBody.AddChild(guidebook);
+        var codeBody = new CollapsibleBody { Margin = new Thickness(8, 4, 0, 0) };
+        codeBody.AddChild(_codeBody);
+        var codeHeading = new CollapsibleHeading(Loc.GetString("wg-mentor-page-read-code"));
+        codeHeading.OnToggled += args =>
+        {
+            if (args.Pressed)
+                LoadCode();
+        };
+        root.AddChild(new Collapsible(codeHeading, codeBody));
 
-        _form.AddChild(Wrapped(Loc.GetString("form-intro")));
+        // The application form.
+        _form.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-apply")));
+        _form.AddChild(MentorUi.Text(Loc.GetString("form-intro")));
         foreach (var id in MentorForm.Questions)
         {
-            _form.AddChild(Wrapped(Loc.GetString($"form-{id}")));
+            var question = MentorUi.Text(Loc.GetString($"form-{id}"), Color.Gray);
+            question.Margin = new Thickness(0, 4, 0, 0);
+            _form.AddChild(question);
             var answer = new LineEdit { HorizontalExpand = true, IsValid = t => t.Length <= MentorForm.MaxAnswerLength };
             _answers[id] = answer;
             _form.AddChild(answer);
         }
 
         _agree.Text = Loc.GetString("wg-mentor-page-agree");
-        _agree.OnToggled += _ => _apply.Disabled = !_agree.Pressed;
+        _agree.Margin = new Thickness(0, 6, 0, 0);
+        _agree.OnToggled += _ => UpdateApply();
         _form.AddChild(_agree);
 
         _apply.Text = Loc.GetString("wg-mentor-page-apply");
-        _apply.Disabled = true;
+        _apply.StyleClasses.Add("OpenBoth");
         _apply.HorizontalAlignment = HAlignment.Left;
         _apply.OnPressed += _ => ApplyPressed?.Invoke(_answers.ToDictionary(a => a.Key, a => a.Value.Text), _agree.Pressed);
         _form.AddChild(_apply);
+        root.AddChild(_form);
 
-        var scroll = new ScrollContainer { VerticalExpand = true, HScrollEnabled = false };
-        scroll.AddChild(_form);
-        root.AddChild(scroll);
-
-        _resign.Text = Loc.GetString("wg-mentor-page-resign");
-        _resign.HorizontalAlignment = HAlignment.Left;
-        _resign.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.Resign);
-        root.AddChild(_resign);
-
-        _reactivate.Text = Loc.GetString("wg-mentor-page-reactivate");
-        _reactivate.HorizontalAlignment = HAlignment.Left;
-        _reactivate.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.Reactivate);
-        root.AddChild(_reactivate);
-
-        var discordRow = new BoxContainer { Orientation = BoxContainer.LayoutOrientation.Horizontal, SeparationOverride = 6 };
-        _discord.HorizontalExpand = true;
-        discordRow.AddChild(_discord);
-        _link.Text = Loc.GetString("wg-mentor-page-link");
-        _link.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.LinkDiscord);
-        discordRow.AddChild(_link);
-        root.AddChild(discordRow);
-
-        Contents.AddChild(root);
+        Contents.AddChild(MentorUi.Scroll(root));
+        UpdateApply();
         SetState(new WGMentorPageStateEvent { Status = MentorPageStatus.Disabled });
     }
 
     public void SetState(WGMentorPageStateEvent state)
     {
         var apply = state.Status == MentorPageStatus.Apply;
-        Set(_status, state.Status switch
+        var mentor = state.Status is MentorPageStatus.Active or MentorPageStatus.Inactive or MentorPageStatus.Suspended;
+
+        _statusHeading.Text = Loc.GetString(apply ? "wg-mentor-page-section-progress" : "wg-mentor-page-section-status");
+        _statusHeading.Visible = state.Status != MentorPageStatus.Disabled;
+        _status.SetMessage(FormattedMessage.FromUnformatted(state.Status switch
         {
             MentorPageStatus.Apply => Loc.GetString("wg-mentor-page-progress",
                 ("hours", (int) state.Hours), ("needed", (int) state.NeededHours)),
@@ -109,26 +166,74 @@ public sealed class MentoringWindow : DefaultWindow
             MentorPageStatus.Inactive => Loc.GetString("wg-mentor-page-inactive"),
             MentorPageStatus.Suspended => Loc.GetString("wg-mentor-suspended"),
             _ => "",
-        });
+        }));
 
-        _blocks.RemoveAllChildren();
-        foreach (var block in state.Blocks)
-        {
-            var line = Wrapped();
-            line.SetMessage(FormattedMessage.FromUnformatted(BlockText(block, state)), defaultColor: Color.Khaki);
-            _blocks.AddChild(line);
-        }
+        // Progress toward the hours.
+        var enough = state.Hours >= state.NeededHours;
+        _progressBox.Visible = apply && state.NeededHours > 0;
+        _progress.MaxValue = Math.Max(state.NeededHours, 1);
+        _progress.Value = Math.Min(state.Hours, _progress.MaxValue);
+        _progress.ForegroundStyleBoxOverride = enough ? new StyleBoxFlat { BackgroundColor = MentorUi.Good } : null;
+        _progressText.Text = Loc.GetString("wg-mentor-page-hours",
+            ("hours", (int) state.Hours), ("needed", (int) state.NeededHours));
+
+        // Resign or Reactivate.
+        _mentorActions.Visible = mentor;
+        _resign.ConfirmationText = Loc.GetString("wg-mentor-page-resign-confirm", ("days", state.ReapplyDays));
+        _resign.ToolTip = Loc.GetString("wg-mentor-page-resign-tooltip", ("days", state.ReapplyDays));
+        _reactivate.Disabled = state.Status != MentorPageStatus.Inactive;
+        _reactivate.ToolTip = Loc.GetString(state.Status == MentorPageStatus.Inactive
+            ? "wg-mentor-page-reactivate-tooltip"
+            : "wg-mentor-page-reactivate-unavailable");
+
+        // The checklist: hours, bans and record always; a mentor ban or a reapply wait only when they apply.
+        _requirements.Visible = apply;
+        _checklist.RemoveAllChildren();
+        Check(!state.Blocks.Contains(MentorBlock.Hours), MentorBlock.Hours, state,
+            Loc.GetString("wg-mentor-page-met-hours", ("needed", (int) state.NeededHours)));
+        Check(!state.Blocks.Contains(MentorBlock.Ban), MentorBlock.Ban, state, Loc.GetString("wg-mentor-page-met-ban"));
+        Check(!state.Blocks.Contains(MentorBlock.Record), MentorBlock.Record, state,
+            Loc.GetString("wg-mentor-page-met-record", ("days", state.CleanDays)));
+        if (state.Blocks.Contains(MentorBlock.MentorBan))
+            Check(false, MentorBlock.MentorBan, state, "");
+        if (state.Blocks.Contains(MentorBlock.Reapply))
+            Check(false, MentorBlock.Reapply, state, "");
+
+        // Discord.
+        _discord.SetMessage(FormattedMessage.FromUnformatted(state.Discord == MentorDiscordState.Linked
+            ? Loc.GetString("wg-mentor-page-discord-linked")
+            : Loc.GetString("wg-mentor-page-discord-unlinked")));
+        _discordSection.Visible = state.Discord != MentorDiscordState.Unavailable && state.Status != MentorPageStatus.Disabled;
+        _link.Visible = state.Discord == MentorDiscordState.Unlinked;
 
         _form.Visible = apply && state.Blocks.Count == 0;
-        _resign.ConfirmationText = Loc.GetString("wg-mentor-page-resign-confirm", ("days", state.ReapplyDays));
-        _resign.Visible = state.Status is MentorPageStatus.Active or MentorPageStatus.Inactive or MentorPageStatus.Suspended;
-        _reactivate.Visible = state.Status == MentorPageStatus.Inactive;
+    }
 
-        Set(_discord, state.Discord == MentorDiscordState.Linked
-            ? Loc.GetString("wg-mentor-page-discord-linked")
-            : Loc.GetString("wg-mentor-page-discord-unlinked"));
-        _discord.Parent!.Visible = state.Discord != MentorDiscordState.Unavailable && state.Status != MentorPageStatus.Disabled;
-        _link.Visible = state.Discord == MentorDiscordState.Unlinked;
+    /// <summary>One checklist line: green when met, warm with what's missing when not.</summary>
+    private void Check(bool met, MentorBlock block, WGMentorPageStateEvent state, string metText)
+    {
+        var text = met ? metText : BlockText(block, state);
+        var line = MentorUi.Text(Loc.GetString("wg-mentor-page-check", ("text", text)), met ? MentorUi.Good : MentorUi.Warm);
+        _checklist.AddChild(line);
+    }
+
+    private void UpdateApply()
+    {
+        _apply.Disabled = !_agree.Pressed;
+        _apply.ToolTip = _agree.Pressed ? null : Loc.GetString("wg-mentor-page-apply-agree-first");
+    }
+
+    /// <summary>Adds the Code of Conduct's guidebook text above the guidebook button, once.</summary>
+    private void LoadCode()
+    {
+        if (_codeLoaded)
+            return;
+
+        _codeLoaded = true;
+        var document = MentorUi.Column(4);
+        IoCManager.Resolve<DocumentParsingManager>().TryAddMarkup(document, CodeOfConduct);
+        _codeBody.AddChild(document);
+        document.SetPositionFirst();
     }
 
     private static string BlockText(MentorBlock block, WGMentorPageStateEvent state)
@@ -154,22 +259,5 @@ public sealed class MentoringWindow : DefaultWindow
             MentorTier.Mentor => "wg-mentor-tier-mentor",
             _ => "wg-mentor-tier-trainee",
         });
-    }
-
-    private static BoxContainer Column()
-    {
-        return new BoxContainer { Orientation = BoxContainer.LayoutOrientation.Vertical, SeparationOverride = 4 };
-    }
-
-    private static RichTextLabel Wrapped(string text = "")
-    {
-        var label = new RichTextLabel { HorizontalExpand = true };
-        Set(label, text);
-        return label;
-    }
-
-    private static void Set(RichTextLabel label, string text)
-    {
-        label.SetMessage(FormattedMessage.FromUnformatted(text));
     }
 }

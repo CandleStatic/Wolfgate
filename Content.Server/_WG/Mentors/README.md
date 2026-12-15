@@ -116,6 +116,7 @@ Read and written through `ServerDbManager.Mentors.cs`.
 - [`Content.Client/_WG/Mentors/MentoringWindow.cs`](../../../Content.Client/_WG/Mentors/MentoringWindow.cs)
 - [`Content.Client/_WG/Mentors/MentorStaffTab.cs`](../../../Content.Client/_WG/Mentors/MentorStaffTab.cs)
 - [`Content.Client/_WG/Mentors/MentorsUIController.cs`](../../../Content.Client/_WG/Mentors/MentorsUIController.cs)
+- [`Content.Client/_WG/Mentors/MentorUi.cs`](../../../Content.Client/_WG/Mentors/MentorUi.cs)
 - [`Content.Client/_WG/Mentors/WGClientMentorPageSystem.cs`](../../../Content.Client/_WG/Mentors/WGClientMentorPageSystem.cs)
 - [`Content.Client/_WG/Mentors/WGClientMentorSystem.cs`](../../../Content.Client/_WG/Mentors/WGClientMentorSystem.cs)
 - [`Content.Client/_WG/Mentors/WGMentorIconSystem.cs`](../../../Content.Client/_WG/Mentors/WGMentorIconSystem.cs)
