@@ -1,5 +1,6 @@
 using System.Numerics;
 using Content.Server._Mono.Cleanup;
+using Content.Shared._WG.EngineCompat;
 using Content.Server._WG.Defcon;
 using Content.Server._WG.ShipShields;
 using Content.Server.Chat.Systems;
@@ -20,6 +21,7 @@ using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Physics.Components;
+using Robust.Shared.Player;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
 
@@ -208,7 +210,15 @@ public sealed partial class WGLatticeSystem
     /// <summary>A primary core knocked loose, as when the deck under it is blown out, is lost too.</summary>
     private void OnAnchorUnbolted(Entity<WGLatticeAnchorComponent> ent, ref AnchorStateChangedEvent args)
     {
+        // A grid split moves it with an unanchor and an anchor; that is not an unbolting.
+        if (EntityManager.System<SharedWGReanchorSystem>().IsReanchoring(ent))
+            return;
+
         if (args.Anchored || TerminatingOrDeleted(ent.Owner) || Transform(ent.Owner).MapUid is not { } map || TerminatingOrDeleted(map))
+            return;
+
+        // A core still on its station sets itself back down.
+        if (TryHold(ent))
             return;
 
         Breach(ent);
@@ -276,6 +286,7 @@ public sealed partial class WGLatticeSystem
         if (!ent.Comp.Primary || !args.DamageIncreased || Transform(ent.Owner).GridUid is not { } grid)
             return;
 
+        NoteHit(grid);
         var attacker = args.Origin is { } origin && TryComp<TransformComponent>(origin, out var from) ? from.GridUid : null;
         // The direct-hit alarm goes first, so the weaker under-fire advisory can't take its cooldown.
         Provoke(grid, args.Origin);
@@ -285,24 +296,31 @@ public sealed partial class WGLatticeSystem
     /// <summary>A hit on anything else on the station is answered at once too.</summary>
     private void OnPartDamaged(Entity<WGLatticeStationPartComponent> ent, ref DamageChangedEvent args)
     {
-        if (args.DamageIncreased && Transform(ent.Owner).GridUid is { } grid)
-            Provoke(grid, args.Origin);
+        if (!args.DamageIncreased || Transform(ent.Owner).GridUid is not { } grid)
+            return;
+
+        NoteHit(grid, ent.Owner);
+        Provoke(grid, args.Origin);
     }
 
     /// <summary>A hit on the shield counts towards the limit.</summary>
     private void OnShieldAttacked(ref WGShipShieldAttackedEvent args)
     {
-        if (HasComp<WGLatticeAnchorStationComponent>(args.Grid))
-            Strike(args.Grid, args.AttackerGrid, 1f);
+        if (!HasComp<WGLatticeAnchorStationComponent>(args.Grid))
+            return;
+
+        NoteHit(args.Grid);
+        Strike(args.Grid, args.AttackerGrid, 1f);
     }
 
-    /// <summary>Calls out the anchor's drones, between it and whoever attacked it, unless they came out lately.</summary>
+    /// <summary>Calls out the anchor's drones beside the attacker, unless they came out lately or the map is disarmed.</summary>
     public void Defend(EntityUid station, EntityUid? attacker)
     {
         if (!TryComp<WGLatticeAnchorStationComponent>(station, out var comp)
             || _timing.CurTime < comp.NextDefence
             || Transform(station).MapUid is not { } map
             || !TryComp<WGLatticeFieldComponent>(map, out var field)
+            || field.Disarmed
             || !_proto.TryIndex(field.Profile, out var profile))
             return;
 
@@ -315,7 +333,14 @@ public sealed partial class WGLatticeSystem
             towards = Vector2.UnitX;
 
         var point = from + Vector2.Normalize(towards) * profile.DefenceDistance;
-        Spawn(profile.DefenderPrototype, new MapCoordinates(point, Transform(map).MapID));
+        var mapId = Transform(map).MapID;
+        if (attacker is { } target && Exists(target) && profile.Armoury.DroneFlicker > 0f)
+        {
+            point = _transform.GetWorldPosition(target) + _random.NextAngle().ToVec() * profile.Armoury.DroneFlicker;
+            Tear(new MapCoordinates(point, mapId), WGLatticeTear.Rift);
+        }
+
+        Spawn(profile.DefenderPrototype, new MapCoordinates(point, mapId));
     }
 
     /// <summary>Draws each anchor shield's field as a rooted Ward in the profile's tint; a field comes back new after a collapse.</summary>
