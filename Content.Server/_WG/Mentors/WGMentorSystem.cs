@@ -131,11 +131,19 @@ public sealed class WGMentorSystem : EntitySystem
     /// Puts a player on the roster at a tier, or changes the tier of one already on it. A row left by revocation or
     /// resignation is reused, keeping its history.
     /// </summary>
-    private async Task GrantCore(NetUserId user, MentorTier tier, NetUserId? actor, string source)
+    private async Task<bool> GrantCore(NetUserId user, MentorTier tier, NetUserId? actor, string source)
     {
         var now = DateTime.UtcNow;
         var row = await _db.GetMentorAsync(user.UserId);
+
+        // A suspended or inactive mentor comes back through restore, which keeps their record; a grant would reset it.
+        if (row != null && MentorRows.OnRoster(row) && row.State != MentorRows.StateActive)
+            return false;
+
         var wasActive = row?.State == MentorRows.StateActive;
+        if (wasActive && row!.Tier == MentorRows.TierToDb(tier))
+            return true;
+
         row ??= new WolfgateMentor { UserId = user.UserId };
 
         if (!wasActive)
@@ -144,7 +152,12 @@ public sealed class WGMentorSystem : EntitySystem
             row.GrantedBy = actor?.UserId;
             row.Source = source;
             row.LastActiveAt = now;
-            row.PromotedAt = null;
+            // Granted straight past Trainee counts as promoted then.
+            row.PromotedAt = tier == MentorTier.Trainee ? null : now;
+        }
+        else if (MentorRows.TierFromDb(row.Tier) == MentorTier.Trainee && tier != MentorTier.Trainee)
+        {
+            row.PromotedAt = now;
         }
 
         row.State = MentorRows.StateActive;
@@ -159,6 +172,7 @@ public sealed class WGMentorSystem : EntitySystem
             ? Loc.GetString("wg-mentor-tier-changed", ("tier", MentorRows.TierName(tier)))
             : Loc.GetString("wg-mentor-granted", ("tier", MentorRows.TierName(tier))));
         Commit(user, row);
+        return true;
     }
 
     private async Task<bool> SetTierCore(NetUserId user, MentorTier tier, NetUserId? actor)
@@ -221,15 +235,11 @@ public sealed class WGMentorSystem : EntitySystem
 
     /// <summary>
     /// Puts a player on the roster at a tier, or changes the tier of one already on it. A row left by revocation or
-    /// resignation is reused, keeping its history.
+    /// resignation is reused, keeping its history. False for a suspended or inactive mentor, who is restored instead.
     /// </summary>
-    public Task GrantAsync(NetUserId user, MentorTier tier, NetUserId? actor, string source)
+    public Task<bool> GrantAsync(NetUserId user, MentorTier tier, NetUserId? actor, string source)
     {
-        return Serialized(user, async () =>
-        {
-            await GrantCore(user, tier, actor, source);
-            return true;
-        });
+        return Serialized(user, () => GrantCore(user, tier, actor, source));
     }
 
     /// <summary>Changes the tier of a player on the roster. False when they aren't on it.</summary>
@@ -357,6 +367,9 @@ public sealed class WGMentorSystem : EntitySystem
         foreach (var session in _players.Sessions)
         {
             SendStatus(session);
+            // Turning mentors on or off changes who answers Mentor Help: claims go, queues are sent again.
+            if (session.Status == SessionStatus.InGame)
+                StatusChanged?.Invoke(session);
         }
 
         BroadcastCount();

@@ -9,7 +9,10 @@ Mentors are an entity system, not an admin flag or an IoC manager. `WGMentorSyst
 roster row, keeps active mentors and their duty in memory (a mentor may start every connection off duty, a client
 setting), sends each client its status (`WGClientMentorSystem`) and everyone the on-duty count, and grants, revokes,
 changes tier and restores, writing the row's history and a `WGMentor` admin log line. Staff use
-`mentor list|grant|revoke|tier|restore` (Moderator); mentors use `mentor on|off`; anyone can run `mentorwho`.
+`mentor list|grant|revoke|tier|restore` (Moderator); mentors use `mentor on|off`; anyone can run `mentorwho`. A grant
+to a suspended or inactive mentor is refused (restore keeps their record), a grant straight to Mentor or Senior counts
+as promoted then, and a grant of the tier they already have changes nothing. Turning `wg.mentor.enabled` off or on
+tells every system that listens to mentor status, so Mentor Help lets go of claims.
 
 Mentor chat is a chat channel (`MentorChat`, kept out of replays with the admin channels) for active mentors, on duty
 or not, and staff with Adminhelp or Event: select Mentor in the chat box, start a line with `}`, or `msay <text>`.
@@ -17,10 +20,11 @@ The server side is `ChatManager.Mentors.cs`; the client works out who may select
 and `MentorsUIController` refreshes the chat box when a player's mentor status changes.
 
 Marks: `WGMentorMarkTagSystem` puts `WGMentorMarkComponent` (tier, crown setting) on the body an on-duty mentor
-controls, never a ghost. It gives the examine line "They are a Mentor." (a chip on the examine card), the tier's crown
+controls, never a ghost or an antagonist (the mark would tie that character to a known mentor). It gives the examine line "They are a Mentor." (a chip on the examine card), the tier's crown
 plate in the card's footer band beside the Wolfgate mark (`WGMentorSigil`), and the crown plate over the head
 (`WGMentorIconSystem`, status icons `WGMentorIcon*`) unless the mentor turned it off in the mentor window
-(`wg.mentor.show_crown`). OOC and LOOC lines from an on-duty mentor carry the `[M]` tag (`MentorChatTag`). The plates
+(`wg.mentor.show_crown`). OOC and LOOC lines from an on-duty mentor carry the `[M]` tag before the name, never inside
+the wrap's markup or words (`MentorChatTag`). The plates
 are drawn by `Tools/_WG/Mentors/gen_mentor_marks.py`: a low silver crown for Trainees, gold for Mentors, gold on an
 olive plate for Seniors.
 
@@ -78,6 +82,10 @@ Read and written through `ServerDbManager.Mentors.cs`.
 - [`Content.IntegrationTests/Tests/_WG/Mentors/MentorDbTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorDbTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Mentors/MentorMarksTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorMarksTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Mentors/MentorRosterTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorRosterTest.cs)
+
+### Unit tests
+
+- [`Content.Tests/_WG/Mentors/MentorChatTagTest.cs`](../../../Content.Tests/_WG/Mentors/MentorChatTagTest.cs)
 
 ### Prototypes
 

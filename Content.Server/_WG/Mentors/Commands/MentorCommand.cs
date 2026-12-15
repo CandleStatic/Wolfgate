@@ -112,7 +112,12 @@ public sealed class MentorCommand : LocalizedEntityCommands
                 if (await Locate(shell, args[1]) is not { } user)
                     return;
 
-                await _mentors.GrantAsync(user, tier, actor, MentorRows.SourceStaff);
+                if (!await _mentors.GrantAsync(user, tier, actor, MentorRows.SourceStaff))
+                {
+                    shell.WriteError(Loc.GetString("wg-mentor-cmd-grant-restore", ("player", args[1])));
+                    return;
+                }
+
                 shell.WriteLine(Loc.GetString("wg-mentor-cmd-done",
                     ("player", args[1]), ("tier", MentorRows.TierName(tier))));
                 return;
