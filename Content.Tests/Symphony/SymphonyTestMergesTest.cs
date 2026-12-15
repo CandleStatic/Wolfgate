@@ -58,7 +58,7 @@ public sealed class SymphonyTestMergesTest
             AddTicker(json);
 
         Assert.That(SymphonyTestMerges.Size(json), Is.LessThanOrEqualTo(2048));
-        var numbers = list["merged"]!.AsArray().Select(pr => (int) pr!["number"]!);
+        var numbers = list["merged"].AsArray().Select(pr => (int) pr["number"]);
         Assert.That(numbers, Is.EqualTo(Enumerable.Range(1000, count)));
     }
 
@@ -67,11 +67,11 @@ public sealed class SymphonyTestMergesTest
     {
         var failed = new[] { new SymphonyTestMerges.Failed(7, "Broken", "merge conflict") };
         var full = SymphonyTestMerges.Fit(Sha, Merged(2), failed, 5000);
-        Assert.That((string?) full["merged"]![0]!["sha"], Is.EqualTo(Sha));
-        Assert.That((string?) full["failed"]![0]!["reason"], Is.EqualTo("merge conflict"));
+        Assert.That((string) full["merged"][0]["sha"], Is.EqualTo(Sha));
+        Assert.That((string) full["failed"][0]["reason"], Is.EqualTo("merge conflict"));
 
         var less = SymphonyTestMerges.Fit(Sha, Merged(2), failed, SymphonyTestMerges.Size(full) - 1);
-        Assert.That(less["merged"]![0]!["sha"], Is.Null);
-        Assert.That((string?) less["merged"]![0]!["url"], Does.EndWith("/pull/1000"));
+        Assert.That(less["merged"][0]["sha"], Is.Null);
+        Assert.That((string) less["merged"][0]["url"], Does.EndWith("/pull/1000"));
     }
 }
