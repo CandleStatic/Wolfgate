@@ -249,6 +249,36 @@ public sealed partial class WGCodaSiteSystem
         args.PushMarkup(Loc.GetString("wg-codasite-hospice-marked"));
     }
 
+    /// <summary>How long after it is set up the Hospice keeps looking for the hospital map's gang.</summary>
+    private static readonly TimeSpan HospiceSweepFor = TimeSpan.FromMinutes(3);
+
+    private readonly Dictionary<EntityUid, TimeSpan> _hospiceSweeps = new();
+
+    private static bool IsHospiceGang(string? id)
+    {
+        return id != null && (id.StartsWith("MobPunk", StringComparison.Ordinal)
+                              || id.StartsWith("SpawnMobPunk", StringComparison.Ordinal));
+    }
+
+    /// <summary>Takes out any of the hospital map's gang, and the spawners that leave them, that turned up since.</summary>
+    private void SweepHospiceGang(TimeSpan now)
+    {
+        foreach (var (grid, until) in _hospiceSweeps.ToList())
+        {
+            if (now >= until || TerminatingOrDeleted(grid))
+            {
+                _hospiceSweeps.Remove(grid);
+                continue;
+            }
+
+            foreach (var uid in GridEntities(grid))
+            {
+                if (IsHospiceGang(MetaData(uid).EntityPrototype?.ID) && !HasComp<ActorComponent>(uid))
+                    QueueDel(uid);
+            }
+        }
+    }
+
     /// <summary>
     /// Makes a planetside hospital into the Hospice: sealed against space round its whole edge with a docking airlock on
     /// each side, its beds made into cots with attendants among them, and its cabinets of charts kept. It is
@@ -301,10 +331,12 @@ public sealed partial class WGCodaSiteSystem
             }
         }
 
-        // Beds become cots, and the filing cabinets hold the charts. (The map's spawners have already rolled by the
-        // time it is here: there is nothing of theirs left to take out.)
+        // Beds become cots, and the filing cabinets hold the charts. The map's spawners have already rolled by the time
+        // it is here, so the punk gang they left (and its leader's ghost role) is taken out: the Remade would fight
+        // them and set the place alight.
         var cots = new List<EntityCoordinates>();
         var swap = new List<(EntityUid Uid, EntityCoordinates At, Angle Rotation)>();
+        var gang = new List<EntityUid>();
         foreach (var uid in GridEntities(grid))
         {
             var meta = MetaData(uid);
@@ -315,7 +347,12 @@ public sealed partial class WGCodaSiteSystem
                 swap.Add((uid, xform.Coordinates, xform.LocalRotation));
             else if (id is "CMFilingcabinetDouble" or "CMFilingcabinetChestdrawerDouble")
                 EnsureComp<WGHospiceLedgerComponent>(uid);
+            else if (IsHospiceGang(id))
+                gang.Add(uid);
         }
+
+        foreach (var uid in gang)
+            QueueDel(uid);
 
         foreach (var (uid, at, rotation) in swap)
         {
@@ -330,7 +367,9 @@ public sealed partial class WGCodaSiteSystem
         for (var i = 0; i < cots.Count && i < Attendants.Length; i++)
             Spawn(Attendants[i], SafeSpot(cots[i].Offset(new Vector2(1f, 0f))));
 
-        Log.Info($"The Hospice: sealed {edge.Count} edge tiles with {docks.Count} docks, made {cots.Count} cots.");
+        // Placed before its map has started, the spawners roll afterwards: look again for a while.
+        _hospiceSweeps[grid] = _timing.CurTime + HospiceSweepFor;
+        Log.Info($"The Hospice: sealed {edge.Count} edge tiles with {docks.Count} docks, made {cots.Count} cots, cleared {gang.Count} of the punk gang.");
     }
 
     /// <summary>

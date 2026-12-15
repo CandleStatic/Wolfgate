@@ -431,8 +431,12 @@ public sealed partial class ShipyardSystem : SharedShipyardSystem
                 // Monolith end. Agony.
             }
         }
+        // WOLFGATE(Shipyard) START: a buying card with no crew record (an agent ID) gets one, so ship doors can be keyed to it
+        else if (shuttleStation != null && CompOrNull<StationRecordKeyStorageComponent>(targetId) is { Key: null })
+            WGCreateBuyerRecord(shuttleStation.Value, targetId, player);
+        // WOLFGATE END
         _records.Synchronize(shuttleStation!.Value);
-        // WOLFGATE(LiveFixes): a market outpost's console sells ships but keeps no records
+        // WOLFGATE(LiveFixes): a ship console can stand on a station that keeps no crew records
         // _records.Synchronize(station);
         if (HasComp<StationRecordsComponent>(station)) _records.Synchronize(station);
 
@@ -596,6 +600,7 @@ public sealed partial class ShipyardSystem : SharedShipyardSystem
             return;
         }
 
+        var wgSoldStation = _station.GetOwningStation(shuttleUid); // WOLFGATE(Shipyard): read before the sale takes the ship apart
         var saleResult = TrySellShuttle(stationUid, shuttleUid, uid, out var bill);
         if (saleResult.Error != ShipyardSaleError.Success)
         {
@@ -619,6 +624,7 @@ public sealed partial class ShipyardSystem : SharedShipyardSystem
         }
 
         RemComp<ShuttleDeedComponent>(targetId);
+        WGReleaseSoldShipKey(targetId, wgSoldStation); // WOLFGATE(Shipyard): a card keyed to the sold ship's records goes back to having none
 
         if (!voucherUsed)
         {
