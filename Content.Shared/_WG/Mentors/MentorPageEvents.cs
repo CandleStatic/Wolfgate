@@ -38,10 +38,13 @@ public enum MentorDiscordState : byte
     Unlinked,
 }
 
-/// <summary>The application form's question ids, in order. Their text is <c>form-&lt;id&gt;</c> in Fluent.</summary>
+/// <summary>The application form's question ids, in order. Their text is <c>wg-mentor-form-&lt;id&gt;</c> in Fluent.</summary>
 public static class MentorForm
 {
     public static readonly string[] Questions = { "q1", "q2", "q3", "q4", "q5" };
+
+    /// <summary>The questions an application must answer; the last one is optional.</summary>
+    public static readonly string[] Required = { "q1", "q2", "q3", "q4" };
 
     public const int MaxAnswerLength = 500;
 }
@@ -68,6 +71,14 @@ public sealed class WGMentorPageStateEvent : EntityEventArgs
     /// <summary>When the player may apply again, with <see cref="MentorBlock.Reapply"/>.</summary>
     public DateTime? ReapplyAfter;
 
+    /// <summary>The reason given with their latest application's denial, when it was denied and nothing came since.</summary>
+    public string? DenialReason;
+
+    /// <summary>For a suspended mentor: whether the ban behind it is still in force, and when it ends (null for never).</summary>
+    public bool SuspensionBanActive;
+
+    public DateTime? SuspensionUntil;
+
     public int CleanDays;
     public int ReapplyDays;
     public MentorDiscordState Discord;
@@ -93,6 +104,9 @@ public enum MentorPageAction : byte
     Resign,
     Reactivate,
     LinkDiscord,
+
+    /// <summary>Takes back an application still waiting for review.</summary>
+    Withdraw,
 }
 
 /// <summary>Server to one client: the panel's one-time Discord link, to open in the browser.</summary>
@@ -106,4 +120,14 @@ public sealed class WGMentorDiscordLinkEvent : EntityEventArgs
 [Serializable, NetSerializable]
 public sealed class WGMentorEligibleNoticeEvent : EntityEventArgs
 {
+}
+
+/// <summary>
+/// Server to one client: they were told how their application went; the client remembers the id so a review made
+/// while they were away is told once, at their next connection.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed class WGMentorReviewSeenEvent : EntityEventArgs
+{
+    public int Id;
 }

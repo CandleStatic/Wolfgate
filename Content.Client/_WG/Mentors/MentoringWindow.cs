@@ -17,7 +17,7 @@ namespace Content.Client._WG.Mentors;
 /// <summary>
 /// The Mentoring page from the Esc menu, one scrolling page of headed sections: progress toward the hours, what stops
 /// an application, the Discord link, the Code of Conduct and the form; for mentors their status with Resign or
-/// Reactivate.
+/// Reactivate; for a waiting application, Withdraw.
 /// </summary>
 public sealed class MentoringWindow : DefaultWindow
 {
@@ -26,6 +26,8 @@ public sealed class MentoringWindow : DefaultWindow
     public event Action<Dictionary<string, string>, bool>? ApplyPressed;
     public event Action<MentorPageAction>? ActionPressed;
 
+    private readonly Label _loading;
+    private readonly BoxContainer _page = MentorUi.Column(4);
     private readonly Label _statusHeading;
     private readonly RichTextLabel _status = MentorUi.Text("");
     private readonly BoxContainer _progressBox = MentorUi.Column();
@@ -34,6 +36,7 @@ public sealed class MentoringWindow : DefaultWindow
     private readonly BoxContainer _mentorActions = MentorUi.Row();
     private readonly ConfirmButton _resign = new();
     private readonly Button _reactivate = new();
+    private readonly ConfirmButton _withdraw = new();
 
     private readonly BoxContainer _requirements = MentorUi.Column();
     private readonly BoxContainer _checklist = MentorUi.Column();
@@ -46,9 +49,16 @@ public sealed class MentoringWindow : DefaultWindow
     private bool _codeLoaded;
 
     private readonly BoxContainer _form = MentorUi.Column(4);
-    private readonly Dictionary<string, LineEdit> _answers = new();
+    private readonly Dictionary<string, TextEdit> _answers = new();
+    private readonly Dictionary<string, Label> _counters = new();
     private readonly CheckBox _agree = new();
     private readonly Button _apply = new();
+
+    /// <summary>Whether something stops an application now, so Apply stays off.</summary>
+    private bool _blocked = true;
+
+    /// <summary>Set by a press of Apply until the server answers, so a second press sends nothing.</summary>
+    private bool _sent;
 
     public MentoringWindow()
     {
@@ -60,13 +70,18 @@ public sealed class MentoringWindow : DefaultWindow
         root.Margin = new Thickness(8, 4, 8, 8);
         root.AddChild(MentorUi.Text(Loc.GetString("wg-mentor-page-intro")));
 
-        // Status, with progress toward the hours for applicants and Resign or Reactivate for mentors.
+        _loading = MentorUi.Note(Loc.GetString("wg-mentor-page-loading"));
+        _loading.Margin = new Thickness(0, 8, 0, 0);
+        root.AddChild(_loading);
+        root.AddChild(_page);
+
+        // Status, with progress toward the hours for applicants, Resign or Reactivate for mentors, Withdraw while waiting.
         _statusHeading = MentorUi.Heading("");
-        root.AddChild(_statusHeading);
-        root.AddChild(_status);
+        _page.AddChild(_statusHeading);
+        _page.AddChild(_status);
         _progressBox.AddChild(_progress);
         _progressBox.AddChild(_progressText);
-        root.AddChild(_progressBox);
+        _page.AddChild(_progressBox);
 
         _reactivate.Text = Loc.GetString("wg-mentor-page-reactivate");
         _reactivate.StyleClasses.Add("OpenRight");
@@ -78,12 +93,22 @@ public sealed class MentoringWindow : DefaultWindow
         _mentorActions.Margin = new Thickness(0, 4, 0, 0);
         _mentorActions.AddChild(_reactivate);
         _mentorActions.AddChild(_resign);
-        root.AddChild(_mentorActions);
+        _page.AddChild(_mentorActions);
+
+        _withdraw.Text = Loc.GetString("wg-mentor-page-withdraw");
+        _withdraw.ConfirmationText = Loc.GetString("wg-mentor-page-withdraw-confirm");
+        _withdraw.ToolTip = Loc.GetString("wg-mentor-page-withdraw-tooltip");
+        _withdraw.ResetTime = TimeSpan.FromSeconds(4);
+        _withdraw.StyleClasses.Add("OpenBoth");
+        _withdraw.HorizontalAlignment = HAlignment.Left;
+        _withdraw.Margin = new Thickness(0, 4, 0, 0);
+        _withdraw.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.Withdraw);
+        _page.AddChild(_withdraw);
 
         // What an application needs, met or not.
         _requirements.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-requirements")));
         _requirements.AddChild(_checklist);
-        root.AddChild(_requirements);
+        _page.AddChild(_requirements);
 
         // Discord.
         _discordSection.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-discord")));
@@ -96,10 +121,10 @@ public sealed class MentoringWindow : DefaultWindow
         _link.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.LinkDiscord);
         discordRow.AddChild(_link);
         _discordSection.AddChild(discordRow);
-        root.AddChild(_discordSection);
+        _page.AddChild(_discordSection);
 
         // The Code of Conduct, read in place; its text loads the first time it opens.
-        root.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-code")));
+        _page.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-code")));
         var guidebook = new Button
         {
             Text = Loc.GetString("wg-mentor-page-open-guidebook"),
@@ -118,19 +143,29 @@ public sealed class MentoringWindow : DefaultWindow
             if (args.Pressed)
                 LoadCode();
         };
-        root.AddChild(new Collapsible(codeHeading, codeBody));
+        _page.AddChild(new Collapsible(codeHeading, codeBody));
 
-        // The application form.
+        // The application form: a box per question with a count of what's left, the optional one said so.
         _form.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-apply")));
-        _form.AddChild(MentorUi.Text(Loc.GetString("form-intro")));
+        _form.AddChild(MentorUi.Text(Loc.GetString("wg-mentor-form-intro")));
         foreach (var id in MentorForm.Questions)
         {
-            var question = MentorUi.Text(Loc.GetString($"form-{id}"), Color.Gray);
+            var text = Loc.GetString($"wg-mentor-form-{id}");
+            if (!MentorForm.Required.Contains(id))
+                text = Loc.GetString("wg-mentor-page-optional", ("question", text));
+
+            var question = MentorUi.Text(text, Color.Gray);
             question.Margin = new Thickness(0, 4, 0, 0);
             _form.AddChild(question);
-            var answer = new LineEdit { HorizontalExpand = true, IsValid = t => t.Length <= MentorForm.MaxAnswerLength };
+
+            var answer = new TextEdit { HorizontalExpand = true, MinHeight = 56 };
+            answer.OnTextChanged += _ => UpdateApply();
             _answers[id] = answer;
             _form.AddChild(answer);
+
+            var counter = new Label { StyleClasses = { "LabelSubText" }, HorizontalAlignment = HAlignment.Right };
+            _counters[id] = counter;
+            _form.AddChild(counter);
         }
 
         _agree.Text = Loc.GetString("wg-mentor-page-agree");
@@ -141,13 +176,18 @@ public sealed class MentoringWindow : DefaultWindow
         _apply.Text = Loc.GetString("wg-mentor-page-apply");
         _apply.StyleClasses.Add("OpenBoth");
         _apply.HorizontalAlignment = HAlignment.Left;
-        _apply.OnPressed += _ => ApplyPressed?.Invoke(_answers.ToDictionary(a => a.Key, a => a.Value.Text), _agree.Pressed);
+        _apply.OnPressed += _ =>
+        {
+            _sent = true;
+            UpdateApply();
+            ApplyPressed?.Invoke(_answers.ToDictionary(a => a.Key, a => Rope.Collapse(a.Value.TextRope)), _agree.Pressed);
+        };
         _form.AddChild(_apply);
-        root.AddChild(_form);
+        _page.AddChild(_form);
 
         Contents.AddChild(MentorUi.Scroll(root));
+        _page.Visible = false;
         UpdateApply();
-        SetState(new WGMentorPageStateEvent { Status = MentorPageStatus.Disabled });
     }
 
     public void SetState(WGMentorPageStateEvent state)
@@ -155,8 +195,12 @@ public sealed class MentoringWindow : DefaultWindow
         var apply = state.Status == MentorPageStatus.Apply;
         var mentor = state.Status is MentorPageStatus.Active or MentorPageStatus.Inactive or MentorPageStatus.Suspended;
 
+        // Mentors switched off: one line, nothing else.
+        _loading.Visible = state.Status == MentorPageStatus.Disabled;
+        _loading.Text = Loc.GetString("wg-mentor-page-disabled");
+        _page.Visible = state.Status != MentorPageStatus.Disabled;
+
         _statusHeading.Text = Loc.GetString(apply ? "wg-mentor-page-section-progress" : "wg-mentor-page-section-status");
-        _statusHeading.Visible = state.Status != MentorPageStatus.Disabled;
         _status.SetMessage(FormattedMessage.FromUnformatted(state.Status switch
         {
             MentorPageStatus.Apply => Loc.GetString("wg-mentor-page-progress",
@@ -164,7 +208,7 @@ public sealed class MentoringWindow : DefaultWindow
             MentorPageStatus.Pending => Loc.GetString("wg-mentor-page-pending"),
             MentorPageStatus.Active => Loc.GetString("wg-mentor-page-status", ("tier", TierName(state.Tier))),
             MentorPageStatus.Inactive => Loc.GetString("wg-mentor-page-inactive"),
-            MentorPageStatus.Suspended => Loc.GetString("wg-mentor-suspended"),
+            MentorPageStatus.Suspended => SuspendedText(state),
             _ => "",
         }));
 
@@ -177,7 +221,7 @@ public sealed class MentoringWindow : DefaultWindow
         _progressText.Text = Loc.GetString("wg-mentor-page-hours",
             ("hours", (int) state.Hours), ("needed", (int) state.NeededHours));
 
-        // Resign or Reactivate.
+        // Resign or Reactivate; Withdraw.
         _mentorActions.Visible = mentor;
         _resign.ConfirmationText = Loc.GetString("wg-mentor-page-resign-confirm", ("days", state.ReapplyDays));
         _resign.ToolTip = Loc.GetString("wg-mentor-page-resign-tooltip", ("days", state.ReapplyDays));
@@ -185,6 +229,7 @@ public sealed class MentoringWindow : DefaultWindow
         _reactivate.ToolTip = Loc.GetString(state.Status == MentorPageStatus.Inactive
             ? "wg-mentor-page-reactivate-tooltip"
             : "wg-mentor-page-reactivate-unavailable");
+        _withdraw.Visible = state.Status == MentorPageStatus.Pending;
 
         // The checklist: hours, bans and record always; a mentor ban or a reapply wait only when they apply.
         _requirements.Visible = apply;
@@ -199,14 +244,32 @@ public sealed class MentoringWindow : DefaultWindow
         if (state.Blocks.Contains(MentorBlock.Reapply))
             Check(false, MentorBlock.Reapply, state, "");
 
+        // Why the last application was turned down, while that is the latest word on it.
+        if (apply && !string.IsNullOrWhiteSpace(state.DenialReason))
+            _checklist.AddChild(MentorUi.Text(Loc.GetString("wg-mentor-page-denial-reason", ("reason", state.DenialReason)), MentorUi.Warm));
+
         // Discord.
         _discord.SetMessage(FormattedMessage.FromUnformatted(state.Discord == MentorDiscordState.Linked
             ? Loc.GetString("wg-mentor-page-discord-linked")
             : Loc.GetString("wg-mentor-page-discord-unlinked")));
-        _discordSection.Visible = state.Discord != MentorDiscordState.Unavailable && state.Status != MentorPageStatus.Disabled;
+        _discordSection.Visible = state.Discord != MentorDiscordState.Unavailable;
         _link.Visible = state.Discord == MentorDiscordState.Unlinked;
 
-        _form.Visible = apply && state.Blocks.Count == 0;
+        // The form shows to every applicant, so they can see what they'll be asked; Apply waits for the requirements.
+        _form.Visible = apply;
+        _blocked = state.Blocks.Count > 0;
+        _sent = false;
+        UpdateApply();
+    }
+
+    private static string SuspendedText(WGMentorPageStateEvent state)
+    {
+        if (!state.SuspensionBanActive)
+            return Loc.GetString("wg-mentor-suspended-ended");
+
+        return state.SuspensionUntil is { } until
+            ? Loc.GetString("wg-mentor-suspended-until", ("until", Local(until)))
+            : Loc.GetString("wg-mentor-suspended-permanent");
     }
 
     /// <summary>One checklist line: green when met, warm with what's missing when not.</summary>
@@ -217,10 +280,26 @@ public sealed class MentoringWindow : DefaultWindow
         _checklist.AddChild(line);
     }
 
+    /// <summary>Apply needs the box ticked, the required answers, nothing too long, nothing blocking, and no press waiting.</summary>
     private void UpdateApply()
     {
-        _apply.Disabled = !_agree.Pressed;
-        _apply.ToolTip = _agree.Pressed ? null : Loc.GetString("wg-mentor-page-apply-agree-first");
+        var missing = false;
+        var tooLong = false;
+        foreach (var (id, box) in _answers)
+        {
+            var length = box.TextLength;
+            _counters[id].Text = Loc.GetString("wg-mentor-page-counter", ("length", length), ("max", MentorForm.MaxAnswerLength));
+            _counters[id].FontColorOverride = length > MentorForm.MaxAnswerLength ? MentorUi.Warm : null;
+            tooLong |= length > MentorForm.MaxAnswerLength;
+            missing |= MentorForm.Required.Contains(id) && Rope.Collapse(box.TextRope).Trim().Length == 0;
+        }
+
+        _apply.Disabled = _blocked || _sent || missing || tooLong || !_agree.Pressed;
+        _apply.ToolTip = _blocked ? Loc.GetString("wg-mentor-page-apply-blocked")
+            : missing ? Loc.GetString("wg-mentor-page-apply-answers")
+            : tooLong ? Loc.GetString("wg-mentor-page-apply-too-long", ("max", MentorForm.MaxAnswerLength))
+            : !_agree.Pressed ? Loc.GetString("wg-mentor-page-apply-agree-first")
+            : null;
     }
 
     /// <summary>Adds the Code of Conduct's guidebook text above the guidebook button, once.</summary>
@@ -243,12 +322,18 @@ public sealed class MentoringWindow : DefaultWindow
             MentorBlock.Hours => Loc.GetString("wg-mentor-page-no-hours", ("needed", (int) state.NeededHours)),
             MentorBlock.Ban => Loc.GetString("wg-mentor-page-no-ban"),
             MentorBlock.MentorBan => state.MentorBanUntil is { } until
-                ? Loc.GetString("wg-mentor-page-no-mentor-ban", ("until", until.ToString("yyyy-MM-dd")))
+                ? Loc.GetString("wg-mentor-page-no-mentor-ban", ("until", Local(until)))
                 : Loc.GetString("wg-mentor-page-no-mentor-ban-permanent"),
             MentorBlock.Record => Loc.GetString("wg-mentor-page-no-record", ("days", state.CleanDays)),
             _ => Loc.GetString("wg-mentor-page-no-reapply",
-                ("date", state.ReapplyAfter?.ToString("yyyy-MM-dd") ?? "")),
+                ("date", state.ReapplyAfter is { } after ? Local(after) : "")),
         };
+    }
+
+    /// <summary>A server time, which is UTC, in the player's own time zone.</summary>
+    public static string Local(DateTime utc)
+    {
+        return DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm");
     }
 
     public static string TierName(MentorTier tier)

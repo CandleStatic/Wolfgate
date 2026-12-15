@@ -102,18 +102,117 @@ public abstract partial class ServerDbBase
         return applications.Select(NormalizeTimes).ToList();
     }
 
-    public async Task<(int Resolved, int Rated, int Helpful)> GetMentorCreditAsync(Guid mentor, CancellationToken cancel = default)
+    public async Task<WolfgateMentorApplication?> GetMentorApplicationAsync(int id, CancellationToken cancel = default)
     {
         await using var db = await GetDb(cancel);
 
-        var ratings = await db.DbContext.WolfgateMentorTicket
+        var application = await db.DbContext.WolfgateMentorApplication
             .AsNoTracking()
-            .Where(t => t.ClaimedBy == mentor && t.ClosedAt != null)
-            .Where(t => t.CloseReason == "resolved" || (t.CloseReason == "player" && t.FirstAnswerAt != null))
+            .SingleOrDefaultAsync(a => a.Id == id, cancel);
+
+        return application == null ? null : NormalizeTimes(application);
+    }
+
+    public async Task<bool> ReviewMentorApplicationAsync(
+        int id,
+        string state,
+        Guid? reviewedBy,
+        DateTime reviewedAt,
+        string? reason,
+        DateTime? reapplyAfter,
+        CancellationToken cancel = default)
+    {
+        await using var db = await GetDb(cancel);
+
+        // Only a pending application changes, so two reviews of one application can't both go through.
+        return await db.DbContext.WolfgateMentorApplication
+            .Where(a => a.Id == id && a.State == "pending")
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(a => a.State, state)
+                .SetProperty(a => a.ReviewedBy, reviewedBy)
+                .SetProperty(a => a.ReviewedAt, reviewedAt)
+                .SetProperty(a => a.Reason, reason)
+                .SetProperty(a => a.ReapplyAfter, reapplyAfter), cancel) == 1;
+    }
+
+    public async Task<int> CloseMentorApplicationsAsync(
+        Guid userId,
+        string state,
+        Guid? reviewedBy,
+        DateTime reviewedAt,
+        CancellationToken cancel = default)
+    {
+        await using var db = await GetDb(cancel);
+
+        return await db.DbContext.WolfgateMentorApplication
+            .Where(a => a.UserId == userId && a.State == "pending")
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(a => a.State, state)
+                .SetProperty(a => a.ReviewedBy, reviewedBy)
+                .SetProperty(a => a.ReviewedAt, reviewedAt), cancel);
+    }
+
+    public async Task<(int Resolved, int Rated, int Helpful)> GetMentorCreditAsync(
+        Guid mentor,
+        DateTime? since = null,
+        CancellationToken cancel = default)
+    {
+        await using var db = await GetDb(cancel);
+
+        var ratings = await CreditTickets(db.DbContext)
+            .Where(t => t.ClaimedBy == mentor && (since == null || t.ClosedAt >= since))
             .Select(t => t.Rating)
             .ToListAsync(cancel);
 
         return (ratings.Count, ratings.Count(r => r != null), ratings.Count(r => r > 0));
+    }
+
+    public async Task<Dictionary<Guid, (int Resolved, int Rated, int Helpful)>> GetMentorCreditsAsync(
+        CancellationToken cancel = default)
+    {
+        await using var db = await GetDb(cancel);
+
+        var credits = await CreditTickets(db.DbContext)
+            .Where(t => t.ClaimedBy != null)
+            .GroupBy(t => t.ClaimedBy)
+            .Select(g => new
+            {
+                Mentor = g.Key,
+                Resolved = g.Count(),
+                Rated = g.Count(t => t.Rating != null),
+                Helpful = g.Count(t => t.Rating > 0),
+            })
+            .ToListAsync(cancel);
+
+        return credits.ToDictionary(c => c.Mentor!.Value, c => (c.Resolved, c.Rated, c.Helpful));
+    }
+
+    /// <summary>Closed tickets that count as resolved for the mentor holding them.</summary>
+    private static IQueryable<WolfgateMentorTicket> CreditTickets(ServerDbContext db)
+    {
+        return db.WolfgateMentorTicket
+            .AsNoTracking()
+            .Where(t => t.ClosedAt != null)
+            .Where(t => t.CloseReason == "resolved" || (t.CloseReason == "player" && t.FirstAnswerAt != null));
+    }
+
+    public async Task<Dictionary<Guid, string>> GetPlayerNamesAsync(
+        IReadOnlyCollection<Guid> users,
+        CancellationToken cancel = default)
+    {
+        if (users.Count == 0)
+            return new Dictionary<Guid, string>();
+
+        var ids = users.Distinct().ToList();
+        await using var db = await GetDb(cancel);
+
+        var names = await db.DbContext.Player
+            .AsNoTracking()
+            .Where(p => ids.Contains(p.UserId))
+            .Select(p => new { p.UserId, p.LastSeenUserName })
+            .ToListAsync(cancel);
+
+        return names.ToDictionary(p => p.UserId, p => p.LastSeenUserName);
     }
 
     public async Task<List<MentorBoardTicket>> GetMentorBoardTicketsAsync(DateTime? since, CancellationToken cancel = default)
@@ -125,17 +224,27 @@ public abstract partial class ServerDbBase
             .Where(t => t.ClosedAt != null && (since == null || t.ClosedAt >= since))
             .Select(t => new
             {
+                t.Id,
                 t.ClaimedBy,
                 t.CloseReason,
                 t.OpenedAt,
                 t.FirstAnswerAt,
                 t.Rating,
-                Responders = t.Messages
-                    .Where(m => m.SenderRole == "mentor" || m.SenderRole == "staff")
-                    .Select(m => m.SenderUserId)
-                    .ToList(),
             })
             .ToListAsync(cancel);
+
+        // Who answered each ticket, one row per ticket and person rather than per message.
+        var answered = await db.DbContext.WolfgateMentorTicketMessage
+            .AsNoTracking()
+            .Where(m => (m.SenderRole == "mentor" || m.SenderRole == "staff") && m.SenderUserId != null)
+            .Where(m => m.Ticket.ClosedAt != null && (since == null || m.Ticket.ClosedAt >= since))
+            .Select(m => new { m.TicketId, m.SenderUserId })
+            .Distinct()
+            .ToListAsync(cancel);
+
+        var responders = answered
+            .GroupBy(r => r.TicketId)
+            .ToDictionary(g => g.Key, g => g.Select(r => r.SenderUserId!.Value).ToList());
 
         return tickets.Select(t => new MentorBoardTicket(
                 t.ClaimedBy,
@@ -143,7 +252,7 @@ public abstract partial class ServerDbBase
                 NormalizeDatabaseTime(t.OpenedAt),
                 NormalizeDatabaseTime(t.FirstAnswerAt),
                 t.Rating,
-                t.Responders.OfType<Guid>().Distinct().ToList()))
+                responders.GetValueOrDefault(t.Id) ?? new List<Guid>()))
             .ToList();
     }
 

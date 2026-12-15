@@ -14,7 +14,13 @@ namespace Content.IntegrationTests.Tests._WG.Mentors;
 [TestOf(typeof(WGMentorApplicationSystem))]
 public sealed class MentorApplicationTest
 {
-    private static readonly Dictionary<string, string> Answers = new() { ["q1"] = "To help.", ["q2"] = "Ships." };
+    internal static readonly Dictionary<string, string> Answers = new()
+    {
+        ["q1"] = "To help.",
+        ["q2"] = "Ships.",
+        ["q3"] = "Ask in Mentor chat.",
+        ["q4"] = "Yes.",
+    };
 
     [Test]
     public async Task ModesReviewAndReapply()
@@ -55,9 +61,9 @@ public sealed class MentorApplicationTest
         var page = await MentorHelpTicketTest.Run(pair, () => applications.BuildPageAsync(queued.UserId, null));
         Assert.That(page.Status, Is.EqualTo(MentorPageStatus.Pending));
 
-        // A denial needs a reason, then sets the wait.
-        Assert.That(await MentorHelpTicketTest.Run(pair, () => applications.ReviewAsync(pending.Id, false, "", 0, null)), Is.Not.Null);
-        Assert.That(await MentorHelpTicketTest.Run(pair, () => applications.ReviewAsync(pending.Id, false, "Too new.", 7, null)), Is.Null);
+        // A denial needs a reason, then sets the wait, and the page shows the reason.
+        Assert.That(await MentorHelpTicketTest.Run(pair, () => applications.ReviewAsync(pending.Id, false, "", 0, null, true)), Is.Not.Null);
+        Assert.That(await MentorHelpTicketTest.Run(pair, () => applications.ReviewAsync(pending.Id, false, "Too new.", 7, null, true)), Is.Null);
 
         page = await MentorHelpTicketTest.Run(pair, () => applications.BuildPageAsync(queued.UserId, null));
         Assert.Multiple(() =>
@@ -65,6 +71,7 @@ public sealed class MentorApplicationTest
             Assert.That(page.Status, Is.EqualTo(MentorPageStatus.Apply));
             Assert.That(page.Blocks, Does.Contain(MentorBlock.Reapply));
             Assert.That(page.ReapplyAfter, Is.GreaterThan(DateTime.UtcNow.AddDays(6)));
+            Assert.That(page.DenialReason, Is.EqualTo("Too new."));
             Assert.That(mentors.IsMentor(queued.UserId), Is.False);
         });
 
@@ -167,6 +174,36 @@ public sealed class MentorApplicationTest
         });
         await MentorHelpTicketTest.WaitFor(pair, () => mentors.GetTier(mentor.UserId) == MentorTier.Mentor,
             "The Trainee was never promoted.");
+
+        // Staff demote them: the ticket from before doesn't promote them again.
+        Assert.That(await MentorHelpTicketTest.Run(pair, () => mentors.SetTierAsync(mentor.UserId, MentorTier.Trainee, null)));
+        await MentorHelpTicketTest.Run(pair, async () =>
+        {
+            await mentors.CheckPromotionAsync(mentor.UserId);
+            return true;
+        });
+        Assert.That(mentors.GetTier(mentor.UserId), Is.EqualTo(MentorTier.Trainee), "Promoted on tickets from before the demotion.");
+
+        var later = DateTime.UtcNow.AddSeconds(1);
+        await MentorHelpTicketTest.Run(pair, () => db.AddMentorTicketAsync(new WolfgateMentorTicket
+        {
+            PlayerUserId = Guid.NewGuid(),
+            CharacterName = "Asker",
+            OpenedAt = later,
+            FirstAnswerAt = later,
+            ClaimedBy = mentor.UserId.UserId,
+            ClosedAt = later,
+            CloseReason = "resolved",
+            Rating = 1,
+        }));
+
+        await MentorHelpTicketTest.Run(pair, async () =>
+        {
+            await mentors.CheckPromotionAsync(mentor.UserId);
+            return true;
+        });
+        await MentorHelpTicketTest.WaitFor(pair, () => mentors.GetTier(mentor.UserId) == MentorTier.Mentor,
+            "A ticket after the demotion didn't count.");
 
         await server.WaitPost(() =>
         {
