@@ -1,6 +1,7 @@
 # Mentor critters (D16): a Mentor in the round beside the asker as a small animal. Names and descriptions are set when
 # one spawns (wg-mentor-critter-name, wg-mentor-critter-desc). The base can't be hurt (no Damageable), eaten, butchered,
-# pulled or picked up, isn't a ghost role, and speaks plainly (no language, no accent).
+# pulled or picked up, isn't a ghost role, and speaks plainly (no language, no accent). It has no hands, so it carries
+# and uses nothing; WGMentorCritterSystem refuses any interaction but with the asker.
 - type: entity
   abstract: true
   parent: BaseMob
@@ -25,8 +26,6 @@
   - type: MovementSpeedModifier
     baseWalkSpeed: 3
     baseSprintSpeed: 5
-  - type: Hands
-  - type: ComplexInteraction
   - type: Pacified
     disallowAllCombat: true
   - type: Speech

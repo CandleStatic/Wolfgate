@@ -10,7 +10,6 @@ wg-mentor-critter-head-desc = Sit on the head of the player you're helping.
 wg-mentor-critter-down = Get down
 wg-mentor-critter-take-out = Take out the Mentor critter
 wg-mentor-critter-no-consent = They don't allow critters to ride on them.
-wg-mentor-critter-not-asker = You can only ride on the player you're helping.
 wg-mentor-critter-not-yours = That isn't yours to take.
 wg-mentor-critter-slot-full = There's no room there.
 wg-mentor-critter-console = Mentor critters can't use that.
@@ -44,5 +43,15 @@ wg-mentor-critter-animal-lizard = lizard
 wg-mentor-critter-animal-butterfly = butterfly
 wg-mentor-critter-animal-snail = snail
 ent-WGMentorPingMarker = Mentor pointer
+
+# DRAFT: added with the test-merge fixes, not on the strings page.
 wg-mentor-critter-force = Join now (Staff)
 wg-mentor-critter-pinged = Look here!
+
+# DRAFT: from the PR #800 review fixes, not on the strings page.
+wg-mentor-critter-refused-off = Mentor critters are turned off right now.
+wg-mentor-critter-refused-unknown = That critter isn't available.
+wg-mentor-critter-refused-trainee = Trainees can't join as a critter yet.
+wg-mentor-critter-active = A Mentor is with you as a critter.
+wg-mentor-critter-active-staff = A member of Staff is with you as a critter.
+wg-mentor-critter-stop = Send the critter away

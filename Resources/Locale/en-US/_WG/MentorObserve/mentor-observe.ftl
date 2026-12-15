@@ -5,7 +5,6 @@ wg-mentor-watch-deny = Not now
 wg-mentor-watch-denied = They said not now.
 wg-mentor-watch-active = A Mentor is watching.
 wg-mentor-watch-stop = Stop watching
-wg-mentor-watch-started = Watching { $character }. Press { $key } to return.
 wg-mentor-watch-staff-start = { $staff ->
     [yes] Staff
    *[other] Mentor
@@ -27,11 +26,26 @@ wg-mentor-watch-refused-cooldown = Wait { $seconds } seconds before stepping out
 wg-mentor-unbind = Stop following
 wg-mentor-action-return = Return to body
 wg-mentor-action-return-desc = Go back to your body.
-wg-mentor-return-time = Time's up. You're back in your body.
-wg-mentor-return-hurt = Your body was hurt, so you're back in it.
-wg-mentor-return-closed = The question closed, so you're back in your body.
-wg-mentor-return-withdrawn = They stopped the watch, so you're back in your body.
 wg-mentor-away-examine = They're away helping someone.
+
+# DRAFT: the body lines ([body]) are the approved text; the ghost and follow lines are new, for Mentors who came as a
+# ghost and are a ghost again, or were following and have stopped.
+wg-mentor-return-time = { $back ->
+    [ghost] Time's up. You're a ghost again.
+    [follow] Time's up. You've stopped following them.
+   *[body] Time's up. You're back in your body.
+    }
+wg-mentor-return-hurt = Your body was hurt, so you're back in it.
+wg-mentor-return-closed = { $back ->
+    [ghost] The question closed, so you're a ghost again.
+    [follow] The question closed, so you've stopped following them.
+   *[body] The question closed, so you're back in your body.
+    }
+wg-mentor-return-withdrawn = { $back ->
+    [ghost] They stopped the visit, so you're a ghost again.
+    [follow] They stopped the watch, so you've stopped following them.
+   *[body] They stopped the watch, so you're back in your body.
+    }
 
 ent-WGActionMentorReturn = { wg-mentor-action-return }
     .desc = { wg-mentor-action-return-desc }
@@ -44,6 +58,8 @@ wg-mentor-watch-refused-ticket = You can only do that on a question you hold.
 wg-mentor-watch-refused-busy = You're already with someone, or waiting for their answer.
 wg-mentor-watch-refused-asker = They aren't in the round right now.
 wg-mentor-watch-refused-lobby = Join the round or observe first.
+
+# DRAFT: added with the test-merge fixes, not on the strings page.
 wg-mentor-watch-force = Watch now (Staff)
 wg-mentor-watch-staff-start-forced = Staff { $mentor } { $kind ->
     [critter] joined { $character } as a critter
@@ -54,3 +70,39 @@ wg-mentor-forced-watch = A member of Staff is watching what you see, to help wit
 wg-mentor-forced-critter = A member of Staff joined you as a critter, to help with your question.
 wg-mentor-visit-section = Visit
 wg-mentor-visit-section-asker = Mentor visit
+
+# DRAFT: from the PR #800 review fixes, not on the strings page.
+wg-mentor-watch-started = { $ghost ->
+    [yes] Watching { $character }. Move away or press Stop following to stop.
+   *[other] Watching { $character }. Use Return to body to come back.
+    }
+wg-mentor-return-key-hint = Press { $key } to { $ghost ->
+    [yes] stop following.
+   *[other] go back.
+    }
+wg-mentor-return-key-tooltip = Or press { $key }.
+wg-mentor-return-unclaimed = { $back ->
+    [ghost] The question isn't yours any more, so you're a ghost again.
+    [follow] The question isn't yours any more, so you've stopped following them.
+   *[body] The question isn't yours any more, so you're back in your body.
+    }
+wg-mentor-return-asker-gone = { $back ->
+    [ghost] They left that body, so you're a ghost again.
+    [follow] They left that body, so you've stopped following them.
+   *[body] They left that body, so you're back in your body.
+    }
+wg-mentor-return-restrained = Someone is handling your body, so you're back in it.
+wg-mentor-watch-refused-asker-away = They're away helping someone themselves right now.
+wg-mentor-visit-refused-cooldown = Wait { $seconds } seconds before visiting again.
+wg-mentor-request-refused-denied = They said not now. You can ask again in { $seconds } seconds.
+wg-mentor-request-expired = They didn't answer, so your request was dropped.
+wg-mentor-request-unclaimed = The question isn't yours any more, so your request was dropped.
+wg-mentor-request-replaced = A member of Staff went to them at once, so your request was dropped.
+wg-mentor-visit-waiting = Waiting for their answer.
+wg-mentor-visit-cancel = Withdraw request
+wg-mentor-visit-staff-label = Staff, without asking:
+wg-mentor-visit-staff-hint = These start at once. The player is told a member of Staff came.
+wg-mentor-watch-active-staff = A member of Staff is watching.
+wg-mentor-visit-stop-all = End the visits
+wg-mentor-visited-alert-name = A Mentor is with you
+wg-mentor-visited-alert-desc = A Mentor is watching or with you as a critter. Open Mentor Help to stop it.

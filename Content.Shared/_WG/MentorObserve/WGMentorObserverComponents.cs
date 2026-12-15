@@ -17,6 +17,14 @@ public sealed partial class WGMentorAwayComponent : Component
 {
 }
 
+/// <summary>On a player's body: when it last took damage, for the rule against stepping out just after being hurt.</summary>
+[RegisterComponent, UnsavedComponent]
+public sealed partial class WGMentorRecentHurtComponent : Component
+{
+    [ViewVariables]
+    public TimeSpan LastHurt = TimeSpan.MinValue;
+}
+
 /// <summary>On a ghost mentor bound to the asker; moving away ends the watch.</summary>
 [RegisterComponent]
 public sealed partial class WGMentorWatcherComponent : Component

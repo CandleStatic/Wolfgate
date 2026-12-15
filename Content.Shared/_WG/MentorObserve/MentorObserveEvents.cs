@@ -27,7 +27,10 @@ public sealed class WGMentorVisitRequestEvent : EntityEventArgs
     public bool Force;
 }
 
-/// <summary>Server to the asker: a mentor asks to watch or join them. Answered with <see cref="WGMentorVisitAnswerEvent"/>.</summary>
+/// <summary>
+/// A mentor's request waiting for the asker's answer, as the asker's client holds it (from <see cref="WGMentorVisitStateEvent"/>).
+/// Answered with <see cref="WGMentorVisitAnswerEvent"/>.
+/// </summary>
 [Serializable, NetSerializable]
 public sealed class WGMentorVisitPromptEvent : EntityEventArgs
 {
@@ -54,7 +57,14 @@ public sealed class WGMentorVisitEndEvent : EntityEventArgs
     public bool TakeOutOnly;
 }
 
-/// <summary>Client to server: a mentor goes back to their body, or a ghost mentor stops following (Shift+F3, the action, the button).</summary>
+/// <summary>Client to server: a mentor withdraws their request before the asker answers it.</summary>
+[Serializable, NetSerializable]
+public sealed class WGMentorVisitCancelEvent : EntityEventArgs
+{
+    public int TicketId;
+}
+
+/// <summary>Client to server: a mentor goes back to their body, or a ghost mentor stops following (the key, the action, the button).</summary>
 [Serializable, NetSerializable]
 public sealed class WGMentorReturnRequestEvent : EntityEventArgs
 {
@@ -71,6 +81,19 @@ public sealed class WGMentorVisitStateEvent : EntityEventArgs
     public bool CritterWithMe;
 
     public bool CritterRiding;
+
+    /// <summary>As the asker: whether the watcher, or the critter, is a member of Staff.</summary>
+    public bool WatchedByStaff;
+
+    public bool CritterByStaff;
+
+    /// <summary>As the asker: the request waiting for their answer, if any; the client's prompt follows it.</summary>
+    public int? PromptTicket;
+
+    public MentorVisitKind PromptKind;
+
+    /// <summary>For a critter request: the animal's name, already localised.</summary>
+    public string PromptAnimal = "";
 
     /// <summary>As a mentor: the ticket they are visiting, and how.</summary>
     public int? VisitingTicket;
@@ -97,8 +120,14 @@ public static class MentorObserveRules
     /// <summary>How long after taking damage a mentor may not step out.</summary>
     public static readonly TimeSpan RecentDamage = TimeSpan.FromSeconds(60);
 
-    /// <summary>Wait between step-outs.</summary>
+    /// <summary>Wait between visits.</summary>
     public static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long a request waits for the asker's answer before it lapses.</summary>
+    public static readonly TimeSpan PendingTime = TimeSpan.FromSeconds(60);
+
+    /// <summary>How long after "Not now" before anyone may ask the same question's asker again.</summary>
+    public static readonly TimeSpan DeniedCooldown = TimeSpan.FromSeconds(60);
 
     /// <summary>How long a ping marker shows.</summary>
     public static readonly TimeSpan PingTime = TimeSpan.FromSeconds(4);

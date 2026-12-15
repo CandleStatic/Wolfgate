@@ -1,3 +1,4 @@
+using System.Linq;
 using Content.Server._WG.MentorHelp;
 using Content.Server.Chat.Systems;
 using Content.Server.Popups;
@@ -5,8 +6,10 @@ using Content.Shared._Common.Consent;
 using Content.Shared._WG.MentorCritters;
 using Content.Shared._WG.MentorObserve;
 using Content.Shared.Actions;
+using Content.Shared.Chat;
 using Content.Shared.Clothing.Components;
 using Content.Shared.DoAfter;
+using Content.Shared.Follower.Components;
 using Content.Shared.Hands.Components;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Interaction.Events;
@@ -24,9 +27,9 @@ using Robust.Shared.Timing;
 namespace Content.Server._WG.MentorCritters;
 
 /// <summary>
-/// Mentor critter bodies (feature plan 4.6): one hand for tiny and small things and simple use, no machine or console
-/// windows (D9), riding in the asker's pocket or on their head with their consent (D8), talking to the asker alone
-/// unless speaking aloud (D7), pointing things out, and coming back when lost.
+/// Mentor critter bodies (feature plan 4.6): no hands, and no interaction with anything but the asker, so no doors,
+/// buttons, storage, items or consoles (D9); riding in the asker's pocket or on their head with their consent (D8),
+/// talking to the asker alone unless speaking aloud (D7), pointing things out, and coming back when lost.
 /// </summary>
 public sealed class WGMentorCritterSystem : EntitySystem
 {
@@ -63,7 +66,6 @@ public sealed class WGMentorCritterSystem : EntitySystem
     {
         base.Initialize();
         SubscribeLocalEvent<WGMentorCritterComponent, MapInitEvent>(OnMapInit);
-        SubscribeLocalEvent<WGMentorCritterComponent, PickupAttemptEvent>(OnPickupAttempt);
         SubscribeLocalEvent<WGMentorCritterComponent, GettingPickedUpAttemptEvent>(OnGettingPickedUp);
         SubscribeLocalEvent<WGMentorCritterComponent, InteractionAttemptEvent>(OnInteractionAttempt);
         SubscribeLocalEvent<WGMentorCritterComponent, UserOpenActivatableUIAttemptEvent>(OnOpenUiAttempt);
@@ -81,12 +83,13 @@ public sealed class WGMentorCritterSystem : EntitySystem
     #region Spawning
 
     /// <summary>Spawns a critter next to the asker, named for its animal.</summary>
-    public EntityUid Spawn(WGMentorCritterPrototype proto, EntityUid asker, int ticket)
+    public EntityUid Spawn(WGMentorCritterPrototype proto, EntityUid asker, int ticket, bool fromGhost)
     {
         var critter = Spawn(proto.Entity, Transform(asker).Coordinates);
         var comp = EnsureComp<WGMentorCritterComponent>(critter);
         comp.Asker = asker;
         comp.Ticket = ticket;
+        comp.FromGhost = fromGhost;
         comp.Animal = Loc.GetString(proto.Animal);
         Dirty(critter, comp);
 
@@ -111,10 +114,20 @@ public sealed class WGMentorCritterSystem : EntitySystem
         RidingChanged?.Invoke(asker);
     }
 
-    /// <summary>The critter goes: out of any slot, deleted, and the asker told.</summary>
+    /// <summary>The critter goes: out of any slot, anything it holds dropped where it stands, deleted, and the asker told.</summary>
     public void Despawn(EntityUid critter, EntityUid asker)
     {
         TakeOut(critter);
+
+        // Critters have no hands; this only matters if something gave it some, so nothing held is lost with it.
+        if (TryComp<HandsComponent>(critter, out var hands))
+        {
+            foreach (var held in _hands.EnumerateHeld(critter, hands).ToList())
+            {
+                _hands.TryDrop(critter, held, checkActionBlocker: false, handsComp: hands);
+            }
+        }
+
         QueueDel(critter);
         if (Exists(asker))
             _popup.PopupEntity(Loc.GetString("wg-mentor-critter-gone"), asker, asker);
@@ -128,8 +141,6 @@ public sealed class WGMentorCritterSystem : EntitySystem
 
     private void OnMapInit(EntityUid uid, WGMentorCritterComponent comp, MapInitEvent args)
     {
-        _hands.AddHand(uid, "critter", HandLocation.Middle);
-
         if (TryComp<ItemComponent>(uid, out var item)
             && _item.GetItemSizeWeight(item.Size) <= _item.GetItemSizeWeight(PocketSize))
         {
@@ -148,25 +159,18 @@ public sealed class WGMentorCritterSystem : EntitySystem
 
     #region Limits
 
-    private void OnPickupAttempt(EntityUid uid, WGMentorCritterComponent comp, PickupAttemptEvent args)
-    {
-        // Tiny and small things only, and nothing from inside a pocket.
-        if (IsRiding(uid)
-            || !TryComp<ItemComponent>(args.Item, out var item)
-            || _item.GetItemSizeWeight(item.Size) > _item.GetItemSizeWeight(PocketSize))
-        {
-            args.Cancel();
-        }
-    }
-
     private void OnGettingPickedUp(EntityUid uid, WGMentorCritterComponent comp, GettingPickedUpAttemptEvent args)
     {
         args.Cancel();
     }
 
+    /// <summary>
+    /// The critter touches nothing in the world but the asker (climbing on them): no doors, buttons, levers, storage,
+    /// items or machines. Actions without a target still work. From a pocket or a head it touches nothing at all.
+    /// </summary>
     private void OnInteractionAttempt(EntityUid uid, WGMentorCritterComponent comp, ref InteractionAttemptEvent args)
     {
-        if (IsRiding(uid))
+        if (IsRiding(uid) || args.Target is { } target && target != uid && target != comp.Asker)
             args.Cancelled = true;
     }
 
@@ -191,14 +195,28 @@ public sealed class WGMentorCritterSystem : EntitySystem
         args.Cancel();
     }
 
-    /// <summary>D7: the mentor voice reaches the asker alone (and ghosts, which hear direct speech), unless speaking aloud.</summary>
+    /// <summary>
+    /// D7: the mentor's voice and whispers reach the asker alone, unless speaking aloud; ghosts hear direct speech, and
+    /// a stepped-out Mentor watching the asker is added. Emotes stay ordinary emotes, seen by whoever is near.
+    /// </summary>
     private void OnCheckSpeech(EntityUid uid, WGMentorCritterComponent comp, CheckTargetedSpeechEvent args)
     {
         if (comp.Aloud || comp.Asker is not { } asker)
             return;
 
+        args.ChatTypeIgnore.Add(InGameICChatType.Emote);
+        args.ChatTypeIgnore.Add(InGameICChatType.CollectiveMind);
         args.Targets.Add(uid);
         args.Targets.Add(asker);
+
+        if (TryComp<FollowedComponent>(asker, out var followed))
+        {
+            foreach (var follower in followed.Following)
+            {
+                if (HasComp<WGMentorObserverComponent>(follower))
+                    args.Targets.Add(follower);
+            }
+        }
     }
 
     #endregion
@@ -321,7 +339,11 @@ public sealed class WGMentorCritterSystem : EntitySystem
 
     #endregion
 
-    /// <summary>Brings back a critter that ended up in space, a container, another grid or far away.</summary>
+    /// <summary>
+    /// Brings back a critter that ended up somewhere the asker isn't: another container (or one while the asker is out
+    /// of any), another grid or map, or far away. Judged against the asker's own place, so following them into space or
+    /// a locker isn't "lost".
+    /// </summary>
     public override void Update(float frameTime)
     {
         base.Update(frameTime);
@@ -340,8 +362,9 @@ public sealed class WGMentorCritterSystem : EntitySystem
                 continue;
 
             var askerXform = Transform(asker);
-            var lost = _container.IsEntityInContainer(uid)
-                       || xform.GridUid == null
+            _container.TryGetContainingContainer(uid, out var container);
+            _container.TryGetContainingContainer(asker, out var askerContainer);
+            var lost = container != null && container != askerContainer
                        || xform.GridUid != askerXform.GridUid
                        || xform.MapID != askerXform.MapID
                        || (_transform.GetWorldPosition(xform) - _transform.GetWorldPosition(askerXform)).Length() > LostRange;

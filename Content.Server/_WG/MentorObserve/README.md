@@ -4,20 +4,29 @@ Mentors going to the player they are helping, from a Mentor Help ticket they hol
 it (feature plan 4.5, D10, D11). `WGMentorVisitSystem` runs both kinds of visit: watching, here, and joining as a
 critter (the body is the [MentorCritters module](../MentorCritters/README.md)).
 
-- **Asking:** Watch or Join as a critter on the selected ticket in the mentor window. The asker gets a prompt in
-  their Mentor Help window (Allow / Not now) and can stop it there at any time, or take a riding critter out.
+- **Asking:** Watch or Join as a critter on the selected question in the mentor window, on a question the mentor
+  holds (Staff on any). The asker gets a prompt in their Mentor Help window (Allow / Not now), which opens on the
+  Ask tab with a sound; the prompt follows the server, so it goes when the request is withdrawn (Withdraw request),
+  lapses after 60 seconds, or the question leaves the mentor. After Not now, nobody may ask on that question for
+  60 seconds. The asker can stop a visit at any time, or take a riding critter out, and sees an alert while visited.
 - **A ghost mentor** follows the asker and sees through the asker's eye with field of view until they move away,
   press Stop following, or the visit ends. Trainees may only do this (D4).
 - **A living mentor steps out** (Mentor tier and up): their mind visits a `WGMentorObserver`, an eye that follows the
   asker and is not a ghost, so it can't warp or follow anyone else. The body stays, marked "They're away helping
-  someone." (`WGMentorAwayComponent`). Refused while hurt in the last minute, critical, dead or cuffed, while holding
-  an antagonist role, or within 30 seconds of the last step-out.
-- **Back:** Return to body (an action, Shift+F3 `WGMentorReturn`, or the button), and on its own when
-  `wg.mentor.step_out_minutes` (10) runs out, the body takes damage or falls, the ticket closes, or the asker stops it.
-- **Staff** also get Watch now and Join now, which skip the asker's prompt and the step-out limits; the asker is
-  told a member of Staff came, and the alert and log say it was without asking.
+  someone." (`WGMentorAwayComponent`). Refused while hurt in the last minute (any player's body keeps the time in
+  `WGMentorRecentHurtComponent`), critical, dead, cuffed or being pulled, or while holding an antagonist role.
+- Any visit waits 30 seconds after the last one ended. Nobody visits an asker who is themselves stepped out or a
+  critter.
+- **Back:** Return to body (an action, the `WGMentorReturn` key, Shift+F3 by default, or the button; the window and
+  a popup show the key as bound), and on its own when `wg.mentor.step_out_minutes` (10) runs out (stepping out and
+  every critter visit), when the body takes damage, falls, is cuffed, pulled, buckled, stunned or shut in something,
+  when the question closes or stops being the mentor's (unclaim, take over, hand over, off duty, revoked; Staff
+  keep theirs), when the asker stops it, leaves, dies or takes another body, or when the mind leaves the observer
+  or critter another way (the ghost command, an admin).
+- **Staff** with the Adminhelp flag also get Watch now and Join now, which skip the asker's prompt and the step-out
+  limits; the asker is told a member of Staff came, and the alert and log (at Medium) say it was without asking.
 - Staff get an admin alert when a visit starts and ends; both go to the admin log (`WGMentor`) and the ticket's
-  stored rows (roles `watch` and `critter`), which the leaderboard counts.
+  stored rows (roles `watch` and `critter`), which the leaderboard counts once per question.
 
 The SS13 keybind preset (`Content.Client/_WG/Options/Ss13KeybindPreset.cs`) keeps ShowDebugMonitors on Shift+F3 and
 puts Return to body on Ctrl+F3.
@@ -46,6 +55,7 @@ puts Return to body on Ctrl+F3.
 ### Integration tests
 
 - [`Content.IntegrationTests/Tests/_WG/MentorObserve/MentorObserveTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorObserve/MentorObserveTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/MentorObserve/MentorVisitEdgeTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorObserve/MentorVisitEdgeTest.cs)
 
 ### Prototypes
 

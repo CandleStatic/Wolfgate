@@ -29,3 +29,11 @@
     checkCanInteract: false
     autoPopulate: true
     event: !type:WGMentorReturnActionEvent
+
+# Shown to the player while a Mentor watches them or is with them as a critter.
+- type: alert
+  id: WGMentorVisited
+  icons:
+  - Interface/Actions/eyeopen.png
+  name: wg-mentor-visited-alert-name
+  description: wg-mentor-visited-alert-desc
