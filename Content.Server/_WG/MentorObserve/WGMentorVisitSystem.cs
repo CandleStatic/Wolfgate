@@ -269,9 +269,10 @@ public sealed class WGMentorVisitSystem : EntitySystem
     public void AnswerVisit(ICommonSession asker, int ticketId, bool allow)
     {
         var ev = new WGMentorVisitAnswerEvent { TicketId = ticketId, Allow = allow };
-        if (!_pending.Remove(ev.TicketId, out var pending)
-            || !_help.Tickets.TryGetValue(ev.TicketId, out var ticket)
+        // Only the asker may answer, so the request is checked before it is taken off the list.
+        if (!_help.Tickets.TryGetValue(ev.TicketId, out var ticket)
             || ticket.Player != asker.UserId
+            || !_pending.Remove(ev.TicketId, out var pending)
             || !_players.TryGetSessionById(pending.Mentor, out var mentor))
         {
             return;
