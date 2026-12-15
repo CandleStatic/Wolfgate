@@ -19,8 +19,13 @@ public sealed class WGMentorHelpDiscordSystem : EntitySystem
     private string _url = string.Empty;
     private WebhookIdentifier? _identifier;
 
+    /// <summary>Lines waiting for Discord at most; more are dropped until the queue drains.</summary>
+    private const int MaxQueued = 50;
+
     // Lines go out one after another, so a ticket reads in order.
     private Task _sending = Task.CompletedTask;
+    private int _queued;
+    private int _dropped;
 
     public override void Initialize()
     {
@@ -40,7 +45,7 @@ public sealed class WGMentorHelpDiscordSystem : EntitySystem
 
         var topic = ticket.Topic != null ? Loc.GetString($"wg-mhelp-topic-{ticket.Topic}") : Loc.GetString("wg-mhelp-topic-other");
         Send(Loc.GetString("wg-mhelp-discord-opened",
-            ("ticket", ticket.Id), ("character", ticket.CharacterName), ("topic", topic)));
+            ("ticket", ticket.Id), ("character", Code(ticket.CharacterName)), ("topic", topic)));
     }
 
     public void Line(MentorTicket ticket, MentorTicketLine line)
@@ -49,7 +54,7 @@ public sealed class WGMentorHelpDiscordSystem : EntitySystem
             return;
 
         var sender = line.Role == MentorSenderRole.Player ? ticket.CharacterName : line.SenderName;
-        Send(Loc.GetString("wg-mhelp-discord-line", ("ticket", ticket.Id), ("sender", sender), ("message", line.Text)));
+        Send(Loc.GetString("wg-mhelp-discord-line", ("ticket", ticket.Id), ("sender", Code(sender)), ("message", Code(line.Text))));
     }
 
     public void Closed(MentorTicket ticket)
@@ -57,8 +62,18 @@ public sealed class WGMentorHelpDiscordSystem : EntitySystem
         if (ticket.Secret)
             return;
 
-        var reason = ticket.CloseReason is { } r ? WGMentorHelpSystem.ReasonToDb(r) : string.Empty;
+        var reason = ticket.CloseReason is { } r ? Loc.GetString($"wg-mhelp-close-reason-{r.ToString().ToLowerInvariant()}") : string.Empty;
         Send(Loc.GetString("wg-mhelp-discord-closed", ("ticket", ticket.Id), ("reason", reason)));
+    }
+
+    /// <summary>
+    /// What players and mentors wrote, as inline code: Discord shows it as typed, so markdown, masked links and
+    /// invites don't work in it.
+    /// </summary>
+    private static string Code(string text)
+    {
+        var plain = text.Replace('`', '\'');
+        return string.IsNullOrWhiteSpace(plain) ? plain : $"`{plain}`";
     }
 
     private void Send(string text)
@@ -66,6 +81,15 @@ public sealed class WGMentorHelpDiscordSystem : EntitySystem
         if (string.IsNullOrWhiteSpace(_url))
             return;
 
+        // Lines go out one at a time; a burst past what Discord takes is dropped here rather than queued for ever.
+        if (_queued >= MaxQueued)
+        {
+            if (_dropped++ == 0)
+                Log.Warning("Mentor Help lines are coming faster than Discord takes them; dropping some");
+            return;
+        }
+
+        _queued++;
         var url = _url;
         var previous = _sending;
         _sending = SendAsync(previous, url, text);
@@ -92,6 +116,11 @@ public sealed class WGMentorHelpDiscordSystem : EntitySystem
         catch (Exception e)
         {
             Log.Error($"Failed to copy Mentor Help to Discord: {e}");
+        }
+        finally
+        {
+            if (--_queued == 0)
+                _dropped = 0;
         }
     }
 }

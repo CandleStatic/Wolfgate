@@ -60,6 +60,13 @@ public static class MentorHelpTopics
     public static readonly string[] All = { "ships", "combat", "medical", "trade", "crafting", "interface", "other" };
 }
 
+/// <summary>Limits both sides know, so the client can check before sending.</summary>
+public static class MentorHelpLimits
+{
+    /// <summary>Longest message a player or mentor may send, counted without markup.</summary>
+    public const int MaxLength = 1000;
+}
+
 /// <summary>One line of a ticket as one receiver sees it: the sender's name is already what they may see.</summary>
 [Serializable, NetSerializable]
 public sealed class MentorHelpLine
@@ -181,6 +188,36 @@ public sealed class WGMentorHelpTicketEvent : EntityEventArgs
     public bool Alert;
 }
 
+/// <summary>
+/// Server to a responder who has a ticket: one new line, and the ticket's other fields as they now stand. Its
+/// <see cref="MentorHelpTicketView.Lines"/> is empty; the line goes after the ones the client has.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed class WGMentorHelpTicketLineEvent : EntityEventArgs
+{
+    public MentorHelpTicketView Ticket = new();
+    public MentorHelpLine Line = new();
+
+    /// <summary>Worth a sound: the receiver holds the ticket or wrote in it.</summary>
+    public bool Alert;
+}
+
+/// <summary>Server to the asker and the responders who have a ticket: who is typing in it now.</summary>
+[Serializable, NetSerializable]
+public sealed class WGMentorHelpTypingEvent : EntityEventArgs
+{
+    public int Id;
+
+    /// <summary>Sent to the asker: <see cref="ResponderTyping"/> is theirs to read, not <see cref="Typing"/>.</summary>
+    public bool Own;
+
+    /// <summary>For the asker: a responder is typing.</summary>
+    public bool ResponderTyping;
+
+    /// <summary>For a responder: who is typing, as they may name them.</summary>
+    public List<string> Typing = new();
+}
+
 /// <summary>Server to a responder: a ticket they may no longer see.</summary>
 [Serializable, NetSerializable]
 public sealed class WGMentorHelpTicketRemovedEvent : EntityEventArgs
@@ -193,6 +230,9 @@ public sealed class WGMentorHelpTicketRemovedEvent : EntityEventArgs
 public sealed class WGMentorHelpNoticeEvent : EntityEventArgs
 {
     public string Text = string.Empty;
+
+    /// <summary>Opens the window to show it (staff moved the player's ahelp there); others wait for the window.</summary>
+    public bool Open;
 }
 
 /// <summary>Client to server: open a ticket.</summary>

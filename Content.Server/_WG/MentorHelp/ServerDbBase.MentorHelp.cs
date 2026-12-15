@@ -104,6 +104,17 @@ public abstract partial class ServerDbBase
         return cleared;
     }
 
+    public async Task<int> CloseMentorTicketsOpenBeforeAsync(DateTime openedBefore, int? serverId, DateTime closedAt, CancellationToken cancel = default)
+    {
+        await using var db = await GetDb(cancel);
+
+        return await db.DbContext.WolfgateMentorTicket
+            .Where(t => t.ClosedAt == null && t.OpenedAt < openedBefore && (serverId == null || t.ServerId == serverId))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(t => t.ClosedAt, (DateTime?) closedAt)
+                .SetProperty(t => t.CloseReason, "round_end"), cancel);
+    }
+
     public async Task<List<WolfgateMentorCanned>> GetMentorCannedAsync(CancellationToken cancel = default)
     {
         await using var db = await GetDb(cancel);

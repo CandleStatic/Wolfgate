@@ -1,10 +1,8 @@
 using System.Linq;
 using System.Threading.Tasks;
-using Content.Server.Administration;
 using Content.Server.Database;
 using Content.Shared._WG.Mentors;
 using Robust.Shared.Enums;
-using Robust.Shared.Network;
 using Robust.Shared.Player;
 using Robust.Shared.Timing;
 
@@ -17,7 +15,6 @@ namespace Content.Server._WG.Mentors;
 public sealed class WGMentorBoardSystem : EntitySystem
 {
     [Dependency] private IServerDbManager _db = default!;
-    [Dependency] private IPlayerLocator _locator = default!;
     [Dependency] private WGMentorSystem _mentors = default!;
     [Dependency] private WGMentorStaffSystem _staff = default!;
     [Dependency] private IGameTiming _timing = default!;
@@ -52,17 +49,23 @@ public sealed class WGMentorBoardSystem : EntitySystem
         var since = MentorBoard.Since(period, DateTime.UtcNow);
         var tickets = await _db.GetMentorBoardTicketsAsync(since);
 
-        // Mentors on the roster, and staff who answered as staff in the period; staff who help count as mentors do.
-        // Revoked and resigned mentors are off the roster, so off the board.
-        var listed = (await _db.GetMentorsAsync()).Select(m => m.UserId).ToHashSet();
+        // Players on the roster now, and staff who answered as staff in the period; staff who help count as mentors
+        // do. Former Mentors drop off the board.
+        var listed = (await _db.GetMentorsAsync())
+            .Where(MentorRows.OnRoster)
+            .Select(m => m.UserId)
+            .ToHashSet();
         listed.UnionWith(tickets.SelectMany(t => t.StaffResponders ?? Enumerable.Empty<Guid>()));
 
+        var ranked = MentorBoard.Compute(tickets).Where(s => listed.Contains(s.Mentor)).ToList();
+        var names = await _db.GetPlayerNamesAsync(ranked.Select(s => s.Mentor).ToList());
+
         var rows = new List<(Guid, MentorBoardRow)>();
-        foreach (var stats in MentorBoard.Compute(tickets).Where(s => listed.Contains(s.Mentor)))
+        foreach (var stats in ranked)
         {
             rows.Add((stats.Mentor, new MentorBoardRow
             {
-                Name = (await _locator.LookupIdAsync(new NetUserId(stats.Mentor)))?.Username ?? stats.Mentor.ToString(),
+                Name = names.GetValueOrDefault(stats.Mentor) ?? stats.Mentor.ToString(),
                 Resolved = stats.Resolved,
                 Helpful = stats.Helpful,
                 Rated = stats.Rated,
@@ -98,12 +101,16 @@ public sealed class WGMentorBoardSystem : EntitySystem
         for (var i = 0; i < board.Rows.Count; i++)
         {
             var (user, row) = board.Rows[i];
+            var own = user == session.UserId.UserId;
+
+            // Below the threshold a mentor's ratings are kept from other mentors; staff and the mentor see them.
+            var shown = staff || own || row.Rated >= MentorBoardRules.MinRatingsShown;
             var copy = new MentorBoardRow
             {
                 Name = row.Name,
                 Resolved = row.Resolved,
-                Helpful = row.Helpful,
-                Rated = row.Rated,
+                Helpful = shown ? row.Helpful : 0,
+                Rated = shown ? row.Rated : 0,
                 MedianFirstAnswer = row.MedianFirstAnswer,
                 Assists = row.Assists,
                 Watches = row.Watches,
@@ -112,7 +119,7 @@ public sealed class WGMentorBoardSystem : EntitySystem
             };
 
             ev.Rows.Add(copy);
-            if (user == session.UserId.UserId)
+            if (own)
             {
                 ev.Mine = copy;
                 ev.MyRank = i + 1;

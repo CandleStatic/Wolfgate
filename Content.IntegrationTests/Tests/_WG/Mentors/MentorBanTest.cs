@@ -48,6 +48,25 @@ public sealed class MentorBanTest
         var row = await MentorHelpTicketTest.Run(pair, () => db.GetMentorAsync(mentor.UserId.UserId));
         Assert.That(row!.State, Is.EqualTo(MentorRows.StateSuspended));
 
+        // Restore and Grant are refused while the ban is in force, and the page says it lasts until the ban ends.
+        Assert.That(await MentorHelpTicketTest.Run(pair, () => mentors.RestoreAsync(mentor.UserId, null)), Is.Null);
+        Assert.That(await MentorHelpTicketTest.Run(pair, () => mentors.GrantAsync(mentor.UserId, MentorTier.Mentor, null, MentorRows.SourceStaff)),
+            Is.False);
+        var suspendedPage = await MentorHelpTicketTest.Run(pair, () => applications.BuildPageAsync(mentor.UserId, null));
+        Assert.Multiple(() =>
+        {
+            Assert.That(suspendedPage.Status, Is.EqualTo(MentorPageStatus.Suspended));
+            Assert.That(suspendedPage.SuspensionBanActive);
+            Assert.That(suspendedPage.SuspensionUntil, Is.Not.Null);
+        });
+
+        // Pardoned: the suspension lifts by itself.
+        var mentorBan = (await MentorHelpTicketTest.Run(pair, () =>
+            db.GetServerRoleBansAsync(null, mentor.UserId, null, null, false))).Single(b => b.Role == MentorBans.MentorRole);
+        await MentorHelpTicketTest.Run(pair, () => bans.PardonRoleBan(mentorBan.Id!.Value, null, DateTimeOffset.UtcNow));
+        Assert.That(await MentorHelpTicketTest.Run(pair, () => mentors.LiftEndedSuspensionAsync(mentor.UserId)));
+        await MentorHelpTicketTest.WaitFor(pair, () => mentors.IsMentor(mentor.UserId), "The ended suspension didn't lift.");
+
         var stored = await MentorHelpTicketTest.Run(pair, () =>
             db.GetServerRoleBansAsync(null, applicant.UserId, null, null, false));
         Assert.That(stored.Select(b => b.Role), Does.Contain(MentorBans.MentorRole), "Stored without the job prefix.");

@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Content.Server._WG.Mentors;
+using Content.Server.Database;
 using Content.Shared._WG.Mentors;
 using Content.Shared.Symphony;
 using Robust.Server.ServerStatus;
@@ -42,6 +43,7 @@ public sealed class SymphonyMentorsSystem : EntitySystem
     [Dependency] private IStatusHost _statusHost = default!;
     [Dependency] private ITaskManager _tasks = default!;
     [Dependency] private IConfigurationManager _cfg = default!;
+    [Dependency] private IServerDbManager _db = default!;
     [Dependency] private WGMentorSystem _mentors = default!;
     [Dependency] private WGMentorApplicationSystem _applications = default!;
     [Dependency] private WGMentorBoardSystem _board = default!;
@@ -126,16 +128,34 @@ public sealed class SymphonyMentorsSystem : EntitySystem
         }
 
         var user = new NetUserId(id);
+        var via = string.IsNullOrWhiteSpace(body.Actor) ? "panel" : body.Actor.Trim();
+        if (body.Action == "grant")
+        {
+            // A grant makes a row, so the player must exist; one already on the roster needs a tier, so a grant
+            // without one never demotes them.
+            var refusal = await await _tasks.OnMainThread(async () =>
+            {
+                if (await _db.GetPlayerRecordByUserId(user) == null)
+                    return "no player with that user_id";
+
+                return body.Tier == null && await _db.GetMentorAsync(id) is { } row && MentorRows.OnRoster(row)
+                    ? "already on the roster: give a tier to change it"
+                    : null;
+            });
+
+            if (refusal != null)
+            {
+                await context.RespondAsync(refusal, refusal.StartsWith("no player") ? HttpStatusCode.NotFound : HttpStatusCode.Conflict);
+                return;
+            }
+        }
+
         var done = body.Action switch
         {
-            "grant" => await await _tasks.OnMainThread(async () =>
-            {
-                await _mentors.GrantAsync(user, tier, null, MentorRows.SourcePanel);
-                return true;
-            }),
-            "revoke" => await await _tasks.OnMainThread(() => _mentors.RevokeAsync(user, null, Actor(body.Actor, body.Reason!))),
-            "tier" => await await _tasks.OnMainThread(() => _mentors.SetTierAsync(user, tier, null)),
-            _ => await await _tasks.OnMainThread(async () => await _mentors.RestoreAsync(user, null) != null),
+            "grant" => await await _tasks.OnMainThread(() => _mentors.GrantAsync(user, tier, null, MentorRows.SourcePanel, via: via)),
+            "revoke" => await await _tasks.OnMainThread(() => _mentors.RevokeAsync(user, null, body.Reason!.Trim(), via)),
+            "tier" => await await _tasks.OnMainThread(() => _mentors.SetTierAsync(user, tier, null, via)),
+            _ => await await _tasks.OnMainThread(async () => await _mentors.RestoreAsync(user, null, via) != null),
         };
 
         if (!done)
@@ -144,7 +164,7 @@ public sealed class SymphonyMentorsSystem : EntitySystem
             return;
         }
 
-        Log.Info($"{body.Actor ?? "The panel"} made a mentor change: {body.Action} {id}");
+        Log.Info($"{via} made a mentor change: {body.Action} {id}");
         await context.RespondJsonAsync(new ChangeResponse { SymphonyModule = SharedSymphony.ModuleVersion, Done = true });
     }
 
@@ -198,8 +218,9 @@ public sealed class SymphonyMentorsSystem : EntitySystem
         }
 
         var approve = body.Decision == "approve";
+        var via = string.IsNullOrWhiteSpace(body.Actor) ? "panel" : body.Actor.Trim();
         var problem = await await _tasks.OnMainThread(() =>
-            _applications.ReviewAsync(id, approve, body.Reason ?? "", body.ReapplyDays ?? 0, null));
+            _applications.ReviewAsync(id, approve, body.Reason ?? "", body.ReapplyDays ?? 0, null, staff: true, via));
 
         if (problem != null)
         {
@@ -207,7 +228,7 @@ public sealed class SymphonyMentorsSystem : EntitySystem
             return;
         }
 
-        Log.Info($"{body.Actor ?? "The panel"} {(approve ? "approved" : "denied")} mentor application #{id}");
+        Log.Info($"{via} {(approve ? "approved" : "denied")} mentor application #{id}");
         await context.RespondJsonAsync(new ChangeResponse { SymphonyModule = SharedSymphony.ModuleVersion, Done = true });
     }
 
@@ -255,11 +276,6 @@ public sealed class SymphonyMentorsSystem : EntitySystem
                 Escalations = r.Row.Escalations,
             }).ToList(),
         });
-    }
-
-    private static string Actor(string? actor, string reason)
-    {
-        return string.IsNullOrWhiteSpace(actor) ? reason : $"{reason} ({actor})";
     }
 
     private static async Task<T?> ReadAsync<T>(IStatusHandlerContext context) where T : class

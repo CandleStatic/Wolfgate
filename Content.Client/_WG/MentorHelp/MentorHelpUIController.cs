@@ -1,3 +1,4 @@
+using System.Linq;
 using Content.Client._WG.Mentors;
 using Content.Client.UserInterface.Controls;
 using Content.Client.UserInterface.Systems.Bwoink;
@@ -7,7 +8,6 @@ using Content.Shared._WG.Mentors;
 using Content.Shared._WG.MentorCritters;
 using Content.Shared._WG.MentorObserve;
 using Content.Client._WG.MentorObserve;
-using System.Linq;
 using Robust.Shared.Prototypes;
 using JetBrains.Annotations;
 using Robust.Client.UserInterface;
@@ -18,6 +18,7 @@ using Robust.Shared.Audio.Systems;
 using Robust.Shared.Configuration;
 using Robust.Shared.Input.Binding;
 using Robust.Shared.Player;
+using Robust.Shared.Utility;
 
 namespace Content.Client._WG.MentorHelp;
 
@@ -41,8 +42,21 @@ public sealed class MentorHelpUIController : UIController,
     private WGClientMentorHelpSystem? _help;
     private WGClientMentorSystem? _mentors;
     private WGClientMentorObserveSystem? _observe;
+
+    /// <summary>The window while it is open.</summary>
     private MentorHelpWindow? _window;
+
+    /// <summary>The window after it was closed, kept so drafts and the selected ticket are there when it opens again.</summary>
+    private MentorHelpWindow? _closedWindow;
+
+    /// <summary>A notice that came while the window was closed, shown once when it opens.</summary>
     private string? _lastNotice;
+
+    /// <summary>
+    /// A question sent from the ahelp and not yet seen in the player's ticket, put back if the server refuses it: the
+    /// text, as the server stores it, and the ticket and its count of that line when it went.
+    /// </summary>
+    private (string Text, string Clean, int? Ticket, int Count)? _fromAHelp;
 
     private MenuButton? GameButton => UIManager.GetActiveUIWidgetOrNull<GameTopMenuBar>()?.MentorHelpButton;
 
@@ -53,6 +67,7 @@ public sealed class MentorHelpUIController : UIController,
         system.OwnReply += OnOwnReply;
         system.QueueAlert += OnQueueAlert;
         system.Notice += OnNotice;
+        system.HandOff += OnHandOff;
 
         CommandBinds.Builder
             .Bind(WGMentorHelpKeys.WGOpenMentorHelp, InputCmdHandler.FromDelegate(_ => Toggle()))
@@ -66,9 +81,13 @@ public sealed class MentorHelpUIController : UIController,
         system.OwnReply -= OnOwnReply;
         system.QueueAlert -= OnQueueAlert;
         system.Notice -= OnNotice;
+        system.HandOff -= OnHandOff;
         _help = null;
         _lastNotice = null;
         _window?.Close();
+        // The systems are rebuilt on reconnect; a kept window belongs to the old session.
+        _closedWindow?.Dispose();
+        _closedWindow = null;
     }
 
     public void OnSystemLoaded(WGClientMentorSystem system)
@@ -129,8 +148,12 @@ public sealed class MentorHelpUIController : UIController,
     /// <summary>Hooks up the menu bar button.</summary>
     public void LoadButton()
     {
-        if (GameButton is { } button)
-            button.OnPressed += ButtonPressed;
+        if (GameButton is not { } button)
+            return;
+
+        // Set here, so the menu bar XAML needs no namespace of ours.
+        button.BoundKey = WGMentorHelpKeys.WGOpenMentorHelp;
+        button.OnPressed += ButtonPressed;
     }
 
     public void UnloadButton()
@@ -156,12 +179,20 @@ public sealed class MentorHelpUIController : UIController,
         if (_help == null)
             return;
 
+        // A closed window is kept, with its drafts and selection, and shown again.
+        if (_window == null && _closedWindow is { Disposed: false } kept)
+        {
+            _window = kept;
+            _closedWindow = null;
+        }
+
         if (_window == null)
         {
-            _window = new MentorHelpWindow();
+            var window = _window = new MentorHelpWindow();
             _window.OnClose += () =>
             {
-                // A notice belongs to the moment it came; it isn't shown again in a later window.
+                // A notice belongs to the moment it came; it isn't shown again when the kept window reopens.
+                _closedWindow = window;
                 _window = null;
                 _lastNotice = null;
             };
@@ -182,9 +213,11 @@ public sealed class MentorHelpUIController : UIController,
             _window.VisitsEnded += takeOutOnly => _observe?.EndVisits(takeOutOnly);
             _window.ReturnPressed += () => _observe?.Return();
             _window.VisitCancelled += ticket => _observe?.Cancel(ticket);
-            if (_lastNotice != null)
-                _window.ShowNotice(_lastNotice);
         }
+
+        // A notice that came while it was closed is shown once; an older one isn't left on a kept window.
+        _window.ShowNotice(_lastNotice ?? string.Empty);
+        _lastNotice = null;
 
         _window.OpenCentered();
         GameButton?.StyleClasses.Remove(MenuButton.StyleClassRedTopButton);
@@ -199,12 +232,37 @@ public sealed class MentorHelpUIController : UIController,
         _cfg.SaveToFile();
     }
 
-    /// <summary>Opens the window with a how-to question the player had typed into the ahelp.</summary>
-    public void AskFromAHelp(string text)
+    /// <summary>
+    /// Sends a how-to question the player typed into the ahelp as their Mentor Help question, or adds it to the one
+    /// they have open, and opens the window. One too long to send waits in the question box with the reason; one the
+    /// server turns down is put back there. True when it was sent.
+    /// </summary>
+    public bool AskFromAHelp(string text)
     {
         Open();
-        _window?.SetQuestion(text);
-        _window?.ShowNotice(Loc.GetString("wg-mhelp-ahelp-moved"));
+        if (_help == null || _window == null)
+            return false;
+
+        var question = text.Trim();
+        var clean = FormattedMessage.RemoveMarkupPermissive(question).Trim();
+        if (clean.Length == 0)
+            return false;
+
+        if (clean.Length > MentorHelpLimits.MaxLength)
+        {
+            _window.SetQuestion(question);
+            _window.ShowNotice(Loc.GetString("wg-mhelp-ahelp-too-long", ("max", MentorHelpLimits.MaxLength)));
+            return false;
+        }
+
+        _fromAHelp = (question, clean, _help.Own?.Id, CountLine(_help.Own, clean));
+        if (_help.Own is { Status: not MentorTicketStatus.Closed })
+            _help.Post(null, question);
+        else
+            _help.Open(question, null, false);
+
+        _window.ShowNotice(Loc.GetString("wg-mhelp-ahelp-moved"));
+        return true;
     }
 
     private void ButtonPressed(BaseButton.ButtonEventArgs args)
@@ -214,6 +272,11 @@ public sealed class MentorHelpUIController : UIController,
 
     private void Refresh()
     {
+        // The question from the ahelp has arrived once the player's ticket holds one more line of it.
+        if (_fromAHelp is { } sent && _help?.Own is { } own
+            && CountLine(own, sent.Clean) > (own.Id == sent.Ticket ? sent.Count : 0))
+            _fromAHelp = null;
+
         if (_window == null || _help == null)
             return;
 
@@ -270,12 +333,46 @@ public sealed class MentorHelpUIController : UIController,
             button.StyleClasses.Add(MenuButton.StyleClassRedTopButton);
     }
 
+    /// <summary>
+    /// A notice from the server shows in the open window. With it closed it waits for the window and marks the button,
+    /// unless it turns down the question just sent from the ahelp: that opens the window with the question back in it.
+    /// </summary>
     private void OnNotice(string text)
     {
-        _lastNotice = text;
-        if (_window == null)
-            Open();
+        if (_window != null)
+        {
+            _window.ShowNotice(text);
+        }
+        else
+        {
+            _lastNotice = text;
+            if (_fromAHelp != null)
+                Open();
+            else
+                OnAlert();
+        }
 
-        _window?.ShowNotice(text);
+        // A refusal of the question sent from the ahelp: it goes back in the box to edit and send again.
+        if (_fromAHelp is { } refused)
+        {
+            _window?.SetQuestion(refused.Text);
+            _fromAHelp = null;
+        }
+    }
+
+    /// <summary>Staff moved the player's ahelp here: the window opens on it.</summary>
+    private void OnHandOff(string text)
+    {
+        _lastNotice = text;
+        if (_window != null)
+            _window.ShowNotice(text);
+        else
+            Open();
+    }
+
+    /// <summary>How many of the player's own lines in a ticket read exactly this.</summary>
+    private static int CountLine(MentorHelpPlayerTicket? ticket, string text)
+    {
+        return ticket?.Lines.Count(l => l.Own && l.Text == text) ?? 0;
     }
 }

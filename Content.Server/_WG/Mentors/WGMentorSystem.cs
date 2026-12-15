@@ -130,13 +130,24 @@ public sealed partial class WGMentorSystem : EntitySystem
 
     /// <summary>
     /// Puts a player on the roster at a tier, or changes the tier of one already on it. A row left by revocation or
-    /// resignation is reused, keeping its history.
+    /// resignation is reused, keeping its history. Refused while a server ban or mentor ban is in force.
     /// </summary>
-    private async Task GrantCore(NetUserId user, MentorTier tier, NetUserId? actor, string source, bool notify)
+    private async Task<bool> GrantCore(NetUserId user, MentorTier tier, NetUserId? actor, string source, bool notify, string? via)
     {
         var now = DateTime.UtcNow;
         var row = await _db.GetMentorAsync(user.UserId);
+
+        // A suspended or inactive mentor comes back through restore, which keeps their record; a grant would reset it.
+        if (row != null && MentorRows.OnRoster(row) && row.State != MentorRows.StateActive)
+            return false;
+
         var wasActive = row?.State == MentorRows.StateActive;
+        if (wasActive && row!.Tier == MentorRows.TierToDb(tier))
+            return true;
+
+        if (!wasActive && (await BanStateAsync(user)).Banned)
+            return false;
+
         row ??= new WolfgateMentor { UserId = user.UserId };
 
         if (!wasActive)
@@ -145,16 +156,25 @@ public sealed partial class WGMentorSystem : EntitySystem
             row.GrantedBy = actor?.UserId;
             row.Source = source;
             row.LastActiveAt = now;
-            row.PromotedAt = null;
+            // Granted straight past Trainee counts as promoted then.
+            row.PromotedAt = tier == MentorTier.Trainee ? null : now;
+        }
+        else if (MentorRows.TierFromDb(row.Tier) == MentorTier.Trainee && tier != MentorTier.Trainee)
+        {
+            row.PromotedAt = now;
         }
 
         row.State = MentorRows.StateActive;
         row.Tier = MentorRows.TierToDb(tier);
-        MentorRows.AddHistory(row, now, actor?.UserId, wasActive ? $"tier {row.Tier}" : $"granted {row.Tier}");
+        MentorRows.AddHistory(row, now, actor?.UserId, wasActive ? $"tier {row.Tier}" : $"granted {row.Tier}", via: via);
         await _db.SaveMentorAsync(row);
 
+        // An application still waiting is settled by the grant, so nobody approves or denies it later.
+        if (!wasActive)
+            await _db.CloseMentorApplicationsAsync(user.UserId, "approved", actor?.UserId, now);
+
         _adminLog.Add(LogType.WGMentor, LogImpact.Medium,
-            $"Mentor roster: {Who(actor):actor} {(wasActive ? "changed the mentor tier of" : "granted mentor to")} {Who(user):player}: {row.Tier}");
+            $"Mentor roster: {Who(actor, via):actor} {(wasActive ? "changed the mentor tier of" : "granted mentor to")} {Who(user):player}: {row.Tier}");
 
         if (notify)
         {
@@ -164,9 +184,10 @@ public sealed partial class WGMentorSystem : EntitySystem
         }
 
         Commit(user, row);
+        return true;
     }
 
-    private async Task<bool> SetTierCore(NetUserId user, MentorTier tier, NetUserId? actor)
+    private async Task<bool> SetTierCore(NetUserId user, MentorTier tier, NetUserId? actor, string? via)
     {
         var row = await _db.GetMentorAsync(user.UserId);
         if (row == null || !MentorRows.OnRoster(row))
@@ -178,46 +199,53 @@ public sealed partial class WGMentorSystem : EntitySystem
         if (promoted)
             row.PromotedAt = now;
 
-        MentorRows.AddHistory(row, now, actor?.UserId, $"tier {row.Tier}");
+        MentorRows.AddHistory(row, now, actor?.UserId, $"tier {row.Tier}", via: via);
         await _db.SaveMentorAsync(row);
 
         _adminLog.Add(LogType.WGMentor, LogImpact.Medium,
-            $"Mentor roster: {Who(actor):actor} changed the mentor tier of {Who(user):player}: {row.Tier}");
+            $"Mentor roster: {Who(actor, via):actor} changed the mentor tier of {Who(user):player}: {row.Tier}");
 
         Notify(user, Loc.GetString("wg-mentor-tier-changed", ("tier", MentorRows.TierName(tier))));
         Commit(user, row);
         return true;
     }
 
-    private async Task<bool> RevokeCore(NetUserId user, NetUserId? actor, string reason)
+    private async Task<bool> RevokeCore(NetUserId user, NetUserId? actor, string reason, string? via)
     {
         var row = await _db.GetMentorAsync(user.UserId);
         if (row == null || !MentorRows.OnRoster(row))
             return false;
 
         row.State = MentorRows.StateRevoked;
-        MentorRows.AddHistory(row, DateTime.UtcNow, actor?.UserId, "revoked", reason);
+        MentorRows.AddHistory(row, DateTime.UtcNow, actor?.UserId, "revoked", reason, via);
         await _db.SaveMentorAsync(row);
 
-        _adminLog.Add(LogType.WGMentor, LogImpact.Medium, $"Mentor roster: {Who(actor):actor} revoked mentor from {Who(user):player}: {reason}");
+        _adminLog.Add(LogType.WGMentor, LogImpact.Medium, $"Mentor roster: {Who(actor, via):actor} revoked mentor from {Who(user):player}: {reason}");
 
         Notify(user, Loc.GetString("wg-mentor-revoked", ("reason", reason)));
         Commit(user, row);
         return true;
     }
 
-    private async Task<MentorTier?> RestoreCore(NetUserId user, NetUserId? actor)
+    /// <param name="what">The history code: a restore by staff, or the end of the ban behind a suspension.</param>
+    private async Task<MentorTier?> RestoreCore(NetUserId user, NetUserId? actor, string? via,
+        string what = MentorRows.HistoryRestored)
     {
         var row = await _db.GetMentorAsync(user.UserId);
         if (row == null || row.State is not (MentorRows.StateSuspended or MentorRows.StateInactive))
             return null;
 
+        // A ban still in force would only suspend them again at the next check.
+        if ((await BanStateAsync(user)).Banned)
+            return null;
+
         row.State = MentorRows.StateActive;
         row.LastActiveAt = DateTime.UtcNow;
-        MentorRows.AddHistory(row, row.LastActiveAt, actor?.UserId, "restored");
+        MentorRows.AddHistory(row, row.LastActiveAt, actor?.UserId, what, via: via);
         await _db.SaveMentorAsync(row);
 
-        _adminLog.Add(LogType.WGMentor, LogImpact.Medium, $"Mentor roster: {Who(actor):actor} restored mentor to {Who(user):player}");
+        _adminLog.Add(LogType.WGMentor, LogImpact.Medium,
+            $"Mentor roster: {Who(actor, via):actor} restored mentor to {Who(user):player}{(what == MentorRows.HistoryBanEnded ? ": their ban ended" : "")}");
 
         Notify(user, Loc.GetString("wg-mentor-restored"));
         Commit(user, row);
@@ -226,34 +254,36 @@ public sealed partial class WGMentorSystem : EntitySystem
 
     /// <summary>
     /// Puts a player on the roster at a tier, or changes the tier of one already on it. A row left by revocation or
-    /// resignation is reused, keeping its history.
+    /// resignation is reused, keeping its history. False, changing nothing, while a server ban or mentor ban is in
+    /// force, and for a suspended or inactive mentor, who is restored instead.
     /// </summary>
     /// <param name="notify">False when the caller tells the player itself, as an approved application does.</param>
-    public Task GrantAsync(NetUserId user, MentorTier tier, NetUserId? actor, string source, bool notify = true)
+    /// <param name="via">The panel user's name when the panel asked, for the history and the admin log.</param>
+    public Task<bool> GrantAsync(NetUserId user, MentorTier tier, NetUserId? actor, string source, bool notify = true,
+        string? via = null)
     {
-        return Serialized(user, async () =>
-        {
-            await GrantCore(user, tier, actor, source, notify);
-            return true;
-        });
+        return Serialized(user, () => GrantCore(user, tier, actor, source, notify, via));
     }
 
     /// <summary>Changes the tier of a player on the roster. False when they aren't on it.</summary>
-    public Task<bool> SetTierAsync(NetUserId user, MentorTier tier, NetUserId? actor)
+    public Task<bool> SetTierAsync(NetUserId user, MentorTier tier, NetUserId? actor, string? via = null)
     {
-        return Serialized(user, () => SetTierCore(user, tier, actor));
+        return Serialized(user, () => SetTierCore(user, tier, actor, via));
     }
 
     /// <summary>Takes a player off the roster with a reason, keeping the row's history. False when they weren't on it.</summary>
-    public Task<bool> RevokeAsync(NetUserId user, NetUserId? actor, string reason)
+    public Task<bool> RevokeAsync(NetUserId user, NetUserId? actor, string reason, string? via = null)
     {
-        return Serialized(user, () => RevokeCore(user, actor, reason));
+        return Serialized(user, () => RevokeCore(user, actor, reason, via));
     }
 
-    /// <summary>Makes a suspended or inactive mentor active again. Their stored tier, or null when they were neither.</summary>
-    public Task<MentorTier?> RestoreAsync(NetUserId user, NetUserId? actor)
+    /// <summary>
+    /// Makes a suspended or inactive mentor active again. Their stored tier, or null when they were neither or a
+    /// server ban or mentor ban is still in force.
+    /// </summary>
+    public Task<MentorTier?> RestoreAsync(NetUserId user, NetUserId? actor, string? via = null)
     {
-        return Serialized(user, () => RestoreCore(user, actor));
+        return Serialized(user, () => RestoreCore(user, actor, via));
     }
 
     /// <summary>Runs one roster change for a player at a time, from its read to its save.</summary>
@@ -368,6 +398,9 @@ public sealed partial class WGMentorSystem : EntitySystem
         foreach (var session in _players.Sessions)
         {
             SendStatus(session);
+            // Turning mentors on or off changes who answers Mentor Help: claims go, queues are sent again.
+            if (session.Status == SessionStatus.InGame)
+                StatusChanged?.Invoke(session);
         }
 
         BroadcastCount();
@@ -444,17 +477,17 @@ public sealed partial class WGMentorSystem : EntitySystem
 
     /// <summary>
     /// Who a roster log names: the session when they're online, so the entry is attached to that player, else their
-    /// name or id.
+    /// name or id, or the panel user's name when the panel asked.
     /// </summary>
-    private object Who(NetUserId? user)
+    private object Who(NetUserId? user, string? via = null)
     {
-        return user is { } id && _players.TryGetSessionById(id, out var session) ? session : Name(user);
+        return user is { } id && _players.TryGetSessionById(id, out var session) ? session : Name(user, via);
     }
 
-    private string Name(NetUserId? user)
+    private string Name(NetUserId? user, string? via = null)
     {
         if (user == null)
-            return "the server";
+            return via != null ? $"{via} (panel)" : "the server";
 
         return _players.TryGetSessionById(user.Value, out var session) ? session.Name : user.Value.ToString();
     }

@@ -23,20 +23,21 @@ The hooks for the SSymphony panel. It is the one module outside `_WG`: its files
 - Server log: `/symphony/logs?after=<seq>` answers the server's latest log lines (the last 5000, what its console
   prints), each with a sequence number so the panel asks only for what is new. A line repeated straight after itself is
   counted on one entry. Kept in memory by `SymphonyLogBuffer`; the panel's own polls are left out of it.
-- Mentors (`SymphonyMentorsSystem`): the game owns mentor status and the panel mirrors it onto one Discord role
-  (D13). The panel reads `wolfgate_mentor` and `wolfgate_mentor_application` (laid out in the
+- Mentors (contract version 23, `SymphonyMentorsSystem`): the game owns mentor status and the panel mirrors it onto
+  one Discord role (D13). The panel reads `wolfgate_mentor` and `wolfgate_mentor_application` (laid out in the
   [Mentors module](../_WG/Mentors/README.md)) and calls:
 
   | Path | Method | Body or query | Does |
   |---|---|---|---|
   | `/symphony/mentors` | GET | | The roster: `user_id`, `tier`, `state`, `active`, `source`, `granted_at`, `last_active_at`, `promoted_at`, and the tier list. |
-  | `/symphony/mentors` | POST | `{"user_id", "action": "grant\|revoke\|tier\|restore", "tier", "reason", "actor"}` | Changes the roster through the game's rules; a revoke needs a reason. 409 when nothing changed. |
+  | `/symphony/mentors` | POST | `{"user_id", "action": "grant\|revoke\|tier\|restore", "tier", "reason", "actor"}` | Changes the roster through the game's rules; a revoke needs a reason. 409 when nothing changed, as for a grant or restore while a ban is in force, or a grant without a tier to someone already on the roster; 404 for a grant to a user id the server has never seen. |
   | `/symphony/mentors/refresh` | POST | `{"users": [...]}` or no body | Re-reads rows the panel wrote itself, for connected players. |
-  | `/symphony/mentors/application` | POST | `{"id", "decision": "approve\|deny", "reason", "reapply_days", "actor"}` | Reviews a pending application; a denial needs a reason the player sees. |
-  | `/symphony/mentors/leaderboard` | GET | `?period=week\|month\|all` | The ranked leaderboard with escalations and fallbacks. |
+  | `/symphony/mentors/application` | POST | `{"id", "decision": "approve\|deny", "reason", "reapply_days", "actor"}` | Reviews a pending application; a denial needs a reason the player sees (500 characters at most) and `reapply_days` is held to 1 to 365. 409 with the reason as text when it can't. |
+  | `/symphony/mentors/leaderboard` | GET | `?period=week\|month\|all` | The ranked leaderboard of players on the roster, with escalations and fallbacks. |
 
-  The Discord role goes to linked mentors whose row is `active` and comes off everyone else, on the panel's timer and
-  after each change; mentor status stays out of the Discord-role-to-admin sync.
+  `actor` names the panel user: it goes into the row's history (`via`) and the admin log. The Discord role goes to
+  linked mentors whose row is `active` and comes off everyone else, on the panel's timer and after each change;
+  mentor status stays out of the Discord-role-to-admin sync.
 - Log investigation (contract version 22): `GET /symphony/investigate/meta` names every log type and impact and lists
   the investigator's categories with their types, and `POST /symphony/investigate/report` builds one of the
   investigator's reports (Encounter, Timeline, Nearby, Deaths, Ship) for any round, with the admin log ids behind

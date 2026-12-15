@@ -2,6 +2,8 @@ using Content.Shared._WG.MentorCritters;
 using Content.Shared._WG.MentorObserve;
 using Content.Shared._WG.Mentors;
 using Content.Shared.Ghost;
+using Content.Shared.Mind;
+using Content.Shared.Roles;
 using Robust.Server.Player;
 using Robust.Shared.Configuration;
 using Robust.Shared.Player;
@@ -18,6 +20,8 @@ public sealed class WGMentorMarkTagSystem : EntitySystem
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
 
     [Dependency] private WGMentorSystem _mentors = default!;
+    [Dependency] private SharedMindSystem _mind = default!;
+    [Dependency] private SharedRoleSystem _roles = default!;
     [Dependency] private INetConfigurationManager _netCfg = default!;
     [Dependency] private IPlayerManager _players = default!;
     [Dependency] private IGameTiming _timing = default!;
@@ -73,9 +77,11 @@ public sealed class WGMentorMarkTagSystem : EntitySystem
     private void SetMark(EntityUid body, ICommonSession session)
     {
         // Not on ghosts, the watching eye or critters, which are marked by their look (feature plan 4.7).
+        // Not on an antagonist either: the mark would tie that character to a known mentor.
         if (!_mentors.IsOnDuty(session.UserId) || HasComp<GhostComponent>(body)
             || HasComp<WGMentorObserverComponent>(body) || HasComp<WGMentorCritterComponent>(body)
-            || _mentors.GetTier(session.UserId) is not { } tier)
+            || _mentors.GetTier(session.UserId) is not { } tier
+            || _mind.TryGetMind(session, out var mindId, out _) && _roles.MindIsAntagonist(mindId))
         {
             RemComp<WGMentorMarkComponent>(body);
             return;

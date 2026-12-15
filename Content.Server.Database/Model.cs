@@ -2798,7 +2798,7 @@ namespace Content.Server.Database
         /// <summary>Null for system lines.</summary>
         public Guid? SenderUserId { get; set; }
 
-        /// <summary>"player", "mentor", "staff" or "system".</summary>
+        /// <summary>"player", "mentor", "staff", "system", or "note" for a take-over note only responders saw.</summary>
         [Required, MaxLength(16)]
         public string SenderRole { get; set; } = "player";
 

@@ -1,3 +1,4 @@
+using Content.Shared._WG.Mentors;
 using JetBrains.Annotations;
 using Robust.Client.UserInterface.Controllers;
 
@@ -5,7 +6,8 @@ namespace Content.Client._WG.Mentors;
 
 /// <summary>Opens the Mentoring page from the Esc menu and keeps it in step with the server.</summary>
 [UsedImplicitly]
-public sealed class MentoringUIController : UIController, IOnSystemChanged<WGClientMentorPageSystem>
+public sealed class MentoringUIController : UIController, IOnSystemChanged<WGClientMentorPageSystem>,
+    IOnSystemChanged<WGClientMentorSystem>
 {
     private WGClientMentorPageSystem? _system;
     private MentoringWindow? _window;
@@ -21,6 +23,16 @@ public sealed class MentoringUIController : UIController, IOnSystemChanged<WGCli
         system.PageReceived -= OnPage;
         _system = null;
         _window?.Close();
+    }
+
+    public void OnSystemLoaded(WGClientMentorSystem system)
+    {
+        system.StatusChanged += OnStatusChanged;
+    }
+
+    public void OnSystemUnloaded(WGClientMentorSystem system)
+    {
+        system.StatusChanged -= OnStatusChanged;
     }
 
     public void ToggleWindow()
@@ -42,7 +54,14 @@ public sealed class MentoringUIController : UIController, IOnSystemChanged<WGCli
         _system.RequestPage();
     }
 
-    private void OnPage(Content.Shared._WG.Mentors.WGMentorPageStateEvent state)
+    /// <summary>Granted, suspended or restored while the page is open: show the new state.</summary>
+    private void OnStatusChanged()
+    {
+        if (_window != null)
+            _system?.RequestPage();
+    }
+
+    private void OnPage(WGMentorPageStateEvent state)
     {
         _window?.SetState(state);
     }

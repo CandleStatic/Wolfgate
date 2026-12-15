@@ -31,6 +31,9 @@ public sealed class WGClientMentorHelpSystem : EntitySystem
     /// <summary>Raised with a notice from the server.</summary>
     public event Action<string>? Notice;
 
+    /// <summary>Raised with a notice that opens the window: staff moved this player's ahelp to Mentor Help.</summary>
+    public event Action<string>? HandOff;
+
     /// <summary>The canned answers, for responders.</summary>
     public IReadOnlyList<MentorCannedAnswer> Canned { get; private set; } = new List<MentorCannedAnswer>();
 
@@ -57,6 +60,8 @@ public sealed class WGClientMentorHelpSystem : EntitySystem
         SubscribeNetworkEvent<WGMentorHelpPlayerStateEvent>(OnPlayerState);
         SubscribeNetworkEvent<WGMentorHelpSnapshotEvent>(OnSnapshot);
         SubscribeNetworkEvent<WGMentorHelpTicketEvent>(OnTicket);
+        SubscribeNetworkEvent<WGMentorHelpTicketLineEvent>(OnTicketLine);
+        SubscribeNetworkEvent<WGMentorHelpTypingEvent>(OnTyping);
         SubscribeNetworkEvent<WGMentorHelpTicketRemovedEvent>(OnRemoved);
         SubscribeNetworkEvent<WGMentorHelpNoticeEvent>(OnNotice);
         SubscribeNetworkEvent<WGMentorCannedListEvent>(OnCanned);
@@ -155,6 +160,44 @@ public sealed class WGClientMentorHelpSystem : EntitySystem
         Changed?.Invoke();
     }
 
+    /// <summary>One new line in a ticket this client has: the server sends the line alone and the rest of the ticket.</summary>
+    private void OnTicketLine(WGMentorHelpTicketLineEvent ev)
+    {
+        if (_tickets.TryGetValue(ev.Ticket.Id, out var had))
+            ev.Ticket.Lines = had.Lines;
+        else
+            Refresh(); // Out of step with the server: the rest of the conversation comes with the state.
+
+        ev.Ticket.Lines.Add(ev.Line);
+        _tickets[ev.Ticket.Id] = ev.Ticket;
+        // A responder's own question already sounds through OwnReply.
+        if (ev.Alert && !ev.Ticket.Mine && !ev.Line.Own)
+            QueueAlert?.Invoke();
+
+        Changed?.Invoke();
+    }
+
+    private void OnTyping(WGMentorHelpTypingEvent ev)
+    {
+        if (ev.Own)
+        {
+            if (Own is not { } own || own.Id != ev.Id || own.ResponderTyping == ev.ResponderTyping)
+                return;
+
+            own.ResponderTyping = ev.ResponderTyping;
+        }
+        else if (_tickets.TryGetValue(ev.Id, out var ticket))
+        {
+            ticket.Typing = ev.Typing;
+        }
+        else
+        {
+            return;
+        }
+
+        Changed?.Invoke();
+    }
+
     private void OnRemoved(WGMentorHelpTicketRemovedEvent ev)
     {
         if (_tickets.Remove(ev.Id))
@@ -163,6 +206,9 @@ public sealed class WGClientMentorHelpSystem : EntitySystem
 
     private void OnNotice(WGMentorHelpNoticeEvent ev)
     {
-        Notice?.Invoke(ev.Text);
+        if (ev.Open)
+            HandOff?.Invoke(ev.Text);
+        else
+            Notice?.Invoke(ev.Text);
     }
 }

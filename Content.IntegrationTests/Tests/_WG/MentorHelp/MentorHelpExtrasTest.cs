@@ -31,13 +31,21 @@ public sealed class MentorHelpExtrasTest
         Assert.That(await MentorHelpTicketTest.Run(pair, () => mentors.SetTierAsync(trainee.UserId, MentorTier.Trainee, null)));
 
         var title = $"Docking {Guid.NewGuid():N}"[..20];
-        var answer = new MentorCannedAnswer { Title = title, Text = "Open the shuttle console.", GuideEntry = "Shuttles" };
+        var answer = new MentorCannedAnswer { Title = title, Text = "Open the shuttle console.", GuideEntry = "WGMentorHelpGuide" };
         Assert.That(await MentorHelpTicketTest.Run(pair, () => canned.SaveAsync(trainee, answer)), Is.False,
             "A Trainee may not edit canned answers.");
+        Assert.That(await MentorHelpTicketTest.Run(pair, () => canned.SaveAsync(senior, new MentorCannedAnswer
+        {
+            Title = title, Text = "Open the shuttle console.", GuideEntry = "NoSuchGuidebookPage",
+        })), Is.False, "A guidebook page that doesn't exist is refused.");
+        Assert.That(await MentorHelpTicketTest.Run(pair, () => canned.SaveAsync(senior, new MentorCannedAnswer
+        {
+            Id = int.MaxValue, Title = title, Text = "Open the shuttle console.",
+        })), Is.False, "A change to an answer that isn't there is refused.");
         Assert.That(await MentorHelpTicketTest.Run(pair, () => canned.SaveAsync(senior, answer)));
 
         var saved = canned.Answers.Single(a => a.Title == title);
-        Assert.That(saved.GuideEntry, Is.EqualTo("Shuttles"));
+        Assert.That(saved.GuideEntry, Is.EqualTo("WGMentorHelpGuide"));
         Assert.That(await MentorHelpTicketTest.Run(pair, () => canned.DeleteAsync(senior, saved.Id)));
         Assert.That(canned.Answers.Select(a => a.Title), Does.Not.Contain(title));
 

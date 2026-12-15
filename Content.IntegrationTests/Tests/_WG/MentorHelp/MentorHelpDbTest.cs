@@ -128,6 +128,51 @@ public sealed class MentorHelpDbTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>Tickets a stopped server left open are closed, of one server or of any once they are old enough.</summary>
+    [Test]
+    public async Task LeftOpenTicketsAreClosed()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var db = pair.Server.ResolveDependency<IServerDbManager>();
+
+        var player = Guid.NewGuid();
+        var old = new DateTime(2001, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var now = DateTime.UtcNow;
+
+        async Task<int> AddOpen(DateTime opened, int? server)
+        {
+            return await Run(pair, () => db.AddMentorTicketAsync(new WolfgateMentorTicket
+            {
+                PlayerUserId = player,
+                ServerId = server,
+                CharacterName = "Ada Vance",
+                OpenedAt = opened,
+            }));
+        }
+
+        var otherServer = await AddOpen(old, -2);
+        var thisServer = await AddOpen(now.AddMinutes(-5), -1);
+        var running = await AddOpen(now.AddMinutes(-5), -2);
+
+        // This server's tickets from before it started.
+        Assert.That(await Run(pair, () => db.CloseMentorTicketsOpenBeforeAsync(now, -1, now)), Is.EqualTo(1));
+        // Any server's ticket left open for a day.
+        Assert.That(await Run(pair, () => db.CloseMentorTicketsOpenBeforeAsync(now.AddDays(-1), null, now)), Is.GreaterThanOrEqualTo(1));
+
+        var a = await Run(pair, () => db.GetMentorTicketAsync(otherServer));
+        var b = await Run(pair, () => db.GetMentorTicketAsync(thisServer));
+        var c = await Run(pair, () => db.GetMentorTicketAsync(running));
+        Assert.Multiple(() =>
+        {
+            Assert.That(a!.ClosedAt, Is.Not.Null);
+            Assert.That(a.CloseReason, Is.EqualTo("round_end"));
+            Assert.That(b!.ClosedAt, Is.Not.Null);
+            Assert.That(c!.ClosedAt, Is.Null, "Another server's recent ticket is still open there.");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
     [Test]
     public async Task CannedAnswersRoundTrip()
     {

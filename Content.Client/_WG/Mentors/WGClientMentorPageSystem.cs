@@ -1,6 +1,7 @@
 using Content.Shared._WG.Mentors;
 using Robust.Client.UserInterface;
 using Robust.Shared.Configuration;
+using Robust.Shared.Network;
 
 namespace Content.Client._WG.Mentors;
 
@@ -18,7 +19,8 @@ public sealed class WGClientMentorPageSystem : EntitySystem
     public event Action<WGMentorStaffApplicationsEvent>? ApplicationsReceived;
     public event Action<WGMentorStaffTicketsEvent>? TicketsReceived;
     public event Action<WGMentorTranscriptEvent>? TranscriptReceived;
-    public event Action<string>? StaffResult;
+    public event Action<WGMentorStaffHistoryEvent>? HistoryReceived;
+    public event Action<MentorStaffResultKind, string>? StaffResult;
     public event Action<WGMentorBoardEvent>? BoardReceived;
 
     public override void Initialize()
@@ -29,10 +31,18 @@ public sealed class WGClientMentorPageSystem : EntitySystem
         SubscribeNetworkEvent<WGMentorStaffApplicationsEvent>(ev => ApplicationsReceived?.Invoke(ev));
         SubscribeNetworkEvent<WGMentorStaffTicketsEvent>(ev => TicketsReceived?.Invoke(ev));
         SubscribeNetworkEvent<WGMentorTranscriptEvent>(ev => TranscriptReceived?.Invoke(ev));
-        SubscribeNetworkEvent<WGMentorStaffResultEvent>(ev => StaffResult?.Invoke(ev.Message));
+        SubscribeNetworkEvent<WGMentorStaffHistoryEvent>(ev => HistoryReceived?.Invoke(ev));
+        SubscribeNetworkEvent<WGMentorStaffResultEvent>(ev => StaffResult?.Invoke(ev.Kind, ev.Message));
         SubscribeNetworkEvent<WGMentorBoardEvent>(ev => BoardReceived?.Invoke(ev));
         SubscribeNetworkEvent<WGMentorDiscordLinkEvent>(OnDiscordLink);
         SubscribeNetworkEvent<WGMentorEligibleNoticeEvent>(_ => _cfg.SetCVar(MentorCVars.EligibleNoticed, true));
+        SubscribeNetworkEvent<WGMentorReviewSeenEvent>(OnReviewSeen);
+    }
+
+    private void OnReviewSeen(WGMentorReviewSeenEvent ev)
+    {
+        if (ev.Id > _cfg.GetCVar(MentorCVars.ReviewSeen))
+            _cfg.SetCVar(MentorCVars.ReviewSeen, ev.Id);
     }
 
     private void OnDiscordLink(WGMentorDiscordLinkEvent ev)
@@ -65,6 +75,11 @@ public sealed class WGClientMentorPageSystem : EntitySystem
     public void RequestTranscript(int id)
     {
         RaiseNetworkEvent(new WGMentorTranscriptRequestEvent { Id = id });
+    }
+
+    public void RequestHistory(NetUserId user)
+    {
+        RaiseNetworkEvent(new WGMentorStaffRequestEvent { View = MentorStaffView.History, User = user });
     }
 
     public void StaffAction(MentorStaffAction action, string player, MentorTier tier, string text)

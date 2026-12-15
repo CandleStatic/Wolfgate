@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Text.RegularExpressions;
+using Content.Client._WG.AHelpTickets;
 using Content.Shared.Guidebook;
 using Robust.Client.UserInterface.RichText;
 using Robust.Shared.Prototypes;
@@ -13,7 +14,7 @@ namespace Content.Client._WG.MentorHelp;
 /// </summary>
 public static class MentorGuideLinks
 {
-    /// <summary>The tags a ticket line may hold.</summary>
+    /// <summary>The tags a ticket line may hold; the guide link is the staff ticket panel's own.</summary>
     public static readonly Type[] LineTags = { typeof(BoldTag), typeof(WGGuideLinkTag) };
 
     private static readonly Regex Token = new(@"\{guide:([A-Za-z0-9_\-]+)\}");

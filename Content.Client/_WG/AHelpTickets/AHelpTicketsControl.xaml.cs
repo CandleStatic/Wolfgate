@@ -132,6 +132,7 @@ public sealed partial class AHelpTicketsControl : Control
         MacroCancel.OnPressed += _ => ShowMacroConfirm(null);
         GuideButton.OnPressed += _ => OpenGuidePicker();
         SettingButton.OnPressed += _ => OpenSettingPicker();
+        WgInitMentorHelp();
 
         // Case files hold logs, so only staff who may read logs get the column.
         CaseToggle.Visible = _admin.HasFlag(AdminFlags.Logs);
@@ -536,7 +537,7 @@ public sealed partial class AHelpTicketsControl : Control
             case TicketRowData row when _tickets.Tickets.TryGetValue(row.Key, out var ticket):
                 label.Text = RowText(ticket);
                 label.FontColorOverride = RowColor(ticket);
-                button.ToolTip = RowTooltip(ticket);
+                button.ToolTip = WgRowTooltip(RowTooltip(ticket), ticket.Player);
                 break;
         }
     }
@@ -556,7 +557,7 @@ public sealed partial class AHelpTicketsControl : Control
         var assignee = ticket.State == AHelpTicketState.Claimed && ticket.AssigneeName != null ? $" [{ticket.AssigneeName}]" : string.Empty;
         var name = ticket.Character.Length > 0 ? $"{ticket.Character} ({ticket.Username})" : ticket.Username;
 
-        return $"{unread}{NumberText(ticket)} {Loc.GetString("wg-ahelp-tickets-age", ("minutes", minutes))}{notes}{watched}{assignee} · {category}{name}{offline}";
+        return $"{unread}{NumberText(ticket)} {Loc.GetString("wg-ahelp-tickets-age", ("minutes", minutes))}{notes}{watched}{assignee} · {category}{WgMentorMarks(ticket.Player)}{name}{offline}";
     }
 
     /// <summary>Everything a row may cut off, in full.</summary>
@@ -612,6 +613,7 @@ public sealed partial class AHelpTicketsControl : Control
         ReopenButton.ToolTip = Loc.GetString(otherOpen ? "wg-ahelp-tickets-reopen-blocked" : "wg-ahelp-tickets-reopen-tooltip");
         UpdateAssist();
         ExportButton.Disabled = !hasPlayer;
+        SendToMentorHelpButton.Disabled = !hasPlayer;
         Macros.Disabled = !hasPlayer;
         GuideButton.Disabled = !hasPlayer;
         SettingButton.Disabled = !hasPlayer;
@@ -737,6 +739,7 @@ public sealed partial class AHelpTicketsControl : Control
         if (info is not { Connected: true })
             first.Add(Loc.GetString("wg-ahelp-tickets-offline"));
         AddCardLine(string.Join(" · ", first));
+        AddCardLine(WgMentorText(player, " · "));
 
         if (stored != null)
         {
@@ -1071,6 +1074,7 @@ public sealed partial class AHelpTicketsControl : Control
         _tickets.TicketsChanged -= OnTicketsChanged;
         _tickets.CardReceived -= OnCardReceived;
         _adminSystem.PlayerListChanged -= OnPlayersChanged;
+        WgDisposeMentorHelp();
     }
 }
 

@@ -9,6 +9,9 @@ public enum MentorStaffView : byte
     Roster,
     Applications,
     Tickets,
+
+    /// <summary>One roster row's history, for <see cref="WGMentorStaffRequestEvent.User"/>.</summary>
+    History,
 }
 
 /// <summary>Client to server: send a part of the Mentors tab. Tickets are filtered by the search text.</summary>
@@ -17,6 +20,16 @@ public sealed class WGMentorStaffRequestEvent : EntityEventArgs
 {
     public MentorStaffView View;
     public string Search = "";
+    public NetUserId? User;
+}
+
+/// <summary>Limits on a review, checked by the server and shown by the client.</summary>
+public static class MentorReviewRules
+{
+    public const int MaxReasonLength = 500;
+
+    /// <summary>The longest wait staff may set after a denial. Senior Mentors may set up to the server's default.</summary>
+    public const int MaxReapplyDays = 365;
 }
 
 /// <summary>A roster row as staff see it.</summary>
@@ -37,8 +50,51 @@ public sealed class MentorRosterRow
     public int Resolved;
     public int Rated;
     public int Helpful;
-    public List<string> History = new();
     public string Notes = "";
+}
+
+/// <summary>One entry of a roster row's history. <see cref="What"/> is a stored code the client puts into words.</summary>
+[Serializable, NetSerializable]
+public sealed class MentorHistoryLine
+{
+    public DateTime At;
+
+    /// <summary>Who made the change: a username, the panel user's name, or empty for the server.</summary>
+    public string By = "";
+
+    public string What = "";
+    public string? Why;
+}
+
+/// <summary>Server to one client: one roster row's history, newest last.</summary>
+[Serializable, NetSerializable]
+public sealed class WGMentorStaffHistoryEvent : EntityEventArgs
+{
+    public NetUserId User;
+    public List<MentorHistoryLine> Lines = new();
+}
+
+/// <summary>Something in an applicant's record that kept the application from going through at once.</summary>
+public enum MentorConcern : byte
+{
+    MinorNotes,
+
+    /// <summary>Secret notes, of any severity: never told to the player.</summary>
+    SecretNotes,
+
+    /// <summary>A ban inside the window that was pardoned.</summary>
+    PardonedBans,
+
+    RevokedBefore,
+    ResignedWhileSuspended,
+}
+
+/// <summary>A concern and how many there are of it, where a count means something.</summary>
+[Serializable, NetSerializable]
+public sealed class MentorConcernLine
+{
+    public MentorConcern Kind;
+    public int Count;
 }
 
 /// <summary>A pending application as reviewers see it.</summary>
@@ -54,8 +110,16 @@ public sealed class MentorApplicationRow
     /// <summary>The answers, in the form's order, by question id.</summary>
     public Dictionary<string, string> Answers = new();
 
-    /// <summary>Why it wasn't approved at once, one line each; empty when the mode queues every application.</summary>
-    public List<string> Record = new();
+    /// <summary>Why it wasn't approved at once. Sent to staff with Moderator only; note counts only with ViewNotes.</summary>
+    public List<MentorConcernLine> Concerns = new();
+
+    /// <summary>For staff without ViewNotes: the record has notes they can't read.</summary>
+    public bool NotesHidden;
+
+    /// <summary>
+    /// For a Senior Mentor: the record has something only staff may see, so only staff may approve it.
+    /// </summary>
+    public bool NeedsStaff;
 }
 
 /// <summary>A ticket in the staff list.</summary>
@@ -67,7 +131,10 @@ public sealed class MentorTicketRow
     public string Player = "";
     public string Character = "";
     public string Mentor = "";
+
+    /// <summary>How it closed, as stored (<c>resolved</c>, <c>player</c>, ...); empty while open.</summary>
     public string CloseReason = "";
+
     public int? Rating;
 }
 
@@ -139,9 +206,17 @@ public sealed class WGMentorReviewEvent : EntityEventArgs
     public int ReapplyDays;
 }
 
+/// <summary>Where a result belongs: the roster's line or the applications list's.</summary>
+public enum MentorStaffResultKind : byte
+{
+    Roster,
+    Review,
+}
+
 /// <summary>Server to one client: how a staff action or review went.</summary>
 [Serializable, NetSerializable]
 public sealed class WGMentorStaffResultEvent : EntityEventArgs
 {
+    public MentorStaffResultKind Kind;
     public string Message = "";
 }
