@@ -88,22 +88,25 @@ public sealed class MentorHelpUIController : UIController,
     public void OnSystemLoaded(WGClientMentorObserveSystem system)
     {
         _observe = system;
-        system.Changed += OnVisitsChanged;
+        system.Changed += Refresh;
+        system.PromptArrived += OnPromptArrived;
     }
 
     public void OnSystemUnloaded(WGClientMentorObserveSystem system)
     {
-        system.Changed -= OnVisitsChanged;
+        system.Changed -= Refresh;
+        system.PromptArrived -= OnPromptArrived;
         _observe = null;
     }
 
-    /// <summary>A prompt opens the window, so the asker sees it; anything else just refreshes it.</summary>
-    private void OnVisitsChanged()
+    /// <summary>A new request opens the window on the Ask tab with a sound, once; closing it then leaves it closed.</summary>
+    private void OnPromptArrived()
     {
-        if (_observe?.Prompt != null && _window == null)
+        if (_window == null)
             Open();
 
-        Refresh();
+        _window?.ShowAskTab();
+        PlaySound();
     }
 
     /// <summary>The critters this player may join as: Mentors and Seniors on duty, and staff, while critters are on.</summary>
@@ -178,6 +181,7 @@ public sealed class MentorHelpUIController : UIController,
             _window.VisitAnswered += allow => _observe?.Answer(allow);
             _window.VisitsEnded += takeOutOnly => _observe?.EndVisits(takeOutOnly);
             _window.ReturnPressed += () => _observe?.Return();
+            _window.VisitCancelled += ticket => _observe?.Cancel(ticket);
             if (_lastNotice != null)
                 _window.ShowNotice(_lastNotice);
         }
@@ -231,6 +235,8 @@ public sealed class MentorHelpUIController : UIController,
             VisitPrompt = _observe?.Prompt,
             Visits = _observe?.State ?? new WGMentorVisitStateEvent(),
             Critters = Critters(),
+            ReturnKey = _observe?.ReturnKey(),
+            ClockOffset = _help.ClockOffset,
         });
     }
 

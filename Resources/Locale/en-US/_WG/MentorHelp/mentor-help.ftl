@@ -104,6 +104,8 @@ wg-mhelp-canned-delete = Delete
 wg-mhelp-asker-unknown = Unknown character
 wg-mhelp-disabled = Mentor Help is turned off right now.
 wg-mhelp-canned-gone = That canned answer was deleted, so your change wasn't saved.
+
+# DRAFT: added with the Mentor Help window in the staff panel's layout (PR #800), not on the strings page.
 wg-mhelp-reply = Reply
 wg-mhelp-end-confirm = End your question?
 wg-mhelp-closed = This question is closed.
@@ -165,3 +167,11 @@ wg-mhelp-guide-button = Guidebook
 wg-mhelp-canned-insert-tooltip = Put the picked answer in your reply. You can change it before you send.
 wg-mhelp-canned-edit-tooltip = Add, change or delete canned answers.
 wg-mhelp-none-on-duty-form = No Mentors are on duty right now. You can still ask and wait for one, or try the Admin Help.
+
+# DRAFT: from the PR #800 review fixes, not on the strings page.
+wg-mhelp-reply-not-reopened = That question is closed and can't be reopened now. Ask a new one instead.
+wg-mhelp-tag-typing = typing
+wg-mhelp-tag-separator = {" · "}
+wg-mhelp-asker-with-username = { $asker } ({ $username })
+wg-mhelp-ahelp-badge-mark = ({ $badge }){" "}
+wg-mhelp-ahelp-question-mark = ?{" "}

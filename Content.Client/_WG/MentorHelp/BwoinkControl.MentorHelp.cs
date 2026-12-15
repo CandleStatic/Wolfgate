@@ -57,10 +57,10 @@ public sealed partial class BwoinkControl
     private void WgAppendMentorMarks(StringBuilder sb, NetUserId player)
     {
         if (_wgMentors?.Mentors.Contains(player) == true)
-            sb.Append('(').Append(Loc.GetString("wg-mhelp-ahelp-badge")).Append(") ");
+            sb.Append(Loc.GetString("wg-mhelp-ahelp-badge-mark", ("badge", Loc.GetString("wg-mhelp-ahelp-badge"))));
 
         if (WgHasOpenTicket(player))
-            sb.Append("? ");
+            sb.Append(Loc.GetString("wg-mhelp-ahelp-question-mark"));
     }
 
     private bool WgHasOpenTicket(NetUserId player)

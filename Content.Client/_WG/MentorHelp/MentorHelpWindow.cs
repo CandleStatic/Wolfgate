@@ -13,6 +13,7 @@ using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Client.UserInterface.CustomControls;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Timing;
 using Robust.Shared.Utility;
 
 namespace Content.Client._WG.MentorHelp;
@@ -40,6 +41,12 @@ public sealed class MentorHelpWindowState
 
     /// <summary>The critters this mentor may join as, by prototype id and name; empty when they may not.</summary>
     public List<(string Id, string Name)> Critters = new();
+
+    /// <summary>The key bound to Return to body, or null when none is.</summary>
+    public string? ReturnKey;
+
+    /// <summary>How far the server's clock is ahead of this PC's; times from the server are compared with ours plus this.</summary>
+    public TimeSpan ClockOffset;
 }
 
 /// <summary>
@@ -154,6 +161,24 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     private static readonly TimeSpan TypingRenew = TimeSpan.FromSeconds(5);
     private readonly Dictionary<int, string> _drafts = new();
 
+    // Text sent and not yet confirmed: it stays in its box until the server's update shows it arrived, and stays put
+    // if a notice says it was refused.
+    private string? _sentQuestion;
+    private int? _sentQuestionAfter;
+    private string? _sentOwnReply;
+    private int _sentOwnReplyLines;
+    private (int Ticket, string Text, int Lines)? _sentTicketReply;
+    private string? _sentRating;
+    private DateTime _sentAt;
+
+    /// <summary>How soon the same text may be sent again while the first is still unconfirmed.</summary>
+    private static readonly TimeSpan ResendTime = TimeSpan.FromSeconds(3);
+
+    /// <summary>The waiting times in the list are redrawn this often, without an update from the server.</summary>
+    private static readonly TimeSpan ClockRedraw = TimeSpan.FromSeconds(20);
+
+    private DateTime _nextClockRedraw;
+
     // The right: the selected question and what can be done with it.
     private readonly BoxContainer _sideColumn = SideBox();
     private readonly ScrollContainer _side;
@@ -243,11 +268,27 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _tabs.CurrentTab = AskTab;
     }
 
-    /// <summary>Shows a notice from the server under the tabs.</summary>
+    /// <summary>
+    /// Shows a notice from the server under the tabs. A notice is how a refusal arrives, so text waiting for the
+    /// server's word stays in its box for the player to fix or send again.
+    /// </summary>
     public void ShowNotice(string text)
     {
         _notice.Text = text;
         _notice.ToolTip = text.Length > 0 ? text : null;
+        if (text.Length > 0)
+        {
+            _sentQuestion = null;
+            _sentOwnReply = null;
+            _sentTicketReply = null;
+            _sentRating = null;
+        }
+    }
+
+    /// <summary>Brings the asker's tab to the front, as when a Mentor asks to visit.</summary>
+    public void ShowAskTab()
+    {
+        _tabs.CurrentTab = AskTab;
     }
 
     public void SetState(MentorHelpWindowState state)
@@ -256,6 +297,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         if (state.Own != null && state.Own.Id != _state.Own?.Id)
             ShowNotice(string.Empty);
 
+        ConfirmSent(state);
         _state = state;
         _onDuty.Text = Loc.GetString("wg-mhelp-on-duty", ("count", state.MentorsOnDuty));
         _staffMode.Visible = state.Staff;
@@ -655,7 +697,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _report.Visible = own.Answered && !own.Reported;
         _ownActions.Visible = _end.Visible || _ownStaff.Visible || _ownReopen.Visible || _report.Visible;
 
-        var reopenMinutes = own.ReopenUntil is { } until ? (int) Math.Ceiling((until - DateTime.UtcNow).TotalMinutes) : 0;
+        var reopenMinutes = own.ReopenUntil is { } until ? (int) Math.Ceiling((until - ServerNow()).TotalMinutes) : 0;
         _reopenHint.Visible = _ownReopen.Visible;
         _reopenHint.Text = Loc.GetString("wg-mhelp-reopen-hint", ("minutes", Math.Clamp(reopenMinutes, 1, 10)));
         _reopenHint.ToolTip = _reopenHint.Text;
@@ -692,6 +734,12 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         if (selected == null)
             _selected = null;
 
+        // Drafts for questions no longer listed go with them.
+        foreach (var gone in _drafts.Keys.Where(id => _state.Tickets.All(t => t.Id != id)).ToList())
+        {
+            _drafts.Remove(gone);
+        }
+
         var open = selected is { Status: not MentorTicketStatus.Closed };
         var answering = open && !selected!.Mine;
         _pickHint.Visible = selected == null && _state.Tickets.Any();
@@ -715,7 +763,9 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _headerTitle.ToolTip = _headerTitle.Text;
         _headerName.Text = selected.Mine
             ? Loc.GetString("wg-mhelp-queue-mine")
-            : selected.AskerUsername != null ? $"{Asker(selected)} ({selected.AskerUsername})" : Asker(selected);
+            : selected.AskerUsername != null
+                ? Loc.GetString("wg-mhelp-asker-with-username", ("asker", Asker(selected)), ("username", selected.AskerUsername))
+                : Asker(selected);
         _headerName.ToolTip = _headerName.Text;
         _headerTags.Text = QueueTags(selected);
         _headerTags.ToolTip = selected.Crew ? $"{_headerTags.Text}\n{Loc.GetString("wg-mhelp-tag-crew-hint")}" : _headerTags.Text;
@@ -1073,9 +1123,19 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         return ticket.Mine ? Loc.GetString("wg-mhelp-queue-mine") : Asker(ticket);
     }
 
-    private static string QueueTags(MentorHelpTicketView ticket)
+    /// <summary>
+    /// A question's tags, the wait first so it is the last to be clipped. A closed question shows no wait, since its
+    /// waiting is over.
+    /// </summary>
+    private string QueueTags(MentorHelpTicketView ticket)
     {
         var parts = new List<string>();
+        if (ticket.Status != MentorTicketStatus.Closed)
+        {
+            var minutes = Math.Max(0, (int) (ServerNow() - ticket.OpenedAt).TotalMinutes);
+            parts.Add(Loc.GetString("wg-mhelp-waited", ("minutes", minutes)));
+        }
+
         if (ticket.Status == MentorTicketStatus.Closed)
             parts.Add(Loc.GetString("wg-mhelp-tag-closed"));
         else if (ticket.ClaimedByMe)
@@ -1096,11 +1156,15 @@ public sealed partial class MentorHelpWindow : DefaultWindow
             parts.Add(Loc.GetString($"wg-mhelp-topic-{ticket.Topic}"));
 
         if (ticket.Typing.Count > 0)
-            parts.Add("✎");
+            parts.Add(Loc.GetString("wg-mhelp-tag-typing"));
 
-        var minutes = Math.Max(0, (int) (DateTime.UtcNow - ticket.OpenedAt).TotalMinutes);
-        parts.Add(Loc.GetString("wg-mhelp-waited", ("minutes", minutes)));
-        return string.Join(" · ", parts);
+        return string.Join(Loc.GetString("wg-mhelp-tag-separator"), parts);
+    }
+
+    /// <summary>The server's time now, by this PC's clock and the offset the server's updates measured.</summary>
+    private DateTime ServerNow()
+    {
+        return DateTime.UtcNow + _state.ClockOffset;
     }
 
     private static string Asker(MentorHelpTicketView ticket)
@@ -1123,10 +1187,16 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
     #region Input
 
+    /// <summary>Whether this text was just sent and is still waiting for the server, so a second press doesn't send it twice.</summary>
+    private bool JustSent(string? sent, string text)
+    {
+        return sent == text && DateTime.UtcNow - _sentAt < ResendTime;
+    }
+
     private void Ask()
     {
         var text = _question.Text.Trim();
-        if (text.Length == 0)
+        if (text.Length == 0 || JustSent(_sentQuestion, text))
             return;
 
         var topic = _topic.SelectedId >= 0 && _topic.SelectedId < MentorHelpTopics.All.Length
@@ -1134,30 +1204,36 @@ public sealed partial class MentorHelpWindow : DefaultWindow
             : null;
 
         OpenPressed?.Invoke(text, topic, _secret.Pressed);
-        _question.Text = string.Empty;
-        _secret.Pressed = false;
+        _sentQuestion = text;
+        _sentQuestionAfter = _state.Own?.Id;
+        _sentAt = DateTime.UtcNow;
     }
 
     private void ReplyOwn()
     {
         var text = _ownReply.Text.Trim();
-        if (text.Length == 0)
+        if (text.Length == 0 || JustSent(_sentOwnReply, text))
             return;
 
         PostPressed?.Invoke(null, text);
-        _ownReply.Text = string.Empty;
+        _sentOwnReply = text;
+        _sentOwnReplyLines = _state.Own?.Lines.Count(l => l.Own) ?? 0;
+        _sentAt = DateTime.UtcNow;
         _ownTyping = false;
     }
 
     private void ReplyTicket()
     {
         var text = _ticketReply.Text.Trim();
-        if (text.Length == 0 || _selected is not { } id)
+        if (text.Length == 0 || _selected is not { } id
+            || _sentTicketReply is { } sent && sent.Ticket == id && JustSent(sent.Text, text))
+        {
             return;
+        }
 
         PostPressed?.Invoke(id, text);
-        _ticketReply.Text = string.Empty;
-        _drafts.Remove(id);
+        _sentTicketReply = (id, text, SelectedTicket()?.Lines.Count(l => l.Own) ?? 0);
+        _sentAt = DateTime.UtcNow;
         _typingTicket = null;
     }
 
@@ -1165,7 +1241,63 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     {
         var comment = _rateComment.Text.Trim();
         PlayerActionPressed?.Invoke(MentorHelpPlayerAction.Rate, up, comment.Length > 0 ? comment : null);
-        _rateComment.Text = string.Empty;
+        _sentRating = comment;
+    }
+
+    /// <summary>Clears each box whose text the server's update shows arrived: a new question, a new own line, the rating.</summary>
+    private void ConfirmSent(MentorHelpWindowState state)
+    {
+        var own = state.Own;
+        if (_sentQuestion != null && own is { Status: not MentorTicketStatus.Closed } && own.Id != _sentQuestionAfter)
+        {
+            if (_question.Text.Trim() == _sentQuestion)
+            {
+                _question.Text = string.Empty;
+                _secret.Pressed = false;
+            }
+
+            _sentQuestion = null;
+        }
+
+        if (_sentOwnReply != null && own != null && own.Lines.Count(l => l.Own) > _sentOwnReplyLines)
+        {
+            if (_ownReply.Text.Trim() == _sentOwnReply)
+                _ownReply.Text = string.Empty;
+
+            _sentOwnReply = null;
+        }
+
+        if (_sentTicketReply is { } sent && state.Tickets.FirstOrDefault(t => t.Id == sent.Ticket) is { } ticket
+            && ticket.Lines.Count(l => l.Own) > sent.Lines)
+        {
+            if (_selected == sent.Ticket && _ticketReply.Text.Trim() == sent.Text)
+                _ticketReply.Text = string.Empty;
+            else if (_drafts.TryGetValue(sent.Ticket, out var draft) && draft.Trim() == sent.Text)
+                _drafts.Remove(sent.Ticket);
+
+            _sentTicketReply = null;
+        }
+
+        if (_sentRating != null && own is { Rated: true })
+        {
+            if (_rateComment.Text.Trim() == _sentRating)
+                _rateComment.Text = string.Empty;
+
+            _sentRating = null;
+        }
+    }
+
+    /// <summary>Redraws the waiting and reopen times now and then, as the clock moves without any update.</summary>
+    protected override void FrameUpdate(FrameEventArgs args)
+    {
+        base.FrameUpdate(args);
+        var now = DateTime.UtcNow;
+        if (now < _nextClockRedraw)
+            return;
+
+        _nextClockRedraw = now + ClockRedraw;
+        UpdateOwn();
+        UpdateQueue();
     }
 
     private void ActOnSelected(MentorHelpAction action, string? note = null, string? target = null)

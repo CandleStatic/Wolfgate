@@ -147,6 +147,9 @@ public sealed class MentorHelpTicketView
 public sealed class WGMentorHelpPlayerStateEvent : EntityEventArgs
 {
     public MentorHelpPlayerTicket? Ticket;
+
+    /// <summary>The server's clock when sent, so the client can measure its own against it.</summary>
+    public DateTime ServerNow = DateTime.UtcNow;
 }
 
 /// <summary>Server to a responder: every ticket they may see, replacing what they had.</summary>
@@ -160,6 +163,9 @@ public sealed class WGMentorHelpSnapshotEvent : EntityEventArgs
     public bool Staff;
 
     public List<MentorHelpTicketView> Tickets = new();
+
+    /// <summary>The server's clock when sent, so the client can measure its own against it.</summary>
+    public DateTime ServerNow = DateTime.UtcNow;
 }
 
 /// <summary>Server to a responder: one ticket added or changed.</summary>
@@ -167,6 +173,9 @@ public sealed class WGMentorHelpSnapshotEvent : EntityEventArgs
 public sealed class WGMentorHelpTicketEvent : EntityEventArgs
 {
     public MentorHelpTicketView Ticket = new();
+
+    /// <summary>The server's clock when sent, so the client can measure its own against it.</summary>
+    public DateTime ServerNow = DateTime.UtcNow;
 
     /// <summary>A new ticket or a new message, worth a sound.</summary>
     public bool Alert;
