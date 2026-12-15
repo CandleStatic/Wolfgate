@@ -118,10 +118,10 @@ public sealed class WGMentorHelpSystem : EntitySystem
     /// <summary>Every ticket held this round, open and recently closed.</summary>
     public IReadOnlyDictionary<int, MentorTicket> Tickets => _tickets;
 
-    /// <summary>Whether a connected player has a Mentor Help mute (the <c>Mentor:Help</c> role ban).</summary>
+    /// <summary>Whether a connected player has a Mentor Help mute (the <c>Mentor:Help</c> role ban) in force.</summary>
     public bool IsMuted(NetUserId player)
     {
-        return _bans.GetRoleBans(player)?.Contains(MentorBans.HelpRole) == true;
+        return _bans.HasRoleBanInForce(player, MentorBans.HelpRole);
     }
 
     /// <summary>A player's open ticket, or null.</summary>
@@ -1037,6 +1037,8 @@ public sealed class WGMentorHelpSystem : EntitySystem
     {
         if (ev.TicketId is { } id)
             PostAsResponder(args.SenderSession, id, ev.Text);
+        else if (IsMuted(args.SenderSession.UserId))
+            Notice(args.SenderSession.UserId, Loc.GetString("wg-mhelp-muted"));
         else if (!PostAsPlayer(args.SenderSession, ev.Text) && ev.Text.Trim().Length > MaxLength)
             Notice(args.SenderSession.UserId, Loc.GetString("wg-mhelp-too-long", ("max", MaxLength)));
     }

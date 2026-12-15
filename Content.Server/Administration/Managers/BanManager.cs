@@ -285,8 +285,8 @@ public sealed partial class BanManager : IBanManager, IPostInjectInit
         }
 
         // WOLFGATE(Mentors) START: a mentor ban suspends the mentor at once
-        if (target != null && MentorBans.IsRole(role))
-            _systems.GetEntitySystem<WGMentorSystem>().OnMentorRoleBan(target.Value, role, expires, reason);
+        if (target != null && MentorBans.IsRole(role) && _systems.TryGetEntitySystem(out WGMentorSystem? mentors))
+            mentors.OnMentorRoleBan(target.Value, role, expires, reason);
         // WOLFGATE END
     }
 
