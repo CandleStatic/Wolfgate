@@ -24,7 +24,7 @@ Small fixes for hot spots found in live server profiles, kept as narrow hooks in
   heard (melee hits, high-speed thuds). `wg.audio.light_sounds` off plays them the upstream way.
 - Worldgen chunks are freed: upstream keeps one entity in nullspace for every space chunk anyone ever came near
   and never deletes it, 116,000 of them three and a half hours into a live round and the one count that never
-  falls. A chunk that has been unloaded for `wg.worldgen.chunk_free_seconds` (600, 0 to keep them all) and owns no
+  falls. A chunk that has been unloaded for `wg.worldgen.chunk_free_seconds` (180, 0 to keep them all) and owns no
   live debris is deleted. It is made again when someone returns, and lays out its rocks afresh, which an unloaded
   chunk whose debris was collected does anyway.
 - `WGAsteroidCullSystem` stops sending every worldgen rock grid to every player. A player is sent a rock grid once one
@@ -65,7 +65,9 @@ Small fixes for hot spots found in live server profiles, kept as narrow hooks in
   an item pinched inside walls lies still but awake for the rest of the round, solved every tick, and on a rotated hull
   far from the origin it raises move events every tick too. One that has been at rest for
   `wg.physics.jam_sleep_seconds` (5; 0 turns it off) is put to sleep. 1,000 of them cost about 34 ms a tick in a debug
-  build. Space cleanup used to delete most of them until #975 narrowed what it counts as stuck in a wall.
+  build. Space cleanup used to delete most of them until #975 narrowed what it counts as stuck in a wall. Items piled on
+  a console without gravity, or driven into a hull, jitter against each other and never come to rest (feedback 2140),
+  so an item touching something that hasn't got 0.1 m from where it was in 10 seconds sleeps too.
 - Things jammed on a belt sleep (`WGBeltJamSystem`). A belt stops pushing into a wall, but not into a directional
   window on its own tile, so the trash piled there jitters and is never still enough for the above. One a belt hasn't moved 0.25 m in `wg.physics.belt_jam_seconds`
   (10; 0 turns it off) is put to sleep, and tries again a minute later. Switching the belt wakes it at once, as does
@@ -104,6 +106,9 @@ Small fixes for hot spots found in live server profiles, kept as narrow hooks in
 - `WGDeletedRefStateSystem` hand-writes the state of components whose references can outlive what they point at
   (projectiles, deeds, guest access, station grids). A generated state logged an error with a stack trace per deleted
   reference, per send, on the PVS threads. A deleted reference goes out as invalid, and set entries are left out.
+- `WGStaleRefSweepSystem` clears deleted references from components that keep their generated state: step triggers,
+  portal links and timeouts, vehicle riders, slime tamers and latch targets, and energy shield lockouts (which it also
+  removes once they end), once a second; action icons and holders every five seconds.
 - `WGGridDeleteWatchSystem` logs any grid that takes at least 50 ms to delete, by name and entity count.
 - The marked upstream edits skip idle-shuttle thruster work, avoid `Enum.GetValues` and nullable boxing on per-tick
   paths, stop `FlammableSystem` from crashing when igniting queues new fire events, and stop networking a thrown
@@ -373,6 +378,62 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
   resumes on its own beat, without the updates it missed. `wg_flammable_active` is the length of the list, so fire
   that costs more with a short list has some other cause. Change fire stacks through `FlammableSystem`, which keeps it.
 
+### Heavy load, 150+ players (8-9 Dec)
+
+From 24 h of live readings: at 150-165 players the tick held 30/s up to about 750,000 entities and fell to 23-25 past
+800,000, with `PhysicsSystem` rising about 28 ms/s per 100,000 entities. Systems took about 770 ms of every second
+and the game state send about 150, so any burst dropped ticks.
+
+- Ship guns (`WGTurretTraverseSystem`): every ship gun has a traverse component and nearly all of them sit idle, but
+  the update walked them all every tick. It now walks only the guns with an aim point, and a gun leaves the list when it
+  stops following one. About 9 ms/s at 150 players.
+- Encounter hulls go over several ticks. A ship that goes back to simulation, ends its encounter or is thrown away
+  mid-build was deleted with its whole hull in one tick (`LinkedLifecycleGridSystem.UnparentPlayersFromGrid`, now with
+  `wgSpread`). It now leaves its map at once and is emptied under `wg.grid_delete_budget_ms` by
+  `WGGridDeleteSystem.TryQueueDel`, as sold and broken ships already were. The encounter spikes in the hiccup reports
+  reached 60 ms/s; a big hull could stall one tick for hundreds of ms. Tests run with the budget at 0, which deletes at
+  once as before.
+- Light exposure (`ShadekinSystem.GetLightExposure`, behind light sensitivity and Shadekin): a light whose radius
+  can't reach the body is passed over before its occlusion ray, which the ray's own range test then failed anyway.
+  The answer is the same. Light sensitivity cost about 9 ms/s at 155 players.
+- Asteroid rocks of an unloaded chunk wait 5 minutes in the `WGAsteroids` collection queue, not 1. A chunk that
+  loads again before then keeps its rocks; one whose rocks are all gone lays out a new field. With ships coming and
+  going past Caelestinus Central, the live server deleted and respawned up to 17,500 rock grids an hour, nearly all of
+  them through this queue (15,639 in 50 minutes on 9 Dec, 10 of them by grid cleanup).
+- The entity census keeps its list of entities between counts, instead of a new 800,000-entry array each time.
+- The projectile sweep reads the physics speed limit once, not once per round per pass.
+
+### Fewer entities (13 Dec)
+
+At the 12-13 December peak the server held 761,603 entities with 132 players, and its systems' cost follows that count
+more than the players: 837 ms/s at 103 players and 815,000 entities, 737 at 142 players and 690,000. The census gives
+what they are.
+
+- Atmos fix markers, 18,600 (`WGAtmosFixMarkerSystem`): only `fixgridatmos` reads them. One is deleted as its grid
+  enters play and its mode kept in the grid's `WGAtmosFixTilesComponent`, which the command reads as well and which a
+  piece that breaks off or is put back takes along. Maps being edited keep theirs.
+- Planet edges, 18,000: a rim of rock tiles in place of one wall entity a tile (see the Planets README).
+- World chunks, 39,800: an unloaded chunk with no rocks left goes after 3 minutes, not 10.
+- Corruption (`WGCorruptionSystem.Park`): a tile that a ward, scorched ground, a full hull or its Monolith's limit stops
+  leaves the spreader and tries again every 10 s. Each of them was looked at every second. A dying tile leaves it for good.
+- Walked less often, each with the time since its last walk: generators every fifth tick, the damage buzz every fifth,
+  vending machines every third and ore magnets every third. A closed crate machine is no longer redrawn every tick, and
+  a personal shield that is off, down and whole is passed over.
+- A solution whose container is gone is sent quietly (`WGDeletedRefStateSystem`), not with a logged stack trace a send.
+### Ghost loop and station AI windows (12-13 Dec)
+
+- A hull being emptied by `WGGridDeleteSystem` isn't terminating yet, so the mind of a ghost deleted with it put a new
+  ghost back on it, which was deleted in turn. Up to 680 ghosts a second were made this way for 48 minutes; the hull
+  never went, took the whole budget every tick (60 ms/s) and held up every hull queued behind it, over 40,000 entities.
+  Ghosts are now left where they are when a hull goes to the graveyard, `GhostSystem` spawns none there
+  (`IsGraveyard`), and a hull that hasn't shrunk for 30 ticks is deleted whole, with a warning in the log. `MobObserver`
+  among the census's most spawned is the sign of it.
+- Dungeon events (`BluespaceErrorRule`), fragments and operations leave through the same queue. A dungeon of 20,000 to
+  30,000 entities stalled the server for 440 to 660 ms as it went.
+- A station AI's open windows had their camera vision worked out every tick, because
+  `SharedStationAiSystem.OnAiBuiCheck` answers before the every-fifth-tick limit on window range checks. It now keeps to
+  the same ticks. One AI player cost 14 to 25 ms/s.
+
 <!-- WOLFGATE-GENERATED START -->
 <!-- Generated by python Tools/_WG/Ci/modules.py --write. Don't edit by hand. -->
 
@@ -420,6 +481,7 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
 - [`Content.Server/_WG/Performance/StomachSystem.WGDueQueue.cs`](StomachSystem.WGDueQueue.cs)
 - [`Content.Server/_WG/Performance/ThrusterSystem.WGBurn.cs`](ThrusterSystem.WGBurn.cs)
 - [`Content.Server/_WG/Performance/WGAsteroidCullSystem.cs`](WGAsteroidCullSystem.cs)
+- [`Content.Server/_WG/Performance/WGAtmosFixMarkerSystem.cs`](WGAtmosFixMarkerSystem.cs)
 - [`Content.Server/_WG/Performance/WGAtmosGaugeSystem.cs`](WGAtmosGaugeSystem.cs)
 - [`Content.Server/_WG/Performance/WGBeltJamSystem.cs`](WGBeltJamSystem.cs)
 - [`Content.Server/_WG/Performance/WGCrewManifestInvalidationSystem.cs`](WGCrewManifestInvalidationSystem.cs)
@@ -466,6 +528,7 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
 - [`Content.Shared/_WG/Performance/WGLightSound.cs`](../../../Content.Shared/_WG/Performance/WGLightSound.cs)
 - [`Content.Shared/_WG/Performance/WGPerformanceCVars.cs`](../../../Content.Shared/_WG/Performance/WGPerformanceCVars.cs)
 - [`Content.Shared/_WG/Performance/WGRadarCVars.cs`](../../../Content.Shared/_WG/Performance/WGRadarCVars.cs)
+- [`Content.Shared/_WG/Performance/WGStaleRefSweepSystem.cs`](../../../Content.Shared/_WG/Performance/WGStaleRefSweepSystem.cs)
 - [`Content.Shared/_WG/Performance/WGTickBuckets.cs`](../../../Content.Shared/_WG/Performance/WGTickBuckets.cs)
 - [`Content.Shared/_WG/Performance/WGTickSpread.cs`](../../../Content.Shared/_WG/Performance/WGTickSpread.cs)
 
@@ -486,6 +549,7 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGAngularThrustIdleTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGAngularThrustIdleTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGAroundColliderTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGAroundColliderTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGAsteroidCullTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGAsteroidCullTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Performance/WGAtmosFixMarkerTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGAtmosFixMarkerTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGAtmosIdleTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGAtmosIdleTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGAtmosWorkCutTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGAtmosWorkCutTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGBeltJamTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGBeltJamTest.cs)
@@ -499,6 +563,7 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGGridDeleteWatchTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGGridDeleteWatchTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGGridFileReaderTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGGridFileReaderTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGGroundSampleTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGGroundSampleTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Performance/WGHeavyLoadTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGHeavyLoadTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGIdleHelmSleepTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGIdleHelmSleepTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGIgnitionExposeTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGIgnitionExposeTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGIgnitionLitTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGIgnitionLitTest.cs)
@@ -520,6 +585,7 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGRoofDeltaTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGRoofDeltaTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGSharedWalkTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGSharedWalkTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGSpawnItemsPriceCacheTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGSpawnItemsPriceCacheTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Performance/WGStaleRefSweepTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGStaleRefSweepTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGStomachQueueTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGStomachQueueTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGSuitSensorPaceTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGSuitSensorPaceTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Performance/WGThrusterBurnTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Performance/WGThrusterBurnTest.cs)
@@ -574,6 +640,7 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
 - [`Content.IntegrationTests/PoolManager.Cvars.cs`](../../../Content.IntegrationTests/PoolManager.Cvars.cs)
   - test grids have nobody near and expect full-speed atmos
   - purchase tests check the ship the moment they buy it
+  - tests check a removed hull is gone the tick it goes; spread deletion has its own tests
 - [`Content.IntegrationTests/Tests/Gravity/WeightlessStatusTests.cs`](../../../Content.IntegrationTests/Tests/Gravity/WeightlessStatusTests.cs)
   - weightlessness now refreshes half a second after gravity changes
   - batched weightlessness refresh
@@ -597,6 +664,9 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
   - drainTime replaces frameTime
   - the event fan-out and speed refresh only matter when the state changes
 - [`Content.Server/_EinsteinEngines/Silicon/Death/Systems/SiliconChargeDeathSystem.cs`](../../_EinsteinEngines/Silicon/Death/Systems/SiliconChargeDeathSystem.cs): already dead, nothing to redo
+- [`Content.Server/_EinsteinEngines/Silicon/EmitBuzzOnCrit/EmitBuzzWhileDamagedSystem.cs`](../../_EinsteinEngines/Silicon/EmitBuzzOnCrit/EmitBuzzWhileDamagedSystem.cs)
+  - time since the last walk, see Update
+  - every fifth tick, with the time since the last
 - [`Content.Server/_Mono/Claws/ClawsSystem.cs`](../../_Mono/Claws/ClawsSystem.cs): GrowTimer is not networked and the stage did not change
 - [`Content.Server/_Mono/Detection/ThermalSignatureSystem.cs`](../../_Mono/Detection/ThermalSignatureSystem.cs)
   - off the tick other one-second systems run on
@@ -653,6 +723,7 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
   - each heater takes its own tick of the second, not all on one
   - what a fire warms is loose; skipping anchored and stored things skips the trees round a planet's fires
   - each heater takes its own tick
+- [`Content.Server/_NF/CrateMachine/CrateMachineSystem.Animation.cs`](../../_NF/CrateMachine/CrateMachineSystem.Animation.cs): a closed, empty machine was redrawn every tick for good
 - [`Content.Server/_NF/Shipyard/Systems/ShipyardSystem.Consoles.cs`](../../_NF/Shipyard/Systems/ShipyardSystem.Consoles.cs)
   - the hull's file is parsed off the main thread first; the purchase runs again once it is
   - the console shows an appraisal up to 15 s old; the sale itself appraises afresh
@@ -661,13 +732,21 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
   - logged without the appraisal; the console's admin log records the price paid
   - a purchase that waited for its hull takes the one loaded for it the tick before
 - [`Content.Server/_NF/StationEvents/Events/BluespaceErrorRule.cs`](../../_NF/StationEvents/Events/BluespaceErrorRule.cs)
+  - see Ended
   - frontier#4800 extended, appraise at spawn only for the currency injection
   - frontier#4800, skip the end appraisal when nothing uses the value
+  - a dungeon of 20,000 to 30,000 entities stalled the server for half a second, so it goes over several ticks
+- [`Content.Server/_NF/StationEvents/EventSystems/LinkedLifecycleGridSystem.cs`](../../_NF/StationEvents/EventSystems/LinkedLifecycleGridSystem.cs)
+  - wgSpread deletes the hull over several ticks
+  - a spread deletion moves the grid off its map now, so it can't take anyone back
 - [`Content.Server/_Onyx/Body/Systems/OrganHealthSystem.cs`](../../_Onyx/Body/Systems/OrganHealthSystem.cs)
   - the failed-organ scan runs once a second, and at once when an organ fails or a body revives
   - the failed-organ scan runs once a second, not every tick
   - an organ that just failed is handled next tick, not at the next timed scan
 - [`Content.Server/_Onyx/Wounds/WoundBleedingSystem.cs`](../../_Onyx/Wounds/WoundBleedingSystem.cs): clotting deadlines are checked four times a second, not every tick
+- [`Content.Server/_Starlight/Shadekin/ShadekinSystem.cs`](../../_Starlight/Shadekin/ShadekinSystem.cs)
+  - for the range test below
+  - cheap tests first, and no occlusion ray to a light whose radius can't reach
 - [`Content.Server/Administration/Logs/AdminLogManager.Cache.cs`](../../Administration/Logs/AdminLogManager.Cache.cs)
   - forget dropped rounds that left the cache queue
   - a round past the cache cap is searched in the database
@@ -689,6 +768,9 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
   - wizden#41390, cached airtight check
   - wizden#38974, tell the atmos monitor a pipe net is gone
   - wizden#38974, pipe net removal event
+- [`Content.Server/Atmos/EntitySystems/AtmosphereSystem.Commands.cs`](../../Atmos/EntitySystems/AtmosphereSystem.Commands.cs)
+  - a grid in play keeps its markers' modes, not the markers
+  - the mode a marker left behind when the grid entered play
 - [`Content.Server/Atmos/EntitySystems/AtmosphereSystem.cs`](../../Atmos/EntitySystems/AtmosphereSystem.cs)
   - no shared timer
   - an unpaused grid rejoins the cached grid atmosphere list
@@ -776,6 +858,9 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
   - puddles are never in containers
   - a dry drain searches less often
 - [`Content.Server/GameTicking/Rules/GameRuleSystem.Utility.cs`](../../GameTicking/Rules/GameRuleSystem.Utility.cs): wizden#41390, was IsTileAirBlocked
+- [`Content.Server/Ghost/GhostSystem.cs`](../../Ghost/GhostSystem.cs)
+  - see IsValidSpawnPosition
+  - a hull being emptied over several ticks isn't terminating yet, and a ghost put back on it was deleted again without end
 - [`Content.Server/IgnitionSource/IgnitionSourceSystem.cs`](../../IgnitionSource/IgnitionSourceSystem.cs)
   - expose once per atmos step; repeats between steps change nothing
   - walk a copy of the lit list; a fire this starts can light another source
@@ -868,11 +953,15 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
   - ActiveUserInterfaceComponent is the engine's open-UI marker
   - skip the ActiveUserInterfaceComponent slot
 - [`Content.Server/Power/EntitySystems/BatterySystem.cs`](../../Power/EntitySystems/BatterySystem.cs): was -= _updateAccumulator, which zeroed it
+- [`Content.Server/Power/Generator/GeneratorSystem.cs`](../../Power/Generator/GeneratorSystem.cs)
+  - time since the last walk, see Update
+  - every fifth tick, burning the fuel of all five
 - [`Content.Server/Power/Generator/PortableGeneratorSystem.cs`](../../Power/Generator/PortableGeneratorSystem.cs)
   - UI state is pushed at 4 Hz, and only for generators with a viewer
   - ActiveUserInterfaceComponent is the engine's open-UI marker
   - skip the ActiveUserInterfaceComponent slot
 - [`Content.Server/PowerCell/PowerCellSystem.Draw.cs`](../../PowerCell/PowerCellSystem.Draw.cs): every third tick, as finding what's due walks them all and the timer keeps the rate
+- [`Content.Server/Procedural/DungeonJob/DungeonJob.cs`](../../Procedural/DungeonJob/DungeonJob.cs): the event that asked for it ended and deleted the grid
 - [`Content.Server/Procedural/DungeonJob/DungeonJob.PostGenCornerClutter.cs`](../../Procedural/DungeonJob/DungeonJob.PostGenCornerClutter.cs): yield between tiles so a big dungeon never finishes in one tick
 - [`Content.Server/Procedural/DungeonJob/DungeonJob.PostGenCorridorDecalSkirting.cs`](../../Procedural/DungeonJob/DungeonJob.PostGenCorridorDecalSkirting.cs): yield between tiles so a big dungeon never finishes in one tick
 - [`Content.Server/Procedural/DungeonJob/DungeonJob.PostGenDungeonEntrance.cs`](../../Procedural/DungeonJob/DungeonJob.PostGenDungeonEntrance.cs): yield between entrances so a big dungeon never finishes in one tick
@@ -917,6 +1006,9 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
 - [`Content.Server/Storage/EntitySystems/SpawnItemsOnUseSystem.cs`](../../Storage/EntitySystems/SpawnItemsOnUseSystem.cs)
   - reloaded prototypes clear the item prices
   - each item is priced once per prototype instead of spawned and deleted per pricing
+- [`Content.Server/VendingMachines/VendingMachineSystem.cs`](../../VendingMachines/VendingMachineSystem.cs)
+  - time since the last walk, see Update
+  - every third tick, with the time since the last
 - [`Content.Server/Weapons/Ranged/Systems/GunSystem.AutoFire.cs`](../../Weapons/Ranged/Systems/GunSystem.AutoFire.cs)
   - guns mid-burst, filled from OnBurstActivated
   - only visit bursting guns and auto-shoot guns, not every GunComponent
@@ -988,6 +1080,7 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
   - skip the dirty when nothing networked changed
 - [`Content.Shared/_Mono/Fixtures/FixtureDamageDealerSystem.cs`](../../../Content.Shared/_Mono/Fixtures/FixtureDamageDealerSystem.cs): off the tick other one-second systems start on
 - [`Content.Shared/_Mono/ForceParent/ForceParentSystem.cs`](../../../Content.Shared/_Mono/ForceParent/ForceParentSystem.cs): the second call was outside the if and ran on every move
+- [`Content.Shared/_Mono/PersonalShield/SharedPersonalShieldSystem.cs`](../../../Content.Shared/_Mono/PersonalShield/SharedPersonalShieldSystem.cs): one switched off, down and whole has nothing to do, so its stats aren't asked for
 - [`Content.Shared/_Mono/Shipyard/ShipGuestAccessComponent.cs`](../../../Content.Shared/_Mono/Shipyard/ShipGuestAccessComponent.cs)
   - was AutoGenerateComponentState; WGDeletedRefStateSystem sends the sets, whose entries can be deleted first
   - networked by WGDeletedRefStateSystem
@@ -1007,6 +1100,9 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
   - was PartSlotContainerIdPrefix + slotId
   - was OrganSlotContainerIdPrefix + slotId
 - [`Content.Shared/CCVar/CCVars.Atmos.cs`](../../../Content.Shared/CCVar/CCVars.Atmos.cs): fewer thread-pool jobs per pass
+- [`Content.Shared/Chemistry/Components/SolutionManager/ContainedSolutionComponent.cs`](../../../Content.Shared/Chemistry/Components/SolutionManager/ContainedSolutionComponent.cs)
+  - was AutoGenerateComponentState; WGDeletedRefStateSystem sends Container, which can be deleted first
+  - networked by WGDeletedRefStateSystem
 - [`Content.Shared/Chemistry/EntitySystems/SharedSolutionContainerSystem.cs`](../../../Content.Shared/Chemistry/EntitySystems/SharedSolutionContainerSystem.cs)
   - built once a name, not once a lookup
   - was $"solution@{name}"
@@ -1060,10 +1156,12 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
 - [`Content.Shared/Projectiles/ProjectileComponent.cs`](../../../Content.Shared/Projectiles/ProjectileComponent.cs)
   - was AutoGenerateComponentState; WGDeletedRefStateSystem sends the state, since Shooter and Weapon can be deleted first
   - networked by WGDeletedRefStateSystem
+- [`Content.Shared/Silicons/StationAi/SharedStationAiSystem.cs`](../../../Content.Shared/Silicons/StationAi/SharedStationAiSystem.cs): camera vision is worked out only on the tick the player's windows are checked
 - [`Content.Shared/Station/Components/StationDataComponent.cs`](../../../Content.Shared/Station/Components/StationDataComponent.cs)
   - was AutoGenerateComponentState; WGDeletedRefStateSystem sends Grids, whose entries can be deleted first
   - networked by WGDeletedRefStateSystem
 - [`Content.Shared/StationRecords/SharedStationRecordsSystem.cs`](../../../Content.Shared/StationRecords/SharedStationRecordsSystem.cs): a deleted station goes out as invalid, without logging an error on a PVS thread
+- [`Content.Shared/StepTrigger/Components/StepTriggerComponent.cs`](../../../Content.Shared/StepTrigger/Components/StepTriggerComponent.cs): the stale-reference sweep clears deleted entities
 - [`Content.Shared/Storage/EntitySystems/MagnetPickupSystem.cs`](../../../Content.Shared/Storage/EntitySystems/MagnetPickupSystem.cs)
   - a magnet over a pile it can take nothing from looked at the whole pile every second
   - finding what's due walks every magnet; NextScan keeps the rate
@@ -1071,6 +1169,8 @@ the navmesh 12 to 16, and fire up to 15 late in round 467.
   - a magnet that took something from a big pile keeps its one-second scan
 - [`Content.Shared/Storage/EntitySystems/MaterialStorageMagnetPickupSystem.cs`](../../../Content.Shared/Storage/EntitySystems/MaterialStorageMagnetPickupSystem.cs): finding what's due walks every magnet; NextScan keeps the rate
 - [`Content.Shared/Stunnable/SharedStunSystem.cs`](../../../Content.Shared/Stunnable/SharedStunSystem.cs): only viewers of the body need it
+- [`Content.Shared/Teleportation/Components/LinkedEntityComponent.cs`](../../../Content.Shared/Teleportation/Components/LinkedEntityComponent.cs): the stale-reference sweep clears deleted entities
+- [`Content.Shared/Vehicle/Components/VehicleComponent.cs`](../../../Content.Shared/Vehicle/Components/VehicleComponent.cs): the stale-reference sweep clears a deleted rider
 - [`Content.Shared/Weapons/Melee/MeleeSoundSystem.cs`](../../../Content.Shared/Weapons/Melee/MeleeSoundSystem.cs)
   - plays swings and skips unheard hits
   - swings make no sound entity

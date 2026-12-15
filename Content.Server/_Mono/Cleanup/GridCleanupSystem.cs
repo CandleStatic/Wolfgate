@@ -45,6 +45,7 @@ public sealed partial class GridCleanupSystem : BaseCleanupSystem<MapGridCompone
         Subs.CVar(_cfg, MonoCVars.GridCleanupAggressiveTiles, val => _aggressiveTiles = val, true);
         Subs.CVar(_cfg, WGCleanupCVars.OwnedShipDuration, val => _wgOwnedWait = WGDuration(val), true); // WOLFGATE(Cleanup): an owned ship's own wait
         WGSubscribeInterval(WGCleanupCVars.GridInterval); // WOLFGATE(Cleanup): the hard-coded 300 s as a cvar
+        WGInitializeFields(); // WOLFGATE(Cleanup): world chunks' debris is left to its chunk
     }
 
     protected override bool ShouldEntityCleanup(EntityUid uid)
@@ -52,6 +53,9 @@ public sealed partial class GridCleanupSystem : BaseCleanupSystem<MapGridCompone
         var xform = Transform(uid);
         // if we somehow lost it
         if (!TryComp<MapGridComponent>(uid, out var grid) || !TryComp<PhysicsComponent>(uid, out var body))
+            return false;
+
+        if (WGFieldDebris(uid)) // WOLFGATE(Cleanup): a world chunk's asteroid or wreck goes when its chunk unloads
             return false;
 
         var parent = xform.ParentUid;
@@ -64,6 +68,7 @@ public sealed partial class GridCleanupSystem : BaseCleanupSystem<MapGridCompone
         if (HasComp<MapComponent>(uid) // if we're a planetmap ignore
             || HasComp<MapGridComponent>(parent) // do not delete anything on planetmaps either
             || _immuneQuery.HasComp(uid)
+            || WGClaimed(uid) // WOLFGATE(Cleanup): a banner keeps its grid, as the guidebook says
             || _duration == WGNever // WOLFGATE(Cleanup): a wait that never ends
             || !(scale > 0f) // WOLFGATE(Cleanup): no tiles or a negative tile cvar would divide the timer step by zero or run it backwards
             || !state.IgnoreIFF && TryComp<IFFComponent>(uid, out var iff) && (iff.Flags & IFFFlags.HideLabel) == 0 // delete only if IFF off

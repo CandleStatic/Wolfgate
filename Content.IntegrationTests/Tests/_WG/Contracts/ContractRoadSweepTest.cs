@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using Content.IntegrationTests.Tests._WG.Planets;
+using Content.IntegrationTests.Tests._WG.Wolfmed;
 using Content.Server._WG.Contracts;
 using Content.Server._WG.PlanetPois;
 using Content.Server._WG.Planets;
@@ -15,6 +16,7 @@ using Content.Shared._WG.Planets;
 using Content.Shared._WG.Vehicles.Base;
 using Content.Shared.CCVar;
 using Content.Shared.Mind;
+using Content.Shared.Mobs.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
@@ -165,7 +167,8 @@ public sealed class ContractRoadSweepTest
             server.CfgMan.SetCVar(CCVars.NPCEnabled, false);
         });
 
-        var map = await pair.CreateTestMap();
+        // The holder waits at the station through preload and returns there while driving.
+        var map = await WolfmedGameTest.CreateTestMap(pair);
         var layers = new List<EntityUid>();
         EntityUid central = default, board = default, mob = default;
         WGContractHolder holder = default;
@@ -187,6 +190,13 @@ public sealed class ContractRoadSweepTest
 
         var ground = layers[0];
         EntityUid tug = default;
+
+        // A bend can put consecutive points within one another's radius. Move on before the next two-second check.
+        async Task WaitForPoint(WGContract contract, int index)
+        {
+            for (var ticks = 0; ticks < 150 && !contract.Logged.Contains(index); ticks += 5)
+                await pair.RunTicksSync(5);
+        }
 
         // Puts the holder on the world's ground at a point, on foot.
         void Walk(MapCoordinates point)
@@ -254,7 +264,7 @@ public sealed class ContractRoadSweepTest
 
                 Walk(sweep.Points[0]);
             });
-            await pair.RunTicksSync(150);
+            await WaitForPoint(sweep, 0);
 
             // Walked to the first; the waypoint moves on. Driven to the second.
             await server.WaitAssertion(() =>
@@ -265,7 +275,7 @@ public sealed class ContractRoadSweepTest
                     "The waypoint did not move on to the next point.");
                 Drive(sweep.Points[1]);
             });
-            await pair.RunTicksSync(150);
+            await WaitForPoint(sweep, 1);
 
             // Walked to the last, which completes it and lets the ground go.
             await server.WaitAssertion(() =>
@@ -290,7 +300,7 @@ public sealed class ContractRoadSweepTest
                 ambush = Take(contracts, mob, board, "WGContractRoadSweepTestAmbush");
                 Walk(ambush.Points[0]);
             });
-            await pair.RunTicksSync(150);
+            await WaitForPoint(ambush, 0);
             await server.WaitAssertion(() =>
             {
                 Assert.That(ambush.Logged, Is.EquivalentTo(new[] { 0 }));
@@ -308,7 +318,7 @@ public sealed class ContractRoadSweepTest
 
                 Drive(ambush.Points[1]);
             });
-            await pair.RunTicksSync(150);
+            await WaitForPoint(ambush, 1);
             await server.WaitAssertion(() =>
             {
                 Assert.That(ambush.Logged, Is.EquivalentTo(new[] { 0, 1 }));
@@ -334,11 +344,15 @@ public sealed class ContractRoadSweepTest
                 cache = Take(contracts, mob, board, "WGContractRoadSweepTestCache");
                 Walk(cache.Points[0]);
             });
-            await pair.RunTicksSync(150);
+            await WaitForPoint(cache, 0);
             EntityUid crate = default;
             await server.WaitAssertion(() =>
             {
-                Assert.That(cache.Logged, Is.EquivalentTo(new[] { 0 }));
+                var at = xforms.GetMapCoordinates(mob);
+                Assert.That(cache.Logged, Is.EquivalentTo(new[] { 0 }),
+                    $"Walking to the cache sweep's first point did not log it: {cache.Status}, holder " +
+                    $"{(entMan.System<MobStateSystem>().IsAlive(mob) ? "alive" : "down")} on {at.MapId}, " +
+                    $"{Vector2.Distance(at.Position, cache.Points[0].Position):F1} m from the point on {cache.Points[0].MapId}.");
                 Assert.That(cache.Spawned, Has.Count.EqualTo(1), "The point turned up no cache.");
                 crate = cache.Spawned[0];
                 Assert.That(entMan.GetComponent<MetaDataComponent>(crate).EntityPrototype!.ID, Is.EqualTo("WGContractRoadsideCache"));

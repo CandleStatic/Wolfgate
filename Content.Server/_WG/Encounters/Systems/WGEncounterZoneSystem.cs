@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Numerics;
 using Content.Server._Mono.AlertLevel;
+using Content.Server._WG.CombatConsole;
 using Content.Server._WG.Encounters.Components;
 using Content.Server._WG.NpcCrew.Components;
 using Content.Server._WG.NpcCrew.Systems;
@@ -814,6 +815,10 @@ public sealed partial class WGEncounterZoneSystem : EntitySystem
         var query = EntityQueryEnumerator<ProjectileComponent, TransformComponent>();
         while (query.MoveNext(out var uid, out var projectile, out _))
         {
+            // Flares are countermeasures: they do no damage, so launching them is no attack.
+            if (HasComp<WGFlareLauncherComponent>(projectile.Weapon))
+                continue;
+
             _liveShots.Add(uid);
             var shooter = _alerts.IsShipWeapon(projectile.Weapon)
                 ? Transform(projectile.Weapon!.Value).GridUid
@@ -840,8 +845,8 @@ public sealed partial class WGEncounterZoneSystem : EntitySystem
         var reach = ship.AttackRange * ship.AttackRange;
         foreach (var shot in _shots)
         {
-            // The pass gathered the shots; a slice later in it reads where each one is now, or skips it if gone.
-            if (shot.Shooter == ship.Grid || TerminatingOrDeleted(shot.Shot))
+            // The pass gathered the shots; a slice later in it reads where each one is now, or skips it if it or its shooter is gone.
+            if (shot.Shooter == ship.Grid || TerminatingOrDeleted(shot.Shot) || TerminatingOrDeleted(shot.Shooter))
                 continue;
 
             var at = ShotPosition(shot.Shot);
