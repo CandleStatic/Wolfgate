@@ -4,8 +4,10 @@ using Content.IntegrationTests.Tests._WG.MentorHelp;
 using Content.Server._WG.MentorHelp;
 using Content.Server._WG.MentorObserve;
 using Content.Server._WG.Mentors;
+using Content.Server.Atmos.EntitySystems;
 using Content.Shared._WG.MentorObserve;
 using Content.Shared._WG.Mentors;
+using Content.Shared.Atmos;
 using Content.Shared.Damage;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.Mind;
@@ -46,6 +48,26 @@ public sealed class MentorObserveTest
     }
 
     /// <summary>
+    /// A fresh map filled with breathable air at room temperature. The bodies stand in it off any grid; in a bare map
+    /// they'd be in vacuum and start taking damage within seconds, which ends a step-out and refuses the next one.
+    /// </summary>
+    internal static async Task<MapId> BreathableMap(TestPair pair)
+    {
+        var server = pair.Server;
+        var map = MapId.Nullspace;
+        await server.WaitPost(() =>
+        {
+            var uid = server.System<SharedMapSystem>().CreateMap(out map);
+            var air = new GasMixture(Atmospherics.CellVolume) { Temperature = Atmospherics.T20C };
+            air.AdjustMoles(Gas.Oxygen, Atmospherics.OxygenMolesStandard);
+            air.AdjustMoles(Gas.Nitrogen, Atmospherics.NitrogenMolesStandard);
+            server.System<AtmosphereSystem>().SetMapAtmosphere(uid, false, air);
+        });
+
+        return map;
+    }
+
+    /// <summary>
     /// A mentor of the given tier with a body (or a ghost, by <paramref name="mentorPrototype"/>), an asker with a body
     /// and an open ticket the mentor holds, spoiler-safe if <paramref name="secret"/>.
     /// </summary>
@@ -53,8 +75,7 @@ public sealed class MentorObserveTest
         TestPair pair, MentorTier tier, string mentorPrototype = "MobHuman", bool secret = false)
     {
         var server = pair.Server;
-        var map = MapId.Nullspace;
-        await server.WaitPost(() => server.System<SharedMapSystem>().CreateMap(out map));
+        var map = await BreathableMap(pair);
 
         var (mentor, mentorBody) = await Embodied(pair, "mentor", map, mentorPrototype);
         var (asker, askerBody) = await Embodied(pair, "asker", map);

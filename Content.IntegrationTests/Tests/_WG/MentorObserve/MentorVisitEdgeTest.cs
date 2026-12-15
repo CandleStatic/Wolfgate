@@ -65,13 +65,19 @@ public sealed class MentorVisitEdgeTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>
+    /// The body deleted while away: the visit ends first and the mind is taken out of the observer, so the mind system
+    /// handles the body as any player's. In a round that makes a ghost; the test's dummy ticker sits in the pre-round
+    /// lobby, where the mind system makes none, so this checks that the mind isn't left in or owning the observer.
+    /// </summary>
     [Test]
-    public async Task BodyDeletedWhileAwayLeavesAGhost()
+    public async Task BodyDeletedWhileAwayFreesTheMind()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
         var server = pair.Server;
         var entities = server.EntMan;
         var visits = server.System<WGMentorVisitSystem>();
+        var minds = server.System<SharedMindSystem>();
         var (mentor, body, asker, _, ticket) = await MentorObserveTest.Setup(pair, MentorTier.Mentor);
         var observer = await Visit(pair, mentor, asker, ticket);
 
@@ -79,11 +85,15 @@ public sealed class MentorVisitEdgeTest
         await pair.RunTicksSync(5);
         await server.WaitAssertion(() =>
         {
+            Assert.That(minds.TryGetMind(mentor, out _, out var mind));
             Assert.Multiple(() =>
             {
                 Assert.That(visits.VisitOf(mentor.UserId), Is.Null);
-                Assert.That(entities.HasComponent<GhostComponent>(mentor.AttachedEntity),
-                    "With the body gone the mentor is a ghost, not left in the observer.");
+                Assert.That(mentor.AttachedEntity, Is.Not.EqualTo(observer), "Not left in the observer.");
+                Assert.That(mentor.AttachedEntity == null || entities.HasComponent<GhostComponent>(mentor.AttachedEntity),
+                    "Either a ghost or, with no round to ghost into, nothing.");
+                Assert.That(mind!.VisitingEntity, Is.Null);
+                Assert.That(mind.OwnedEntity, Is.Not.EqualTo(observer), "The observer never becomes the mind's body.");
                 Assert.That(entities.Deleted(observer) || entities.IsQueuedForDeletion(observer));
             });
         });
@@ -229,8 +239,7 @@ public sealed class MentorVisitEdgeTest
         var admins = server.ResolveDependency<IAdminManager>();
         var (mentor, _, asker, _, ticket) = await MentorObserveTest.Setup(pair, MentorTier.Mentor);
 
-        var map = MapId.Nullspace;
-        await server.WaitPost(() => server.System<SharedMapSystem>().CreateMap(out map));
+        var map = await MentorObserveTest.BreathableMap(pair);
         var (staff, staffBody) = await MentorObserveTest.Embodied(pair, "staff", map);
         await server.WaitPost(() => admins.PromoteHost(staff));
         await MentorHelpTicketTest.WaitFor(pair, () => admins.HasAdminFlag(staff, AdminFlags.Adminhelp), "Staff never got Adminhelp.");
