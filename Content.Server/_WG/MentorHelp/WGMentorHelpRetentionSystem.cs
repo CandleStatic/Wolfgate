@@ -22,7 +22,7 @@ public sealed class WGMentorHelpRetentionSystem : EntitySystem
     public override void Initialize()
     {
         base.Initialize();
-        SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _ = SweepAsync(null));
+        SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => SweepAsync(null));
         _ = SweepAsync(DateTime.UtcNow);
     }
 
