@@ -66,20 +66,6 @@ public static class MentorGuideLinks
             .ToList();
     }
 
-    /// <summary>Pages whose names contain a search text, for the mentor's link picker.</summary>
-    public static List<GuideEntryPrototype> Search(string search, IPrototypeManager prototypes, int max = 8)
-    {
-        var needle = search.Trim().ToLowerInvariant();
-        if (needle.Length < 2)
-            return new List<GuideEntryPrototype>();
-
-        return prototypes.EnumeratePrototypes<GuideEntryPrototype>()
-            .Where(entry => Loc.GetString(entry.Name).ToLowerInvariant().Contains(needle))
-            .OrderBy(entry => Loc.GetString(entry.Name))
-            .Take(max)
-            .ToList();
-    }
-
     private static int Score(string name, List<string> words)
     {
         var score = 0;

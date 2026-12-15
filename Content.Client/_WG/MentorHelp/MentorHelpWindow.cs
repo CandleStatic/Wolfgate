@@ -2,6 +2,7 @@ using System.Linq;
 using System.Numerics;
 using Content.Client.UserInterface.Controls;
 using Content.Client.UserInterface.Systems.Guidebook;
+using Content.Client._WG.AHelpTickets;
 using Content.Client._WG.Mentors;
 using Content.Client._WG.ShipAdmin;
 using Content.Shared._WG.MentorHelp;
@@ -42,8 +43,9 @@ public sealed class MentorHelpWindowState
 }
 
 /// <summary>
-/// The Mentor Help window: the player's own question (ask, reply, end, rate, reopen), for responders the queue of
-/// open questions with the actions on the selected one, and a settings page.
+/// The Mentor Help window, laid out like the staff ticket panel. The asker's tab has the question as chat bubbles with
+/// its actions in a column on the right. The responder's queue has the questions on the left, grouped and searchable,
+/// the conversation in the middle, and the actions on the selected question in a column on the right.
 /// </summary>
 public sealed partial class MentorHelpWindow : DefaultWindow
 {
@@ -69,16 +71,19 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     /// <summary>How long a confirm button waits for its second press.</summary>
     private static readonly TimeSpan ConfirmTime = TimeSpan.FromSeconds(4);
 
+    private static readonly Color WaitingColor = Color.FromHex("#ffe08a");
+
     private readonly IPrototypeManager _prototypes;
     private readonly IUserInterfaceManager _ui;
 
-    private readonly Label _onDuty = new();
+    private readonly Label _onDuty = new() { StyleClasses = { "LabelSubText" }, HorizontalExpand = true, ClipText = true };
+    private readonly Label _staffMode = new() { StyleClasses = { "LabelSubText" } };
     private readonly TabContainer _tabs = new() { VerticalExpand = true };
-    private readonly Label _notice = new() { FontColorOverride = Color.Khaki };
+    private readonly Label _notice = new() { FontColorOverride = Color.Khaki, ClipText = true, HorizontalExpand = true, MouseFilter = MouseFilterMode.Stop };
     private readonly MentorBoardControl _board = new() { VerticalExpand = true };
     private readonly MentorApplicationsControl _applications = new() { VerticalExpand = true };
 
-    // The player's side.
+    // The asker's tab: the form, then their question as a chat with its actions on the right.
     private readonly BoxContainer _form = Column();
     private readonly Button _newQuestion = new();
     private bool _askAnother;
@@ -88,18 +93,21 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     private readonly BoxContainer _suggestions = Column();
     private readonly BoxContainer _noneOnDuty = Column();
     private readonly BoxContainer _ownBox = Column();
-    private readonly RichTextLabel _ownStatus = new();
-    private readonly BoxContainer _ownLines = Column();
+    private readonly MentorChatView _ownChat = new(readerIsAsker: true);
     private readonly BoxContainer _ownReplyRow = Row();
     private readonly LineEdit _ownReply = new() { HorizontalExpand = true };
-    private readonly WrapContainer _ownActions = Wrap();
-    private readonly ConfirmButton _end = new();
-    private readonly Button _ownStaff = new();
+    private readonly BoxContainer _ownColumn = SideBox();
+    private readonly ScrollContainer _ownSide;
+    private readonly Label _ownTitle = Line();
+    private readonly RichTextLabel _ownStatus = new();
+    private readonly GridContainer _ownActions = Grid(1);
+    private readonly ConfirmButton _end = new() { ClipText = true, HorizontalExpand = true, StyleClasses = { "OpenBoth" } };
+    private readonly Button _ownStaff = new() { ClipText = true, HorizontalExpand = true, StyleClasses = { "OpenBoth" } };
+    private readonly Button _ownReopen = new() { ClipText = true, HorizontalExpand = true, StyleClasses = { "OpenBoth" } };
+    private readonly ConfirmButton _report = new() { ClipText = true, HorizontalExpand = true, StyleClasses = { "OpenBoth" } };
+    private readonly Label _reopenHint = Line(sub: true);
     private readonly BoxContainer _rateBox = Column();
     private readonly LineEdit _rateComment = new() { HorizontalExpand = true };
-    private readonly BoxContainer _reopenBox = Row();
-    private readonly Label _reopenHint = new();
-    private readonly ConfirmButton _report = new();
 
     // The settings page.
     private readonly CheckBox _duty = new();
@@ -107,20 +115,32 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     private readonly CheckBox _crown = new();
     private readonly CheckBox _sound = new();
 
-    // The responder's side.
-    private readonly Label _staffMode = new();
-    private readonly Label _offDuty = new() { FontColorOverride = Color.Gray };
+    // The responder's queue: the list on the left.
+    private readonly RichTextLabel _offDuty = new() { Visible = false };
+    private readonly LineEdit _search = new() { HorizontalExpand = true };
+    private readonly Button _filterMine = Filter("wg-mhelp-filter-mine", "wg-mhelp-filter-mine-tooltip", "OpenRight");
+    private readonly Button _filterWaiting = Filter("wg-mhelp-filter-waiting", "wg-mhelp-filter-waiting-tooltip", "OpenBoth");
+    private readonly Button _filterClosed = Filter("wg-mhelp-filter-closed", "wg-mhelp-filter-closed-tooltip", "OpenLeft");
+    private readonly BoxContainer _queue = Column();
+    private string? _queueKey;
+
+    // The middle: the conversation, the reply box and the tools under it.
+    private readonly RichTextLabel _pickHint = new() { VerticalExpand = true, Margin = new Thickness(8) };
+    private readonly MentorChatView _chat = new(readerIsAsker: false);
+    private readonly RichTextLabel _mineNote = new();
+    private readonly BoxContainer _ticketReplyRow = Row();
+    private readonly LineEdit _ticketReply = new() { HorizontalExpand = true };
     private readonly BoxContainer _tools = Column();
-    private readonly LineEdit _guideSearch = new() { HorizontalExpand = true };
-    private readonly WrapContainer _guideResults = Wrap();
-    private readonly WGShipAdminDropdown _cannedPick = new() { HorizontalExpand = true, MinWidth = 160 };
-    private readonly Button _cannedInsert = new();
-    private readonly Label _cannedNone = new() { HorizontalExpand = true, FontColorOverride = Color.Gray };
-    private readonly Button _cannedEdit = new();
+    private readonly WGShipAdminDropdown _cannedPick = new() { HorizontalExpand = true, MinWidth = 100, StyleClasses = { "OpenRight" } };
+    private readonly Button _cannedInsert = new() { StyleClasses = { "OpenBoth" } };
+    private readonly Label _cannedNone = new() { HorizontalExpand = true, ClipText = true, StyleClasses = { "LabelSubText" } };
+    private readonly Button _guideButton = new() { StyleClasses = { "OpenBoth" } };
+    private readonly Button _cannedEdit = new() { ToggleMode = true, StyleClasses = { "OpenLeft" } };
     private readonly BoxContainer _cannedEditor = Column();
     private readonly LineEdit _cannedTitle = new() { HorizontalExpand = true };
     private readonly LineEdit _cannedText = new() { HorizontalExpand = true };
     private readonly LineEdit _cannedGuide = new() { HorizontalExpand = true };
+    private WGGuidePickerWindow? _guidePicker;
     // The answer picked in the list, and the one the editor saves to (0 for a new answer); both by id.
     private int _cannedSelected;
     private int _cannedEditing;
@@ -128,23 +148,28 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     private bool _ownTyping;
     private int? _typingTicket;
     private readonly Dictionary<int, string> _drafts = new();
-    private readonly BoxContainer _queue = Column();
-    private string? _queueKey;
-    private readonly RichTextLabel _ticketHeader = new();
-    private readonly BoxContainer _ticketLines = Column();
-    private readonly RichTextLabel _mineNote = new();
-    private readonly RichTextLabel _pickHint = new();
-    private readonly WrapContainer _ticketActions = Wrap();
-    private readonly WrapContainer _visitActions = Wrap();
-    private string? _actionsKey;
-    private readonly BoxContainer _takeOverRow = Row();
+
+    // The right: the selected question and what can be done with it.
+    private readonly BoxContainer _sideColumn = SideBox();
+    private readonly ScrollContainer _side;
+    private readonly Label _headerTitle = Line();
+    private readonly Label _headerName = Line();
+    private readonly Label _headerTags = Line(sub: true);
+    private readonly GridContainer _actionGrid = Grid(2);
+    private readonly Button _claim = GridButton("wg-mhelp-claim", "wg-mhelp-claim-tooltip");
+    private readonly Button _unclaim = GridButton("wg-mhelp-unclaim", "wg-mhelp-unclaim-tooltip");
+    private readonly ConfirmButton _resolve = GridConfirm("wg-mhelp-resolve", "wg-mhelp-resolve-confirm", "wg-mhelp-resolve-tooltip");
+    private readonly ConfirmButton _escalate = GridConfirm("wg-mhelp-escalate", "wg-mhelp-escalate-confirm-short", "wg-mhelp-escalate-confirm");
+    private readonly Button _reopen = GridButton("wg-mhelp-reopen", "wg-mhelp-reopen-tooltip");
+    private readonly BoxContainer _handSection = Column();
+    private readonly WGShipAdminDropdown _handTo = new() { HorizontalExpand = true, StyleClasses = { "OpenRight" } };
+    private readonly Button _handToButton = new() { StyleClasses = { "OpenLeft" } };
+    private readonly RichTextLabel _handToNone = new();
+    private readonly BoxContainer _takeSection = Column();
     private readonly LineEdit _note = new() { HorizontalExpand = true };
-    private readonly BoxContainer _transferRow = Row();
-    private readonly WGShipAdminDropdown _handTo = new() { HorizontalExpand = true };
-    private readonly Button _handToButton = new();
-    private readonly Label _handToNone = new() { HorizontalExpand = true, FontColorOverride = Color.Gray };
-    private readonly BoxContainer _ticketReplyRow = Row();
-    private readonly LineEdit _ticketReply = new() { HorizontalExpand = true };
+
+    /// <summary>The question the action column was last set up for, so a confirm press is forgotten on a switch.</summary>
+    private int? _actionsTicket;
 
     private int? _selected;
     private MentorHelpWindowState _state = new();
@@ -153,15 +178,22 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     {
         _prototypes = IoCManager.Resolve<IPrototypeManager>();
         _ui = IoCManager.Resolve<IUserInterfaceManager>();
+        _ownSide = SideColumn(_ownColumn);
+        _side = SideColumn(_sideColumn);
         Title = Loc.GetString("wg-mhelp-window-title");
-        MinSize = new Vector2(640, 520);
-        SetSize = new Vector2(880, 660);
+        MinSize = new Vector2(780, 540);
+        SetSize = new Vector2(980, 680);
+
+        var header = Row();
+        header.AddChild(_onDuty);
+        _staffMode.Text = Loc.GetString("wg-mhelp-mode-staff");
+        header.AddChild(_staffMode);
 
         var root = Column();
         root.Margin = new Thickness(6);
         root.VerticalExpand = true;
         root.HorizontalExpand = true;
-        root.AddChild(_onDuty);
+        root.AddChild(header);
         root.AddChild(_tabs);
         root.AddChild(_notice);
         Contents.AddChild(root);
@@ -176,6 +208,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _tabs.SetTabTitle(BoardTab, Loc.GetString("wg-mentor-board-tab"));
         _tabs.SetTabTitle(ApplicationsTab, Loc.GetString("wg-mentor-tab-applications"));
         _tabs.SetTabTitle(SettingsTab, Loc.GetString("wg-mhelp-settings-tab"));
+        OnClose += () => _guidePicker?.Close();
         _tabs.OnTabChanged += tab =>
         {
             if (tab == BoardTab)
@@ -209,16 +242,18 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     public void ShowNotice(string text)
     {
         _notice.Text = text;
+        _notice.ToolTip = text.Length > 0 ? text : null;
     }
 
     public void SetState(MentorHelpWindowState state)
     {
         // A notice about an earlier question goes once a new one is asked.
         if (state.Own != null && state.Own.Id != _state.Own?.Id)
-            _notice.Text = string.Empty;
+            ShowNotice(string.Empty);
 
         _state = state;
         _onDuty.Text = Loc.GetString("wg-mhelp-on-duty", ("count", state.MentorsOnDuty));
+        _staffMode.Visible = state.Staff;
 
         UpdateOwn();
 
@@ -238,13 +273,13 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
     private Control BuildAsk()
     {
-        var page = Column();
-        page.Margin = new Thickness(4);
-        page.VerticalExpand = true;
+        var main = Column();
+        main.HorizontalExpand = true;
+        main.VerticalExpand = true;
 
         var intro = new RichTextLabel();
         intro.SetMessage(Loc.GetString("wg-mhelp-intro"));
-        page.AddChild(intro);
+        _form.AddChild(intro);
 
         // The form for a new question.
         var topicRow = Row();
@@ -263,11 +298,12 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _form.AddChild(_secret);
 
         var askRow = Row();
+        askRow.SeparationOverride = 0;
         _question.PlaceHolder = Loc.GetString("wg-mhelp-question-placeholder");
         _question.OnTextEntered += _ => Ask();
         _question.OnTextChanged += _ => UpdateSuggestions();
         askRow.AddChild(_question);
-        askRow.AddChild(Button("wg-mhelp-send", Ask));
+        askRow.AddChild(Button("wg-mhelp-send", Ask, "OpenLeft"));
         _form.AddChild(askRow);
         _form.AddChild(_suggestions);
 
@@ -276,7 +312,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _noneOnDuty.AddChild(none);
         _noneOnDuty.AddChild(Button("wg-mhelp-ask-staff", () => AskStaffPressed?.Invoke()));
         _form.AddChild(_noneOnDuty);
-        page.AddChild(_form);
+        main.AddChild(_form);
 
         _newQuestion.Text = Loc.GetString("wg-mhelp-ask-another");
         _newQuestion.HorizontalAlignment = HAlignment.Left;
@@ -285,19 +321,24 @@ public sealed partial class MentorHelpWindow : DefaultWindow
             _askAnother = true;
             UpdateOwn();
         };
-        page.AddChild(_newQuestion);
+        main.AddChild(_newQuestion);
 
-        // The open or just-closed ticket; its conversation takes the rest of the page.
+        // The question itself takes the rest of the page, its reply box right under it.
         _ownBox.VerticalExpand = true;
-        _ownBox.AddChild(_ownStatus);
-        _ownBox.AddChild(Scroll(_ownLines));
-
+        _ownBox.AddChild(_ownChat);
+        _ownReplyRow.SeparationOverride = 0;
         _ownReply.PlaceHolder = Loc.GetString("wg-mhelp-reply-placeholder");
         _ownReply.OnTextEntered += _ => ReplyOwn();
         _ownReply.OnTextChanged += args => SetOwnTyping(args.Text.Length > 0);
         _ownReplyRow.AddChild(_ownReply);
-        _ownReplyRow.AddChild(Button("wg-mhelp-reply", ReplyOwn));
+        _ownReplyRow.AddChild(Button("wg-mhelp-reply", ReplyOwn, "OpenLeft"));
         _ownBox.AddChild(_ownReplyRow);
+        main.AddChild(_ownBox);
+
+        // The column on the right: where the question stands and what the asker can do.
+        _ownColumn.AddChild(Heading("wg-mhelp-section-your-question", top: false));
+        _ownColumn.AddChild(_ownTitle);
+        _ownColumn.AddChild(_ownStatus);
 
         _end.Text = Loc.GetString("wg-mhelp-end");
         _end.ConfirmationText = Loc.GetString("wg-mhelp-end-confirm");
@@ -305,31 +346,41 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _end.OnPressed += _ => PlayerActionPressed?.Invoke(MentorHelpPlayerAction.End, false, null);
         _ownActions.AddChild(_end);
 
-        _report.Text = Loc.GetString("wg-mhelp-report");
-        _report.ConfirmationText = Loc.GetString("wg-mhelp-report-confirm");
-        _report.ResetTime = ConfirmTime;
-        _report.OnPressed += _ => PlayerActionPressed?.Invoke(MentorHelpPlayerAction.Report, false, null);
-        _ownActions.AddChild(_report);
         _ownStaff.Text = Loc.GetString("wg-mhelp-ask-staff");
         _ownStaff.OnPressed += _ => AskStaffPressed?.Invoke();
         _ownActions.AddChild(_ownStaff);
-        _ownBox.AddChild(_ownActions);
 
-        var rateRow = Row();
-        rateRow.AddChild(Button("wg-mhelp-rate-up", () => Rate(true)));
-        rateRow.AddChild(Button("wg-mhelp-rate-down", () => Rate(false)));
+        _ownReopen.Text = Loc.GetString("wg-mhelp-reopen");
+        _ownReopen.OnPressed += _ => PlayerActionPressed?.Invoke(MentorHelpPlayerAction.Reopen, false, null);
+        _ownActions.AddChild(_ownReopen);
+
+        _report.Text = Loc.GetString("wg-mhelp-report");
+        _report.ConfirmationText = Loc.GetString("wg-mhelp-report-confirm-short");
+        _report.ToolTip = Loc.GetString("wg-mhelp-report-confirm");
+        _report.ResetTime = ConfirmTime;
+        _report.OnPressed += _ => PlayerActionPressed?.Invoke(MentorHelpPlayerAction.Report, false, null);
+        _ownActions.AddChild(_report);
+        _ownColumn.AddChild(_ownActions);
+        _ownColumn.AddChild(_reopenHint);
+
+        _rateBox.AddChild(Heading("wg-mhelp-section-rate"));
+        var rate = Grid(2);
+        rate.AddChild(GridButton("wg-mhelp-rate-up", null, () => Rate(true)));
+        rate.AddChild(GridButton("wg-mhelp-rate-down", null, () => Rate(false)));
+        _rateBox.AddChild(rate);
         _rateComment.PlaceHolder = Loc.GetString("wg-mhelp-rate-comment");
-        _rateBox.AddChild(rateRow);
+        _rateComment.ToolTip = Loc.GetString("wg-mhelp-rate-comment");
         _rateBox.AddChild(_rateComment);
-        _ownBox.AddChild(_rateBox);
+        _ownColumn.AddChild(_rateBox);
 
-        _reopenBox.AddChild(Button("wg-mhelp-reopen", () => PlayerActionPressed?.Invoke(MentorHelpPlayerAction.Reopen, false, null)));
-        _reopenBox.AddChild(_reopenHint);
-        _ownBox.AddChild(_reopenBox);
+        _ownColumn.AddChild(BuildVisitBox());
 
-        _ownBox.AddChild(BuildVisitBox());
-        page.AddChild(_ownBox);
-        return page;
+        var page = Row();
+        page.Margin = new Thickness(4);
+        page.VerticalExpand = true;
+        page.AddChild(main);
+        page.AddChild(_ownSide);
+        return Dark(page);
     }
 
     private Control BuildSettings()
@@ -350,136 +401,167 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         page.AddChild(_startOff);
         page.AddChild(_crown);
         page.AddChild(_sound);
-        return page;
+        return Dark(page);
     }
 
     private Control BuildQueue()
     {
-        var page = Column();
-        page.Margin = new Thickness(4);
-        page.VerticalExpand = true;
-
-        _staffMode.Text = Loc.GetString("wg-mhelp-mode-staff");
-        page.AddChild(_staffMode);
-        _offDuty.Text = Loc.GetString("wg-mhelp-off-duty-hint");
-        page.AddChild(_offDuty);
-
-        var split = new SplitContainer
+        // The list on the left: search, filters, then the questions grouped by who has them.
+        var left = Column();
+        left.MinWidth = 190;
+        left.SizeFlagsStretchRatio = 1;
+        _search.PlaceHolder = Loc.GetString("wg-mhelp-queue-search");
+        _search.OnTextChanged += _ => RefreshQueue();
+        left.AddChild(_search);
+        var filters = Row();
+        filters.SeparationOverride = 0;
+        _filterClosed.Pressed = true;
+        foreach (var filter in new[] { _filterMine, _filterWaiting, _filterClosed })
         {
-            Orientation = SplitContainer.SplitOrientation.Horizontal,
-            VerticalExpand = true,
-            HorizontalExpand = true,
-            ResizeMode = SplitContainer.SplitResizeMode.RespectChildrenMinSize,
-        };
+            filter.OnToggled += _ => RefreshQueue();
+            filters.AddChild(filter);
+        }
 
-        var list = Scroll(_queue);
-        list.MinWidth = 180;
-        list.SizeFlagsStretchRatio = 1;
-        split.AddChild(list);
-
-        // The conversation above, everything to act with below; the reader can drag the line between them, and the
-        // lower part scrolls, so neither is ever squeezed to nothing.
-        var detailSplit = new SplitContainer
+        left.AddChild(filters);
+        left.AddChild(new ScrollContainer
         {
-            Orientation = SplitContainer.SplitOrientation.Vertical,
-            HorizontalExpand = true,
             VerticalExpand = true,
-            MinWidth = 320,
-            SizeFlagsStretchRatio = 2.4f,
-        };
+            HScrollEnabled = false,
+            ReserveScrollbarSpace = true,
+            Children = { _queue },
+        });
 
-        var conversation = Column();
-        conversation.VerticalExpand = true;
-        conversation.MinHeight = 120;
-        conversation.SizeFlagsStretchRatio = 1.4f;
+        // The middle: the conversation, the reply box under it, and the tools to answer with.
+        var middle = Column();
+        middle.MinWidth = 300;
+        middle.HorizontalExpand = true;
+        middle.SizeFlagsStretchRatio = 2;
+        middle.Margin = new Thickness(4, 0);
         _pickHint.SetMessage(FormattedMessage.FromUnformatted(Loc.GetString("wg-mhelp-pick-hint")), Color.Gray);
-        conversation.AddChild(_pickHint);
-        conversation.AddChild(_ticketHeader);
-        conversation.AddChild(Scroll(_ticketLines));
-        detailSplit.AddChild(conversation);
-
-        var detail = Column();
-        detail.HorizontalExpand = true;
-        detail.Margin = new Thickness(0, 0, 4, 0);
-        var lower = Scroll(detail);
-        lower.MinHeight = 120;
-        lower.SizeFlagsStretchRatio = 1;
-        detailSplit.AddChild(lower);
-
-        detail.AddChild(_mineNote);
+        middle.AddChild(_pickHint);
+        middle.AddChild(_chat);
         _mineNote.SetMessage(FormattedMessage.FromUnformatted(Loc.GetString("wg-mhelp-mine-note")), Color.Gray);
+        middle.AddChild(_mineNote);
 
-        // The reply box sits right under the conversation it answers.
+        _ticketReplyRow.SeparationOverride = 0;
         _ticketReply.PlaceHolder = Loc.GetString("wg-mhelp-reply-placeholder");
         _ticketReply.OnTextEntered += _ => ReplyTicket();
         _ticketReply.OnTextChanged += args => SetTicketTyping(args.Text.Length > 0);
         _ticketReplyRow.AddChild(_ticketReply);
-        _ticketReplyRow.AddChild(Button("wg-mhelp-reply", ReplyTicket));
-        detail.AddChild(_ticketReplyRow);
+        _ticketReplyRow.AddChild(Button("wg-mhelp-reply", ReplyTicket, "OpenLeft"));
+        middle.AddChild(_ticketReplyRow);
+        middle.AddChild(BuildTools());
 
-        detail.AddChild(_ticketActions);
-        detail.AddChild(_visitActions);
+        // The right: the question, then what can be done with it.
+        _sideColumn.AddChild(Heading("wg-mhelp-section-question", top: false));
+        _sideColumn.AddChild(_headerTitle);
+        _sideColumn.AddChild(_headerName);
+        _sideColumn.AddChild(_headerTags);
 
-        _note.PlaceHolder = Loc.GetString("wg-mhelp-take-over-note");
-        _takeOverRow.AddChild(_note);
-        _takeOverRow.AddChild(Button("wg-mhelp-take-over", () =>
-        {
-            if (SelectedTicket() is { } ticket)
-                Act(ticket, MentorHelpAction.TakeOver, note: _note.Text);
-        }));
-        detail.AddChild(_takeOverRow);
+        _claim.OnPressed += _ => ActOnSelected(MentorHelpAction.Claim);
+        _unclaim.OnPressed += _ => ActOnSelected(MentorHelpAction.Unclaim);
+        // ConfirmButton.OnPressed hides Button.OnPressed: subscribing through this type waits for the confirm.
+        _resolve.OnPressed += _ => ActOnSelected(MentorHelpAction.Resolve);
+        _escalate.OnPressed += _ => ActOnSelected(MentorHelpAction.Escalate);
+        _reopen.OnPressed += _ => ActOnSelected(MentorHelpAction.Reopen);
+        _actionGrid.Margin = new Thickness(0, 4, 0, 0);
+        _actionGrid.AddChild(_claim);
+        _actionGrid.AddChild(_unclaim);
+        _actionGrid.AddChild(_resolve);
+        _actionGrid.AddChild(_escalate);
+        _actionGrid.AddChild(_reopen);
+        _sideColumn.AddChild(_actionGrid);
 
         // Hand it on: a pick of who else may answer it, as the server lists them; nobody to pick says so.
-        _transferRow.AddChild(new Label { Text = Loc.GetString("wg-mhelp-transfer-label") });
-        _transferRow.AddChild(_handTo);
-        _handToNone.Text = Loc.GetString("wg-mhelp-transfer-none");
-        _transferRow.AddChild(_handToNone);
+        _handSection.AddChild(Heading("wg-mhelp-section-hand-over"));
+        var handRow = Row();
+        handRow.SeparationOverride = 0;
+        handRow.AddChild(_handTo);
         _handToButton.Text = Loc.GetString("wg-mhelp-transfer");
         _handToButton.OnPressed += _ =>
         {
-            if (SelectedTicket() is { } ticket && _handTo.ItemCount > 0 && _handTo.SelectedMetadata is string target)
-                Act(ticket, MentorHelpAction.Transfer, target: target);
+            if (_handTo.ItemCount > 0 && _handTo.SelectedMetadata is string target)
+                ActOnSelected(MentorHelpAction.Transfer, target: target);
         };
-        _transferRow.AddChild(_handToButton);
-        detail.AddChild(_transferRow);
+        handRow.AddChild(_handToButton);
+        _handSection.AddChild(handRow);
+        _handToNone.SetMessage(FormattedMessage.FromUnformatted(Loc.GetString("wg-mhelp-transfer-none")), Color.Gray);
+        _handSection.AddChild(_handToNone);
+        _sideColumn.AddChild(_handSection);
 
-        detail.AddChild(BuildTools());
+        _takeSection.AddChild(Heading("wg-mhelp-section-take-over"));
+        var takeRow = Row();
+        takeRow.SeparationOverride = 0;
+        _note.PlaceHolder = Loc.GetString("wg-mhelp-take-over-note");
+        _note.ToolTip = Loc.GetString("wg-mhelp-take-over-note");
+        takeRow.AddChild(_note);
+        takeRow.AddChild(Button("wg-mhelp-take-over", () => ActOnSelected(MentorHelpAction.TakeOver, note: _note.Text), "OpenLeft"));
+        _takeSection.AddChild(takeRow);
+        _sideColumn.AddChild(_takeSection);
 
-        split.AddChild(detailSplit);
+        _sideColumn.AddChild(BuildVisitSection());
+
+        var inner = new SplitContainer
+        {
+            Orientation = SplitContainer.SplitOrientation.Horizontal,
+            ResizeMode = SplitContainer.SplitResizeMode.RespectChildrenMinSize,
+            HorizontalExpand = true,
+            VerticalExpand = true,
+            SizeFlagsStretchRatio = 3,
+        };
+        inner.AddChild(middle);
+        inner.AddChild(_side);
+
+        var split = new SplitContainer
+        {
+            Orientation = SplitContainer.SplitOrientation.Horizontal,
+            ResizeMode = SplitContainer.SplitResizeMode.RespectChildrenMinSize,
+            HorizontalExpand = true,
+            VerticalExpand = true,
+        };
+        split.AddChild(left);
+        split.AddChild(inner);
+
+        var page = Column();
+        page.Margin = new Thickness(4);
+        page.VerticalExpand = true;
+        page.AddChild(_offDuty);
+        _offDuty.SetMessage(FormattedMessage.FromUnformatted(Loc.GetString("wg-mhelp-off-duty-hint")), Color.Gray);
         page.AddChild(split);
-        return page;
+        return Dark(page);
     }
 
-    /// <summary>The responder's tools under a ticket: link a guidebook page, insert or edit a canned answer.</summary>
+    /// <summary>The responder's tools under the reply box: canned answers, a guidebook link, and the answer editor.</summary>
     private Control BuildTools()
     {
-        _guideSearch.PlaceHolder = Loc.GetString("wg-mhelp-guide-link");
-        _guideSearch.OnTextChanged += _ => UpdateGuideResults();
-        _tools.AddChild(_guideSearch);
-        _tools.AddChild(_guideResults);
-
-        var cannedRow = Row();
-        cannedRow.AddChild(new Label { Text = Loc.GetString("wg-mhelp-canned") });
+        var row = Row();
+        row.SeparationOverride = 0;
+        _cannedPick.ToolTip = Loc.GetString("wg-mhelp-canned");
         _cannedPick.OnItemSelected += args =>
         {
             _cannedSelected = args.Id;
             FillCannedEditor();
         };
-        cannedRow.AddChild(_cannedPick);
-        cannedRow.AddChild(_cannedNone);
+        row.AddChild(_cannedPick);
         _cannedNone.Text = Loc.GetString("wg-mhelp-canned-none");
+        row.AddChild(_cannedNone);
         _cannedInsert.Text = Loc.GetString("wg-mhelp-canned-insert");
+        _cannedInsert.ToolTip = Loc.GetString("wg-mhelp-canned-insert-tooltip");
         _cannedInsert.OnPressed += _ => InsertCanned();
-        cannedRow.AddChild(_cannedInsert);
+        row.AddChild(_cannedInsert);
+        _guideButton.Text = Loc.GetString("wg-mhelp-guide-button");
+        _guideButton.ToolTip = Loc.GetString("wg-mhelp-guide-link");
+        _guideButton.OnPressed += _ => OpenGuidePicker();
+        row.AddChild(_guideButton);
         _cannedEdit.Text = Loc.GetString("wg-mhelp-canned-edit");
-        _cannedEdit.ToggleMode = true;
+        _cannedEdit.ToolTip = Loc.GetString("wg-mhelp-canned-edit-tooltip");
         _cannedEdit.OnToggled += args =>
         {
             _cannedEditor.Visible = args.Pressed;
             FillCannedEditor();
         };
-        cannedRow.AddChild(_cannedEdit);
-        _tools.AddChild(cannedRow);
+        row.AddChild(_cannedEdit);
+        _tools.AddChild(row);
 
         _cannedTitle.PlaceHolder = Loc.GetString("wg-mhelp-canned-title");
         _cannedText.PlaceHolder = Loc.GetString("wg-mhelp-canned-text");
@@ -488,19 +570,21 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _cannedEditor.AddChild(_cannedText);
         _cannedEditor.AddChild(_cannedGuide);
         var editRow = Row();
+        editRow.SeparationOverride = 0;
         editRow.AddChild(Button("wg-mhelp-canned-new", () =>
         {
             _cannedEditing = 0;
             _cannedTitle.Text = string.Empty;
             _cannedText.Text = string.Empty;
             _cannedGuide.Text = string.Empty;
-        }));
-        editRow.AddChild(Button("wg-mhelp-canned-save", SaveCanned));
+        }, "OpenRight"));
+        editRow.AddChild(Button("wg-mhelp-canned-save", SaveCanned, "OpenBoth"));
         var delete = new ConfirmButton
         {
             Text = Loc.GetString("wg-mhelp-canned-delete"),
             ConfirmationText = Loc.GetString("wg-mhelp-canned-delete-confirm"),
             ResetTime = ConfirmTime,
+            StyleClasses = { "OpenLeft" },
         };
         delete.OnPressed += _ =>
         {
@@ -510,6 +594,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         editRow.AddChild(delete);
         _cannedEditor.AddChild(editRow);
         _cannedEditor.Visible = false;
+        _cannedEditor.Margin = new Thickness(0, 4, 0, 0);
         _tools.AddChild(_cannedEditor);
 
         return _tools;
@@ -532,35 +617,44 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _newQuestion.Visible = own != null && !open && !_askAnother;
         _noneOnDuty.Visible = _state.MentorsOnDuty == 0;
         _ownBox.Visible = own != null;
+        _ownSide.Visible = own != null;
         if (own == null)
+        {
+            _ownChat.Clear();
             return;
+        }
 
-        _ownStatus.SetMessage(own.Status switch
+        _ownTitle.Text = Loc.GetString("wg-mhelp-header", ("id", own.Id), ("state", StateName(own.Status, own.CloseReason)));
+        _ownTitle.ToolTip = _ownTitle.Text;
+        _ownStatus.SetMessage(FormattedMessage.FromUnformatted(own.Status switch
         {
             MentorTicketStatus.Waiting => Loc.GetString(_state.MentorsOnDuty == 0 ? "wg-mhelp-none-on-duty" : "wg-mhelp-waiting"),
             MentorTicketStatus.Claimed => Loc.GetString("wg-mhelp-claimed"),
             _ when own.CloseReason == MentorCloseReason.Resolved => Loc.GetString("wg-mhelp-resolved"),
             _ => Loc.GetString("wg-mhelp-closed"),
-        });
+        }), Color.Gray);
 
-        FillLines(_ownLines, own.Lines);
-        if (open && own.ResponderTyping)
-            _ownLines.AddChild(new Label { Text = $"✎ {Loc.GetString("wg-mhelp-sender-mentor")}", FontColorOverride = Color.Gray });
+        _ownChat.SetLines(own.Id, own.Lines);
+        _ownChat.SetTyping(open && own.ResponderTyping
+            ? new[] { Loc.GetString("wg-mhelp-sender-mentor") }
+            : Array.Empty<string>());
 
         // A reply to a question closed in the last few minutes reopens it, as in most help desks.
         _ownReplyRow.Visible = open || own.ReopenUntil != null;
         _ownReply.PlaceHolder = Loc.GetString(open ? "wg-mhelp-reply-placeholder" : "wg-mhelp-reply-reopen-placeholder");
-        _end.Visible = open;
-        _rateBox.Visible = !open && own.Answered && !own.Rated;
 
-        _report.Visible = own.Answered && !own.Reported;
-        // Waiting with nobody on duty: the way to Staff stays in reach, not only in the form above.
+        _end.Visible = open;
+        // Waiting with nobody on duty: the way to Staff stays in reach, not only in the form.
         _ownStaff.Visible = own.Status == MentorTicketStatus.Waiting && _state.MentorsOnDuty == 0;
-        _ownActions.Visible = _end.Visible || _report.Visible || _ownStaff.Visible;
+        _ownReopen.Visible = !open && own.ReopenUntil != null;
+        _report.Visible = own.Answered && !own.Reported;
+        _ownActions.Visible = _end.Visible || _ownStaff.Visible || _ownReopen.Visible || _report.Visible;
 
         var reopenMinutes = own.ReopenUntil is { } until ? (int) Math.Ceiling((until - DateTime.UtcNow).TotalMinutes) : 0;
-        _reopenBox.Visible = !open && own.ReopenUntil != null;
+        _reopenHint.Visible = _ownReopen.Visible;
         _reopenHint.Text = Loc.GetString("wg-mhelp-reopen-hint", ("minutes", Math.Clamp(reopenMinutes, 1, 10)));
+        _reopenHint.ToolTip = _reopenHint.Text;
+        _rateBox.Visible = !open && own.Answered && !own.Rated;
         UpdateVisitBox(open);
     }
 
@@ -576,155 +670,197 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _sound.Pressed = _state.Sound;
     }
 
-    private void UpdateQueue()
+    /// <summary>Redraws the list after a search or filter change.</summary>
+    private void RefreshQueue()
     {
-        _staffMode.Visible = _state.Staff;
-        _offDuty.Visible = _state.IsMentor && !_state.Responder;
-        FillCannedList();
-
-        var ordered = _state.Tickets
-            .OrderBy(t => t.Status == MentorTicketStatus.Closed)
-            .ThenBy(t => t.Mine)
-            .ThenByDescending(t => t.Newbie)
-            .ThenBy(t => t.OpenedAt)
-            .ToList();
-
-        FillQueueList(ordered);
-
-        var selected = _selected is { } sel ? ordered.FirstOrDefault(t => t.Id == sel) : null;
-        var open = selected is { Status: not MentorTicketStatus.Closed };
-        var answering = open && !selected!.Mine;
-        _ticketHeader.Visible = selected != null;
-        _mineNote.Visible = selected is { Mine: true };
-        _pickHint.Visible = selected == null && ordered.Count > 0;
-        _ticketReplyRow.Visible = answering;
-        _tools.Visible = answering;
-        _ticketLines.RemoveAllChildren();
-
-        FillActions(selected);
-        if (selected == null)
-            return;
-
-        var header = new FormattedMessage();
-        header.AddText(Asker(selected));
-        if (selected.AskerUsername != null)
-            header.AddText($" ({selected.AskerUsername})");
-
-        if (selected.ClaimedBy != null)
-        {
-            header.PushNewline();
-            header.AddText(Loc.GetString("wg-mhelp-claimed-by", ("mentor", selected.ClaimedBy)));
-        }
-
-        if (selected.Status == MentorTicketStatus.Closed)
-        {
-            header.PushNewline();
-            header.AddText(Loc.GetString("wg-mhelp-queue-closed"));
-        }
-
-        _ticketHeader.SetMessage(header);
-        FillLines(_ticketLines, selected.Lines);
-        if (selected.Typing.Count > 0)
-            _ticketLines.AddChild(new Label { Text = $"✎ {string.Join(", ", selected.Typing)}", FontColorOverride = Color.Gray });
+        _queueKey = null;
+        UpdateQueue();
     }
 
-    /// <summary>The list on the left: two lines per question. Rebuilt only when what it shows changes.</summary>
-    private void FillQueueList(List<MentorHelpTicketView> ordered)
+    private void UpdateQueue()
     {
-        var key = string.Join("|", ordered.Select(t => $"{t.Id}:{t.Id == _selected}:{QueueName(t)}:{QueueTags(t)}"));
+        _offDuty.Visible = _state.IsMentor && !_state.Responder;
+        FillCannedList();
+        FillQueueList();
+
+        var selected = SelectedTicket();
+        if (selected == null)
+            _selected = null;
+
+        var open = selected is { Status: not MentorTicketStatus.Closed };
+        var answering = open && !selected!.Mine;
+        _pickHint.Visible = selected == null && _state.Tickets.Any();
+        _chat.Visible = selected != null;
+        _mineNote.Visible = selected is { Mine: true };
+        _ticketReplyRow.Visible = answering;
+        _tools.Visible = answering;
+        _side.Visible = selected != null;
+
+        if (selected == null)
+        {
+            _chat.Clear();
+            _actionsTicket = null;
+            return;
+        }
+
+        var state = StateName(selected.Status, selected.CloseReason);
+        _headerTitle.Text = selected.ClaimedBy != null && selected.Status != MentorTicketStatus.Closed
+            ? Loc.GetString("wg-mhelp-header-claimed", ("id", selected.Id), ("state", state), ("mentor", selected.ClaimedBy))
+            : Loc.GetString("wg-mhelp-header", ("id", selected.Id), ("state", state));
+        _headerTitle.ToolTip = _headerTitle.Text;
+        _headerName.Text = selected.Mine
+            ? Loc.GetString("wg-mhelp-queue-mine")
+            : selected.AskerUsername != null ? $"{Asker(selected)} ({selected.AskerUsername})" : Asker(selected);
+        _headerName.ToolTip = _headerName.Text;
+        _headerTags.Text = QueueTags(selected);
+        _headerTags.ToolTip = selected.Crew ? $"{_headerTags.Text}\n{Loc.GetString("wg-mhelp-tag-crew-hint")}" : _headerTags.Text;
+
+        _chat.SetLines(selected.Id, selected.Lines);
+        _chat.SetTyping(selected.Typing);
+        FillActions(selected);
+    }
+
+    /// <summary>The list on the left, grouped like the staff ticket panel. Rebuilt only when what it shows changes.</summary>
+    private void FillQueueList()
+    {
+        var search = _search.Text.Trim();
+        var shown = _state.Tickets.Where(t => Matches(t, search)).ToList();
+        var groups = new (string Title, List<MentorHelpTicketView> Tickets)[]
+        {
+            ("wg-mhelp-group-waiting", Sorted(shown.Where(t => !t.Mine && t.Status != MentorTicketStatus.Closed && t.ClaimedBy == null))),
+            ("wg-mhelp-group-yours", Sorted(shown.Where(t => !t.Mine && t.Status != MentorTicketStatus.Closed && t.ClaimedByMe))),
+            ("wg-mhelp-group-claimed", Sorted(shown.Where(t => !t.Mine && t.Status != MentorTicketStatus.Closed && t.ClaimedBy != null && !t.ClaimedByMe))),
+            ("wg-mhelp-group-own", Sorted(shown.Where(t => t.Mine))),
+            ("wg-mhelp-group-closed", shown.Where(t => !t.Mine && t.Status == MentorTicketStatus.Closed).OrderByDescending(t => t.OpenedAt).ToList()),
+        };
+
+        var key = string.Join("|", groups.SelectMany(g => g.Tickets).Select(t => $"{t.Id}:{t.Id == _selected}:{QueueName(t)}:{QueueTags(t)}:{t.Status}"));
         if (key == _queueKey)
             return;
 
         _queueKey = key;
         _queue.RemoveAllChildren();
-        if (ordered.Count == 0)
-            _queue.AddChild(new Label { Text = Loc.GetString("wg-mhelp-queue-empty") });
-
-        foreach (var ticket in ordered)
+        if (shown.Count == 0)
         {
-            // The tooltip has the whole tag line, which the list may cut short.
-            var entry = new ContainerButton
+            _queue.AddChild(new RichTextLabel
             {
-                ToggleMode = true,
-                Pressed = ticket.Id == _selected,
-                HorizontalExpand = true,
-                ToolTip = ticket.Crew
-                    ? $"{QueueTags(ticket)}\n{Loc.GetString("wg-mhelp-tag-crew-hint")}"
-                    : QueueTags(ticket),
-            };
-            entry.AddStyleClass(ContainerButton.StyleClassButton);
+                Margin = new Thickness(4),
+                Text = Loc.GetString(_state.Tickets.Any() ? "wg-mhelp-queue-filtered" : "wg-mhelp-queue-empty"),
+            });
+            return;
+        }
 
-            var text = Column();
-            text.SeparationOverride = 0;
-            text.Margin = new Thickness(4, 2);
-            text.AddChild(new Label { Text = QueueName(ticket), ClipText = true });
-            text.AddChild(new Label { Text = QueueTags(ticket), ClipText = true, FontColorOverride = Color.Gray });
-            entry.AddChild(text);
+        foreach (var (title, tickets) in groups)
+        {
+            if (tickets.Count == 0)
+                continue;
 
-            var id = ticket.Id;
-            entry.OnPressed += _ =>
+            _queue.AddChild(new Label
             {
-                SelectTicket(id);
-                // Rebuild even when it was already selected, so a second click doesn't leave it unhighlighted.
-                _queueKey = null;
-                UpdateQueue();
-            };
-            _queue.AddChild(entry);
+                Text = Loc.GetString("wg-mhelp-group", ("title", Loc.GetString(title)), ("count", tickets.Count)),
+                StyleClasses = { "LabelSubText" },
+                Margin = new Thickness(4, 6, 0, 0),
+                ClipText = true,
+            });
+
+            foreach (var ticket in tickets)
+            {
+                _queue.AddChild(QueueRow(ticket));
+            }
         }
     }
 
-    /// <summary>
-    /// The buttons for the selected ticket. Rebuilt only when the ticket's state or this player's say over it
-    /// changes, so a confirm button keeps waiting for its second press through other updates.
-    /// </summary>
-    private void FillActions(MentorHelpTicketView? ticket)
+    /// <summary>One question in the list: number and asker, then its tags; the tooltip has the tags in full.</summary>
+    private Control QueueRow(MentorHelpTicketView ticket)
     {
-        var key = ticket == null
-            ? string.Empty
-            : $"{ticket.Id}|{ticket.Status}|{ticket.ClaimedBy}|{ticket.ClaimedByMe}|{ticket.Mine}|{ticket.ReopenUntil != null}|{_state.Staff}|{string.Join(",", ticket.HandTo)}|{VisitKey(ticket)}";
-
-        if (key == _actionsKey)
-            return;
-
-        _actionsKey = key;
-        _ticketActions.RemoveAllChildren();
-        _visitActions.RemoveAllChildren();
-        _takeOverRow.Visible = false;
-        _transferRow.Visible = false;
-        _ticketActions.Visible = false;
-        _visitActions.Visible = false;
-
-        if (ticket == null || ticket.Mine)
-            return;
-
-        if (ticket.Status == MentorTicketStatus.Closed)
+        var entry = new ContainerButton
         {
-            if (ticket.ReopenUntil != null)
-                _ticketActions.AddChild(Button("wg-mhelp-reopen", () => Act(ticket, MentorHelpAction.Reopen)));
+            ToggleMode = true,
+            Pressed = ticket.Id == _selected,
+            HorizontalExpand = true,
+            ToolTip = ticket.Crew
+                ? $"{QueueTags(ticket)}\n{Loc.GetString("wg-mhelp-tag-crew-hint")}"
+                : QueueTags(ticket),
+        };
+        entry.AddStyleClass(ListContainer.StyleClassListContainerButton);
 
-            _ticketActions.Visible = _ticketActions.ChildCount > 0;
-            return;
+        var text = Column();
+        text.SeparationOverride = 0;
+        text.Margin = new Thickness(6, 2);
+        text.AddChild(new Label
+        {
+            Text = $"{Loc.GetString("wg-mhelp-number", ("id", ticket.Id))} {QueueName(ticket)}",
+            ClipText = true,
+            FontColorOverride = ticket.Status == MentorTicketStatus.Closed
+                ? Color.Gray
+                : ticket.ClaimedBy == null && !ticket.Mine ? WaitingColor : (Color?) null,
+        });
+        text.AddChild(new Label { Text = QueueTags(ticket), ClipText = true, StyleClasses = { "LabelSubText" } });
+        entry.AddChild(text);
+
+        var id = ticket.Id;
+        entry.OnPressed += _ =>
+        {
+            SelectTicket(id);
+            // Rebuild even when it was already selected, so a second click doesn't leave it unhighlighted.
+            RefreshQueue();
+        };
+        return entry;
+    }
+
+    private bool Matches(MentorHelpTicketView ticket, string search)
+    {
+        if (!_filterClosed.Pressed && ticket.Status == MentorTicketStatus.Closed)
+            return false;
+        if (_filterMine.Pressed && !ticket.ClaimedByMe)
+            return false;
+        if (_filterWaiting.Pressed && (ticket.ClaimedBy != null || ticket.Mine || ticket.Status == MentorTicketStatus.Closed))
+            return false;
+        if (search.Length == 0)
+            return true;
+
+        return ticket.Id.ToString() == search.TrimStart('#')
+               || ticket.Asker.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+               || (ticket.AskerUsername?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
+               || (ticket.ClaimedBy?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false);
+    }
+
+    /// <summary>New players first, then oldest first.</summary>
+    private static List<MentorHelpTicketView> Sorted(IEnumerable<MentorHelpTicketView> tickets)
+    {
+        return tickets.OrderByDescending(t => t.Newbie).ThenBy(t => t.OpenedAt).ToList();
+    }
+
+    /// <summary>
+    /// The action column for the selected question. Buttons that don't apply are disabled, as on the staff ticket
+    /// panel; sections that can't apply at all are hidden.
+    /// </summary>
+    private void FillActions(MentorHelpTicketView ticket)
+    {
+        if (_actionsTicket != ticket.Id)
+        {
+            _actionsTicket = ticket.Id;
+            ResetConfirm(_resolve);
+            ResetConfirm(_escalate);
         }
 
-        var staff = _state.Staff;
-        if (ticket.ClaimedBy == null)
-            _ticketActions.AddChild(Button("wg-mhelp-claim", () => Act(ticket, MentorHelpAction.Claim)));
-        else if (ticket.ClaimedByMe || staff)
-            _ticketActions.AddChild(Button(ticket.ClaimedByMe ? "wg-mhelp-unclaim" : "wg-mhelp-unclaim-staff", () => Act(ticket, MentorHelpAction.Unclaim)));
+        var open = ticket.Status != MentorTicketStatus.Closed;
+        var mayHold = ticket.ClaimedBy == null || ticket.ClaimedByMe || _state.Staff;
+        _actionGrid.Visible = !ticket.Mine;
 
-        if (ticket.ClaimedBy == null || ticket.ClaimedByMe || staff)
-        {
-            _ticketActions.AddChild(Confirm("wg-mhelp-resolve", "wg-mhelp-resolve-confirm", () => Act(ticket, MentorHelpAction.Resolve)));
-            _ticketActions.AddChild(Confirm("wg-mhelp-escalate", "wg-mhelp-escalate-confirm", () => Act(ticket, MentorHelpAction.Escalate)));
+        SetEnabled(_claim, open && ticket.ClaimedBy == null);
+        _unclaim.Text = Loc.GetString(ticket.ClaimedBy != null && !ticket.ClaimedByMe ? "wg-mhelp-unclaim-staff" : "wg-mhelp-unclaim");
+        SetEnabled(_unclaim, open && ticket.ClaimedBy != null && (ticket.ClaimedByMe || _state.Staff));
+        SetEnabled(_resolve, open && mayHold);
+        SetEnabled(_escalate, open && mayHold);
+        SetEnabled(_reopen, !open && ticket.ReopenUntil != null);
+
+        _handSection.Visible = !ticket.Mine && open && mayHold;
+        if (_handSection.Visible)
             FillHandTo(ticket);
-            _transferRow.Visible = true;
-        }
 
-        _takeOverRow.Visible = ticket.ClaimedBy != null && !ticket.ClaimedByMe;
-        _ticketActions.Visible = true;
-
+        _takeSection.Visible = !ticket.Mine && open && ticket.ClaimedBy != null && !ticket.ClaimedByMe;
         FillVisitActions(ticket);
-        _visitActions.Visible = _visitActions.ChildCount > 0;
     }
 
     /// <summary>The names the ticket can go to, keeping the one picked if it is still there.</summary>
@@ -749,27 +885,6 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _handToNone.Visible = !any;
     }
 
-    private void FillLines(BoxContainer box, List<MentorHelpLine> lines)
-    {
-        box.RemoveAllChildren();
-        foreach (var line in lines)
-        {
-            var message = new FormattedMessage();
-            if (line.Sender.Length > 0)
-            {
-                message.PushTag(new MarkupNode("bold", null, null));
-                message.AddText(line.Sender);
-                message.Pop();
-                message.AddText(": ");
-            }
-
-            MentorGuideLinks.AddText(message, line.Text, _prototypes);
-            var label = new RichTextLabel();
-            label.SetMessage(message, MentorGuideLinks.LineTags);
-            box.AddChild(label);
-        }
-    }
-
     /// <summary>Guidebook pages that might answer the question being typed.</summary>
     private void UpdateSuggestions()
     {
@@ -778,8 +893,8 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         if (found.Count == 0)
             return;
 
-        _suggestions.AddChild(new Label { Text = Loc.GetString("wg-mhelp-guide-suggestions"), FontColorOverride = Color.Gray });
-        var row = Wrap();
+        _suggestions.AddChild(new Label { Text = Loc.GetString("wg-mhelp-guide-suggestions"), StyleClasses = { "LabelSubText" }, ClipText = true });
+        var row = new WrapContainer { SeparationOverride = 4, CrossSeparationOverride = 4 };
         foreach (var entry in found)
         {
             var id = new ProtoId<GuideEntryPrototype>(entry.ID);
@@ -791,22 +906,23 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _suggestions.AddChild(row);
     }
 
-    /// <summary>Pages matching the mentor's search; pressing one puts its link in the reply.</summary>
-    private void UpdateGuideResults()
+    /// <summary>Picks a guidebook page, as on the staff ticket panel; the page's link goes into the reply.</summary>
+    private void OpenGuidePicker()
     {
-        _guideResults.RemoveAllChildren();
-        foreach (var entry in MentorGuideLinks.Search(_guideSearch.Text, _prototypes))
+        if (_guidePicker is { IsOpen: true })
         {
-            var button = new Button { Text = Loc.GetString(entry.Name), ClipText = true, MaxWidth = 220 };
-            var token = MentorGuideLinks.TokenFor(entry.ID);
-            button.OnPressed += _ =>
-            {
-                _ticketReply.Text = $"{_ticketReply.Text.TrimEnd()} {token}".TrimStart();
-                _guideSearch.Text = string.Empty;
-                _guideResults.RemoveAllChildren();
-            };
-            _guideResults.AddChild(button);
+            _guidePicker.MoveToFront();
+            return;
         }
+
+        _guidePicker = new WGGuidePickerWindow();
+        _guidePicker.Picked += id =>
+        {
+            _ticketReply.Text = $"{_ticketReply.Text.TrimEnd()} {MentorGuideLinks.TokenFor(id)}".TrimStart();
+            _ticketReply.GrabKeyboardFocus();
+        };
+        _guidePicker.OnClose += () => _guidePicker = null;
+        _guidePicker.OpenCentered();
     }
 
     /// <summary>The canned answers dropdown, searchable. Rebuilt only when the answers change.</summary>
@@ -981,6 +1097,17 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         return Loc.GetString(ticket.AskerInLobby ? "wg-mhelp-asker-lobby" : "wg-mhelp-asker", ("character", ticket.Asker));
     }
 
+    private static string StateName(MentorTicketStatus status, MentorCloseReason? reason)
+    {
+        return Loc.GetString(status switch
+        {
+            MentorTicketStatus.Waiting => "wg-mhelp-state-waiting",
+            MentorTicketStatus.Claimed => "wg-mhelp-state-claimed",
+            _ when reason == MentorCloseReason.Resolved => "wg-mhelp-state-answered",
+            _ => "wg-mhelp-state-closed",
+        });
+    }
+
     #endregion
 
     #region Input
@@ -1030,8 +1157,11 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _rateComment.Text = string.Empty;
     }
 
-    private void Act(MentorHelpTicketView ticket, MentorHelpAction action, string? note = null, string? target = null)
+    private void ActOnSelected(MentorHelpAction action, string? note = null, string? target = null)
     {
+        if (SelectedTicket() is not { } ticket)
+            return;
+
         ActionPressed?.Invoke(ticket.Id, action, note, target);
         _note.Text = string.Empty;
     }
@@ -1050,38 +1180,144 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         return new BoxContainer { Orientation = BoxContainer.LayoutOrientation.Horizontal, SeparationOverride = 4 };
     }
 
-    /// <summary>A row of buttons that wraps onto further lines instead of squeezing them.</summary>
-    private static WrapContainer Wrap()
+    private static GridContainer Grid(int columns)
     {
-        return new WrapContainer { SeparationOverride = 4, CrossSeparationOverride = 4 };
+        return new GridContainer { Columns = columns, HorizontalExpand = true };
     }
 
-    private static ScrollContainer Scroll(Control content)
+    /// <summary>A page on the dark background the staff ticket panel uses.</summary>
+    private static Control Dark(Control content)
     {
-        var scroll = new ScrollContainer { VerticalExpand = true, HorizontalExpand = true, HScrollEnabled = false };
-        scroll.AddChild(content);
-        return scroll;
+        return new PanelContainer { StyleClasses = { "BackgroundDark" }, VerticalExpand = true, Children = { content } };
     }
 
-    private static Button Button(string text, Action pressed)
+    /// <summary>
+    /// The scrolling column on the right of a page. Its scrollbar's room is kept and every line is a single clipped
+    /// label, so nothing re-wraps under the buttons.
+    /// </summary>
+    private static ScrollContainer SideColumn(BoxContainer column)
     {
-        var button = new Button { Text = Loc.GetString(text) };
-        button.OnPressed += _ => pressed();
+        return new ScrollContainer
+        {
+            HScrollEnabled = false,
+            ReserveScrollbarSpace = true,
+            MinWidth = 260,
+            VerticalExpand = true,
+            SizeFlagsStretchRatio = 1,
+            Children = { column },
+        };
+    }
+
+    private static BoxContainer SideBox()
+    {
+        return new BoxContainer
+        {
+            Orientation = BoxContainer.LayoutOrientation.Vertical,
+            HorizontalExpand = true,
+            Margin = new Thickness(6, 0, 4, 4),
+            SeparationOverride = 2,
+        };
+    }
+
+    private static Label Heading(string text, bool top = true)
+    {
+        return new Label
+        {
+            Text = Loc.GetString(text),
+            StyleClasses = { "LabelHeading" },
+            Margin = new Thickness(0, top ? 8 : 0, 0, 0),
+            ClipText = true,
+        };
+    }
+
+    /// <summary>One clipped line in a side column; the whole text goes in its tooltip.</summary>
+    private static Label Line(bool sub = false)
+    {
+        var label = new Label { ClipText = true, HorizontalExpand = true, MouseFilter = MouseFilterMode.Stop };
+        if (sub)
+            label.AddStyleClass("LabelSubText");
+
+        return label;
+    }
+
+    private static Button Filter(string text, string tooltip, string style)
+    {
+        return new Button
+        {
+            Text = Loc.GetString(text),
+            ToolTip = Loc.GetString(tooltip),
+            ToggleMode = true,
+            StyleClasses = { style },
+        };
+    }
+
+    private static Button GridButton(string text, string? tooltip, Action? pressed = null)
+    {
+        var button = new Button
+        {
+            Text = Loc.GetString(text),
+            ToolTip = tooltip != null ? Loc.GetString(tooltip) : null,
+            ClipText = true,
+            HorizontalExpand = true,
+            StyleClasses = { "OpenBoth" },
+        };
+        if (pressed != null)
+            button.OnPressed += _ => pressed();
+
         return button;
     }
 
-    /// <summary>A button that asks for a second press before it acts.</summary>
-    private static ConfirmButton Confirm(string text, string confirmation, Action pressed)
+    /// <summary>A grid button that asks for a second press before it acts.</summary>
+    private static ConfirmButton GridConfirm(string text, string confirmation, string tooltip)
     {
-        var button = new ConfirmButton
+        return new ConfirmButton
         {
             Text = Loc.GetString(text),
             ConfirmationText = Loc.GetString(confirmation),
+            ToolTip = Loc.GetString(tooltip),
             ResetTime = ConfirmTime,
+            ClipText = true,
+            HorizontalExpand = true,
+            StyleClasses = { "OpenBoth" },
         };
-        // ConfirmButton.OnPressed hides Button.OnPressed: subscribing through this type waits for the confirm.
+    }
+
+    private static Button Button(string text, Action pressed, string? style = null)
+    {
+        var button = new Button { Text = Loc.GetString(text) };
+        if (style != null)
+            button.AddStyleClass(style);
+
         button.OnPressed += _ => pressed();
         return button;
+    }
+
+    /// <summary>Enables or disables a button; a confirm button half-way through its two presses is left alone.</summary>
+    private static void SetEnabled(Button button, bool enabled)
+    {
+        if (button is ConfirmButton { IsConfirming: true } confirm)
+        {
+            if (enabled)
+                return;
+
+            ResetConfirm(confirm);
+        }
+
+        button.Disabled = !enabled;
+    }
+
+    /// <summary>Forgets a first press, so the next question doesn't inherit it.</summary>
+    private static void ResetConfirm(ConfirmButton button)
+    {
+        if (!button.IsConfirming)
+            return;
+
+        button.IsConfirming = false;
+        button.Text = button.Text;
+        // Toggling redraws the button out of its confirm look.
+        var disabled = button.Disabled;
+        button.Disabled = !disabled;
+        button.Disabled = disabled;
     }
 
     #endregion

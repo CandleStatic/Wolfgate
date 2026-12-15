@@ -52,3 +52,5 @@ wg-mentor-watch-staff-start-forced = Staff { $mentor } { $kind ->
 wg-mentor-visit-failed = That didn't work. Try again in a moment.
 wg-mentor-forced-watch = A member of Staff is watching what you see, to help with your question.
 wg-mentor-forced-critter = A member of Staff joined you as a critter, to help with your question.
+wg-mentor-visit-section = Visit
+wg-mentor-visit-section-asker = Mentor visit

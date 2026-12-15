@@ -24,6 +24,14 @@ ticket closed in the last 10 minutes but for the round's end. A responder's own 
 marked as theirs, so they see it is open, but only someone else can answer it (`CanList` against `CanSee`). The
 menu button turns red when a reply or a new question arrives while the window is closed.
 
+The window is laid out like the staff ticket panel (`AHelpTicketsControl`). In the queue, the questions are on the
+left, searchable by name or #number, with Mine, Waiting and Closed filters, grouped Waiting, Claimed by you, Claimed by
+others, Asked by you and Closed. The conversation is in the middle as chat bubbles (`MentorChatView`, the ticket
+panel's bubble rows), with the reply box and the canned answers, Guidebook and Edit buttons under it. The column on
+the right has the question's number, state, asker and tags, then the actions: buttons that don't apply are disabled,
+and the Hand over, Take over and Visit sections show only where they can apply. The asker's tab has the same chat
+with their actions, the rating and the visit prompt in a column on the right.
+
 Every Mentor Help admin log entry starts "Mentor Help:" and names whoever acted with their role (Staff, Trainee
 Mentor, Mentor, Senior Mentor, or the asker), and carries their session, so it shows when the logs are filtered by
 player. Roster entries (duty, grant, tier, revoke, restore, resign, promotion, applications) start "Mentor roster:"
@@ -33,7 +41,7 @@ Helping the player find answers:
 
 - As a player types a question, up to three guidebook pages whose names match it are offered
   (`MentorGuideLinks.Suggest`).
-- Mentors link a page by searching for it under a ticket; the reply carries a `{guide:ENTRYID}` token, which every
+- Mentors link a page with the Guidebook button under a ticket, which opens the staff panel's page picker; the reply carries a `{guide:ENTRYID}` token, which every
   window shows as the page name, clickable (`WGGuideLinkTag`, `[wgguide=ID/]`). Tokens are plain text, so they
   survive the server's markup strip.
 - Canned answers (`WGMentorHelpCannedSystem`, `wolfgate_mentor_canned`) are inserted from a searchable list under a ticket;
@@ -98,6 +106,7 @@ Read and written through `ServerDbManager.MentorHelp.cs`.
 
 - [`Content.Client/_WG/MentorHelp/AHelpUIController.MentorHelp.cs`](../../../Content.Client/_WG/MentorHelp/AHelpUIController.MentorHelp.cs)
 - [`Content.Client/_WG/MentorHelp/BwoinkControl.MentorHelp.cs`](../../../Content.Client/_WG/MentorHelp/BwoinkControl.MentorHelp.cs)
+- [`Content.Client/_WG/MentorHelp/MentorChatView.cs`](../../../Content.Client/_WG/MentorHelp/MentorChatView.cs)
 - [`Content.Client/_WG/MentorHelp/MentorGuideLinks.cs`](../../../Content.Client/_WG/MentorHelp/MentorGuideLinks.cs)
 - [`Content.Client/_WG/MentorHelp/MentorHelpAHelpHeader.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpAHelpHeader.cs)
 - [`Content.Client/_WG/MentorHelp/MentorHelpUIController.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpUIController.cs)

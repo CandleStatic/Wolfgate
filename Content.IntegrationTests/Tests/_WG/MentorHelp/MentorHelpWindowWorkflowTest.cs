@@ -404,9 +404,10 @@ public sealed class MentorHelpWindowWorkflowTest
 
     private static Button? ButtonNamed(Control root, string text, bool required = true)
     {
-        var found = Find<Button>(root).FirstOrDefault(b => b.VisibleInTree && b.Text == text);
+        // A button that doesn't apply is shown disabled, as on the staff ticket panel, so it isn't on offer.
+        var found = Find<Button>(root).FirstOrDefault(b => b.VisibleInTree && !b.Disabled && b.Text == text);
         if (required)
-            Assert.That(found, Is.Not.Null, $"No visible button \"{text}\".");
+            Assert.That(found, Is.Not.Null, $"No visible, enabled button \"{text}\".");
 
         return found;
     }
