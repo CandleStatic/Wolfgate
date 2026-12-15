@@ -9,6 +9,7 @@ using Content.Shared._WG.Mentors;
 using Content.Shared.Damage;
 using Content.Shared.Damage.Prototypes;
 using Content.Shared.Mind;
+using Robust.Shared.Enums;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Player;
@@ -26,6 +27,12 @@ public sealed class MentorObserveTest
         string prototype = "MobHuman")
     {
         var session = await MentorHelpTicketTest.FreshDummy(pair, prefix);
+
+        // The game ticker joins a new session a few ticks later. Given a mind and body before then, it treats the
+        // session as rejoining its body and records it into the round, which the dummy ticker's round 0 has no row
+        // for, so the insert fails. Without a mind yet, the dummy ticker spawns nothing and writes nothing.
+        await MentorHelpTicketTest.WaitFor(pair, () => session.Status == SessionStatus.InGame, $"{prefix} never joined the game.");
+
         EntityUid body = default;
         await pair.Server.WaitPost(() =>
         {
