@@ -59,6 +59,7 @@ public sealed class ChatStyleTest
         return [];
     }
 
+    /// <summary>Speech, whispers and emotes reach the client with each colour on the words it was typed on.</summary>
     [Test]
     public async Task TypedColorsReachListenersOnTheirWords()
     {
@@ -95,6 +96,7 @@ public sealed class ChatStyleTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>A device that says a line again keeps its colours and never prints the tag.</summary>
     [Test]
     public async Task ADeviceRepeatsALineInItsColors()
     {
@@ -131,6 +133,7 @@ public sealed class ChatStyleTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>A player staff blocked is heard without styling until the block is lifted.</summary>
     [Test]
     public async Task ABlockedPlayersWordsArrivePlain()
     {
@@ -167,6 +170,7 @@ public sealed class ChatStyleTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>A voice colour fills what was typed plain, gives way to typed colours, and is hidden by a voice override.</summary>
     [Test]
     public async Task AVoiceColorShowsUntilTheVoiceIsDisguised()
     {
@@ -210,6 +214,7 @@ public sealed class ChatStyleTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>A radio line is styled in the wrap while its plain text, which voices read, has no tags.</summary>
     [Test]
     public async Task ARadioLineKeepsItsColorsOutOfThePlainText()
     {
@@ -242,6 +247,7 @@ public sealed class ChatStyleTest
         await pair.CleanReturnAsync();
     }
 
+    /// <summary>A message that starts with a style tag stays on its channel, while any other bracket is still OOC.</summary>
     [Test]
     public async Task AStyleTagAtTheStartIsNotOoc()
     {

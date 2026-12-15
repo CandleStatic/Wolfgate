@@ -39,6 +39,37 @@ public static class WGChatStyleEdit
         return Join(text, start, end, before, inner, after);
     }
 
+    /// <summary>
+    /// Reads the style tag at <paramref name="start"/> as the parser does: one a backslash escapes is text, and isn't
+    /// matched, changed or taken off.
+    /// </summary>
+    private static bool ReadTag(string text, int start, out string name, out bool closes, out int end)
+    {
+        var slashes = 0;
+        for (var i = start - 1; i >= 0 && text[i] == '\\'; i--)
+        {
+            slashes++;
+        }
+
+        if (slashes % 2 == 1)
+        {
+            (name, closes, end) = (string.Empty, false, start);
+            return false;
+        }
+
+        return WGChatStyle.TryReadTag(text, start, out name, out closes, out end);
+    }
+
+    /// <summary>Moves an end of the selection that falls inside a tag to the edge of that tag, so no tag is cut in two.</summary>
+    private static int OutsideTag(string text, int at, bool toStart)
+    {
+        var open = at > 0 ? text.LastIndexOf('[', at - 1) : -1;
+        if (open < 0 || !ReadTag(text, open, out _, out _, out var end) || end <= at)
+            return at;
+
+        return toStart ? open : end;
+    }
+
     /// <summary>Puts the selection in order and leaves the spaces at its ends out.</summary>
     private static void Trim(string text, ref int start, ref int end)
     {
@@ -47,6 +78,8 @@ public static class WGChatStyleEdit
         if (start > end)
             (start, end) = (end, start);
 
+        start = OutsideTag(text, start, toStart: true);
+        end = OutsideTag(text, end, toStart: false);
         var caret = start;
         while (start < end && char.IsWhiteSpace(text[start]))
         {
@@ -69,7 +102,7 @@ public static class WGChatStyleEdit
     private static Around? FindAround(string text, ref int start, ref int end, bool colors)
     {
         while (start < end
-               && WGChatStyle.TryReadTag(text, start, out var opens, out var closes, out var openEnd) && !closes
+               && ReadTag(text, start, out var opens, out var closes, out var openEnd) && !closes
                && CloseEndingAt(text, end, opens) is { } closeStart && closeStart >= openEnd
                && Balanced(text, openEnd, closeStart))
         {
@@ -78,7 +111,10 @@ public static class WGChatStyleEdit
         }
 
         int outerStart = start, outerEnd = end;
-        while (OpenEndingAt(text, outerStart) is { } open && CloseStartingAt(text, outerEnd, open.Name) is { } closeEnd)
+        // The pair has to hold the selection whole: [color=red]a[/color] [color=blue]b[/color] selected from a to b isn't one.
+        while (OpenEndingAt(text, outerStart) is { } open
+               && CloseStartingAt(text, outerEnd, open.Name) is { } closeEnd
+               && Balanced(text, outerStart, outerEnd))
         {
             if (WGChatStyle.Colors(open.Name) == colors)
                 return new Around(open.Start, outerStart, outerEnd, closeEnd);
@@ -96,7 +132,7 @@ public static class WGChatStyleEdit
         var open = new List<string>();
         for (var i = start; i < end;)
         {
-            if (!WGChatStyle.TryReadTag(text, i, out var name, out var closes, out var tagEnd))
+            if (!ReadTag(text, i, out var name, out var closes, out var tagEnd))
             {
                 i++;
                 continue;
@@ -115,14 +151,14 @@ public static class WGChatStyleEdit
     private static (int Start, string Name)? OpenEndingAt(string text, int end)
     {
         var start = end > 0 && text[end - 1] == ']' ? text.LastIndexOf('[', end - 1) : -1;
-        return start >= 0 && WGChatStyle.TryReadTag(text, start, out var name, out var closes, out var tagEnd) && !closes && tagEnd == end
+        return start >= 0 && ReadTag(text, start, out var name, out var closes, out var tagEnd) && !closes && tagEnd == end
             ? (start, name)
             : null;
     }
 
     private static int? CloseStartingAt(string text, int start, string name)
     {
-        return WGChatStyle.TryReadTag(text, start, out var closed, out var closes, out var end) && closes && closed == name
+        return ReadTag(text, start, out var closed, out var closes, out var end) && closes && closed == name
             ? end
             : null;
     }
@@ -164,7 +200,7 @@ public static class WGChatStyleEdit
         var open = new List<(string Name, string Tag)>();
         for (var i = start; i < end;)
         {
-            if (!WGChatStyle.TryReadTag(text, i, out var name, out var closes, out var tagEnd)
+            if (!ReadTag(text, i, out var name, out var closes, out var tagEnd)
                 || tagEnd > end
                 || WGChatStyle.Colors(name) != colors)
             {

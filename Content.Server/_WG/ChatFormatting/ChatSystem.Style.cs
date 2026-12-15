@@ -127,12 +127,37 @@ public sealed partial class ChatSystem
         }
     }
 
-    /// <summary><paramref name="words"/>, a version of what <paramref name="source"/> is saying, with its styling.</summary>
+    /// <summary>
+    /// <paramref name="words"/>, a version of what <paramref name="source"/> is saying, with its styling. The motion
+    /// limit is applied to this final version, since accents and replaced words can make a message longer.
+    /// </summary>
     public WGStyledText WgStyleFor(EntityUid source, string words)
     {
         return _wgStyles.Count > 0 && _wgStyles[^1].Source == source
-            ? _wgStyles[^1].Words.AlignTo(words)
+            ? WGChatStyle.LimitMotion(_wgStyles[^1].Words.AlignTo(words), WgMotionBudget())
             : new WGStyledText(words);
+    }
+
+    /// <summary>How many letters of one message may move.</summary>
+    private int WgMotionBudget()
+    {
+        return _configurationManager.GetCVar(WGChatStyleCVars.Motion)
+            ? _configurationManager.GetCVar(WGChatStyleCVars.MotionLetters)
+            : 0;
+    }
+
+    /// <summary>
+    /// Keeps the styling of <paramref name="whole"/> from <paramref name="start"/> on, for speech that follows a typed
+    /// action, so the words take their own colours and not the action's.
+    /// </summary>
+    private void WgStyleFrom(EntityUid source, string whole, int start)
+    {
+        if (_wgStyles.Count == 0 || _wgStyles[^1].Source != source || start < 0 || start > whole.Length)
+            return;
+
+        var held = _wgStyles[^1];
+        held.Words = held.Words.AlignTo(whole).Slice(start, whole.Length - start);
+        held.Written.Clear();
     }
 
     /// <summary>As <see cref="WgSafeSpeech"/>, with the styling <paramref name="source"/> typed the message in.</summary>

@@ -67,17 +67,32 @@ public static class WGChatPreview
         if (channel is ChatSelectChannel.Local or ChatSelectChannel.Radio
             && WGSpeechAction.TrySplit(body, out var action, out var speech))
         {
+            // The words take their own colours, not the action's.
+            styled = AfterAction(styled, body).AlignTo(speech);
             body = WGSpeechAction.Capitalize(speech);
             actionVerb = $"[italic]{WGChatEmphasis.Safe(FormattedMessage.RemoveMarkupPermissive(action), italic: true)}[/italic]";
         }
         else if (channel == ChatSelectChannel.Emotes && !body.Contains('"') && WGSpeechAction.TrySplit(body, out var emote, out var said))
         {
-            body = $"{emote}, \"{said}\"";
+            var marker = ActionMarker(body);
+            styled = WGStyledText.Concat(
+                styled.Slice(0, marker).AlignTo(emote),
+                new WGStyledText(", \""),
+                AfterAction(styled, body).AlignTo(said),
+                new WGStyledText("\""));
+            body = styled.Text;
         }
 
-        var message = TakesEmphasis(channel)
-            ? WGChatEmphasis.Safe(styled.AlignTo(FormattedMessage.RemoveMarkupPermissive(body)), WrapIsItalic(channel))
-            : FormattedMessage.EscapeText(body);
+        string message;
+        if (!TakesEmphasis(channel))
+        {
+            message = FormattedMessage.EscapeText(body);
+        }
+        else
+        {
+            var words = styled.AlignTo(FormattedMessage.RemoveMarkupPermissive(body));
+            message = channel == ChatSelectChannel.Emotes ? EmoteMarkup(words) : WGChatEmphasis.Safe(words, WrapIsItalic(channel));
+        }
 
         if (channel == ChatSelectChannel.OOC && player.LocalSession is { } session)
             return Loc.GetString("chat-manager-send-ooc-wrap-message", ("playerName", session.Name), ("message", message));
@@ -113,6 +128,44 @@ public static class WGChatPreview
             default:
                 return message;
         }
+    }
+
+    /// <summary>Where the asterisk that ends an action typed before speech is.</summary>
+    private static int ActionMarker(string body)
+    {
+        var text = body.TrimStart();
+        var lead = body.Length - text.Length;
+        var marker = text.StartsWith(WGSpeechAction.Marker)
+            ? text.IndexOf(WGSpeechAction.Marker, 1)
+            : text.IndexOf(WGSpeechAction.Marker);
+        return Math.Max(marker, 0) + lead;
+    }
+
+    /// <summary>The words after an action typed before speech, with their own styling.</summary>
+    private static WGStyledText AfterAction(WGStyledText styled, string body)
+    {
+        var start = ActionMarker(body) + 1;
+        return styled.Slice(start, body.Length - start);
+    }
+
+    /// <summary>
+    /// An emote as the server writes it: narration and each quote styled apart, with the quotation marks plain, since
+    /// the server puts them back around the spoken words.
+    /// </summary>
+    private static string EmoteMarkup(WGStyledText words)
+    {
+        var segments = WGEmoteSpeechParser.Split(words.Text);
+        if (!WGEmoteSpeechParser.HasSpeech(segments))
+            return WGChatEmphasis.Safe(words, italic: true);
+
+        var markup = new System.Text.StringBuilder();
+        foreach (var segment in segments)
+        {
+            var part = WGChatEmphasis.Safe(words.Slice(segment.Start, segment.Text.Length), italic: true);
+            markup.Append(segment.Spoken ? $"\"{part}\"" : part);
+        }
+
+        return markup.ToString();
     }
 
     private static string Speech(ChatSelectChannel channel, EntityUid uid, string name, string message, string? actionVerb, IEntityManager entities, IPrototypeManager prototypes)

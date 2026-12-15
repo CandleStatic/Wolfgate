@@ -124,6 +124,8 @@ public sealed partial class WGChatComposeWindow
     private void SetText(WGChatFormatResult result)
     {
         _text.TextRope = new Rope.Leaf(result.Text);
+        // Setting the text doesn't raise its change, so a refusal for the old text is cleared here.
+        _refusal.Visible = false;
         // Setting the cursor collapses the selection onto it, so the cursor goes first.
         _text.CursorPosition = new TextEdit.CursorPos(result.SelectionEnd, TextEdit.LineBreakBias.Top);
         _text.SelectionStart = new TextEdit.CursorPos(result.SelectionStart, TextEdit.LineBreakBias.Top);

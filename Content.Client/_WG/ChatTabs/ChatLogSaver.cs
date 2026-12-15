@@ -100,6 +100,8 @@ public static class ChatLogSaver
         // The typed colours the text is under, and how far into them it is.
         Color?[]? colors = null;
         var colorAt = 0;
+        // Colour tags open inside the typed colours, such as a filter's highlight, which win over them as on screen.
+        var overrides = 0;
         var sb = new StringBuilder();
         var tagStack = new Stack<string>();
 
@@ -109,8 +111,9 @@ public static class ChatLogSaver
             {
                 // Text node: HTML-encode the content.
                 var text = node.Value.StringValue ?? "";
-                if (colors == null)
+                if (colors == null || overrides > 0)
                 {
+                    colorAt += colors == null ? 0 : text.Length;
                     sb.Append(HtmlEncode(text));
                     continue;
                 }
@@ -122,6 +125,8 @@ public static class ChatLogSaver
             {
                 if (node.Name == WGChatStyleWire.TagName)
                     colors = null;
+                else if (node.Name == "color" && overrides > 0)
+                    overrides--;
 
                 // Closing tag: pop the matching HTML closing tag from the stack.
                 if (tagStack.Count > 0)
@@ -133,6 +138,11 @@ public static class ChatLogSaver
                 {
                     colors = WGStyleTag.Read(runs, brighten).Colors;
                     colorAt = 0;
+                    overrides = 0;
+                }
+                else if (colors != null && node.Name == "color")
+                {
+                    overrides++;
                 }
 
                 // Opening tag: emit opening HTML tag and push its closing tag onto the stack.

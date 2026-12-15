@@ -20,14 +20,17 @@ public sealed record WGChatPalette(string Name, int[] Colors)
         return $"{Name}: {string.Join(", ", Colors.Select(WGChatStyle.Hex))}";
     }
 
-    /// <summary>The palettes in a text, one to a line; a line that isn't one is skipped. A name seen again replaces the first.</summary>
-    public static List<WGChatPalette> ReadAll(string text)
+    /// <summary>
+    /// The palettes in a text, one to a line, at most <paramref name="limit"/> names; a line that isn't one is skipped and
+    /// a name seen again replaces the first.
+    /// </summary>
+    public static List<WGChatPalette> ReadAll(string text, int limit = MaxPalettes)
     {
         var palettes = new List<WGChatPalette>();
         foreach (var line in text.Split('\n'))
         {
             if (Read(line) is { } palette)
-                Put(palettes, palette);
+                Put(palettes, palette, limit);
         }
 
         return palettes;
@@ -39,8 +42,8 @@ public sealed record WGChatPalette(string Name, int[] Colors)
         return string.Join("\n", palettes);
     }
 
-    /// <summary>Adds a palette, or replaces the one with its name. False when the list is full.</summary>
-    public static bool Put(List<WGChatPalette> palettes, WGChatPalette palette)
+    /// <summary>Adds a palette, or replaces the one with its name. False when the list already has <paramref name="limit"/>.</summary>
+    public static bool Put(List<WGChatPalette> palettes, WGChatPalette palette, int limit = MaxPalettes)
     {
         var index = palettes.FindIndex(p => p.Name == palette.Name);
         if (index >= 0)
@@ -49,7 +52,7 @@ public sealed record WGChatPalette(string Name, int[] Colors)
             return true;
         }
 
-        if (palettes.Count >= MaxPalettes)
+        if (palettes.Count >= limit)
             return false;
 
         palettes.Add(palette);

@@ -1,10 +1,6 @@
 namespace Content.Shared._WG.ChatFormatting;
 
-/// <summary>
-/// Moves per-character styles from the words as typed to the words as heard, after accents, capitals, prefixes,
-/// language scrambling or muffling changed them. Words both have keep their letters' styles; whatever lies between
-/// them stretches or squeezes its styles to fit.
-/// </summary>
+/// <summary>Moves per-character styles from the words as typed to the words as heard, after something changed them.</summary>
 public static class WGStyleAlign
 {
     /// <summary>The most word pairs compared; a longer message spreads its styles evenly instead.</summary>
@@ -16,7 +12,10 @@ public static class WGStyleAlign
     /// <summary>A word, and where the letters inside the punctuation around it start and end.</summary>
     private readonly record struct Word(int Start, int First, int Last, int End, string Key);
 
-    /// <summary>A style for every character of <paramref name="to"/>, from the styles of <paramref name="from"/>.</summary>
+    /// <summary>
+    /// A style for every character of <paramref name="to"/>, from the styles of <paramref name="from"/>. Words both have
+    /// keep their letters' styles; whatever lies between them stretches or squeezes its styles to fit.
+    /// </summary>
     public static WGCharStyle[] Map(string from, WGCharStyle[] styles, string to)
     {
         var result = new WGCharStyle[to.Length];
@@ -48,7 +47,8 @@ public static class WGStyleAlign
         Stretch(fromAt, from.Length, toAt, to.Length);
         return result;
 
-        // Letters the two stretches start and end with keep their styles; the rest are spread evenly between.
+        // Fits the styles of from[fromStart, fromEnd) to to[toStart, toEnd); both ends are exclusive. Letters the two
+        // stretches start and end with keep their styles, and the rest are spread evenly between.
         void Stretch(int fromStart, int fromEnd, int toStart, int toEnd)
         {
             while (fromStart < fromEnd && toStart < toEnd && SameLetter(from[fromStart], to[toStart]))
@@ -91,6 +91,7 @@ public static class WGStyleAlign
         return a == b || char.ToLowerInvariant(a) == char.ToLowerInvariant(b);
     }
 
+    /// <summary>The words of a text: each run of characters between spaces, with where its letters start and end.</summary>
     private static List<Word> Words(string text)
     {
         var words = new List<Word>();

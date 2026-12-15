@@ -97,6 +97,7 @@ Entry points: `ChatSystem.WgSafeSpeech` and `ChatSystem.ConvertCustomEmphasisToB
 ### Unit tests
 
 - [`Content.Tests/_WG/ChatFormatting/WGChatEmphasisTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatEmphasisTest.cs)
+- [`Content.Tests/_WG/ChatFormatting/WGChatStyleEditFixTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatStyleEditFixTest.cs)
 - [`Content.Tests/_WG/ChatFormatting/WGChatStyleEditTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatStyleEditTest.cs)
 - [`Content.Tests/_WG/ChatFormatting/WGChatStyleTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatStyleTest.cs)
 - [`Content.Tests/_WG/ChatFormatting/WGChatStyleWireTest.cs`](../../../Content.Tests/_WG/ChatFormatting/WGChatStyleWireTest.cs)
@@ -117,7 +118,9 @@ Entry points: `ChatSystem.WgSafeSpeech` and `ChatSystem.ConvertCustomEmphasisToB
 
 - [`Content.Client/Chat/UI/SpeechBubble.cs`](../../../Content.Client/Chat/UI/SpeechBubble.cs): an emote's typed colours
 - [`Content.Client/Lobby/UI/HumanoidProfileEditor.xaml`](../../../Content.Client/Lobby/UI/HumanoidProfileEditor.xaml): the colour of the character's speech (HumanoidProfileEditor.VoiceColor.cs)
-- [`Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs`](../../../Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs): the picker goes with the editor
+- [`Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs`](../../../Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs)
+  - an open picker belongs to the character being left
+  - the picker goes with the editor
 - [`Content.Client/UserInterface/Systems/Chat/ChatUIController.cs`](../../../Content.Client/UserInterface/Systems/Chat/ChatUIController.cs)
   - a style tag at the start isn't OOC's prefix
   - the length is checked before the input is cleared, so a long message isn't lost
@@ -168,7 +171,7 @@ Entry points: `ChatSystem.WgSafeSpeech` and `ChatSystem.ConvertCustomEmphasisToB
 - [`Content.Server/Telephone/TelephoneSystem.cs`](../../Telephone/TelephoneSystem.cs): said again in the caller's colours
 - [`Content.Server/VoiceMask/VoiceMaskSystem.cs`](../../VoiceMask/VoiceMaskSystem.cs): the speaker's voice colour would show through
 - [`Content.Shared/ChangeNameInContainer/ChangeNameInContainerSystem.cs`](../../../Content.Shared/ChangeNameInContainer/ChangeNameInContainerSystem.cs): the speaker's voice colour would show through
-- [`Content.Shared/Chat/SharedChatEvents.cs`](../../../Content.Shared/Chat/SharedChatEvents.cs): the voice heard isn't the speaker's own, so their voice colour is left off
+- [`Content.Shared/Chat/SharedChatEvents.cs`](../../../Content.Shared/Chat/SharedChatEvents.cs): set by voice masks and the like, so a disguised voice keeps no voice colour
 - [`Content.Shared/Chat/SharedChatSystem.cs`](../../../Content.Shared/Chat/SharedChatSystem.cs)
   - the first close that isn't escaped text from the message
   - was tagEnd \< 0

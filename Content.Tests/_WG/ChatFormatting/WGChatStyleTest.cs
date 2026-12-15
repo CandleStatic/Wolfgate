@@ -14,6 +14,7 @@ public sealed class WGChatStyleTest
     private static readonly WGCharStyle Blue = WGCharStyle.Colored(0x0000FF);
     private static readonly WGCharStyle None = default;
 
+    /// <summary>Each way of writing a colour tag colours the words inside it.</summary>
     [Test]
     [TestCase("[color=red]hi[/color]", "hi", "a name")]
     [TestCase("[color=#ff0000]hi[/color]", "hi", "hex")]
@@ -31,6 +32,7 @@ public sealed class WGChatStyleTest
         });
     }
 
+    /// <summary>Tags that aren't style tags, or can't be read, stay in the words for the chat to escape.</summary>
     [Test]
     [TestCase("plain words")]
     [TestCase("[OOC chat")]
@@ -53,6 +55,7 @@ public sealed class WGChatStyleTest
         });
     }
 
+    /// <summary>Under nested colours the innermost wins, and a stray close tag is dropped.</summary>
     [Test]
     public void TheInnermostTagWins()
     {
@@ -64,6 +67,7 @@ public sealed class WGChatStyleTest
         });
     }
 
+    /// <summary>A gradient blends through its colours from the first letter to the last.</summary>
     [Test]
     public void AGradientRunsFromItsFirstColorToItsLast()
     {
@@ -74,6 +78,7 @@ public sealed class WGChatStyleTest
         }));
     }
 
+    /// <summary>A colour and a motion apply to the same letters, the innermost of each kind winning.</summary>
     [Test]
     public void AColorAndAMotionApplyTogether()
     {
@@ -88,6 +93,7 @@ public sealed class WGChatStyleTest
         });
     }
 
+    /// <summary>Past the motion limit letters keep their colour and stop moving; spaces don't count against it.</summary>
     [Test]
     public void OnlySoManyLettersMove()
     {
@@ -104,6 +110,7 @@ public sealed class WGChatStyleTest
         });
     }
 
+    /// <summary>A voice colour fills letters typed without a colour and keeps their motion.</summary>
     [Test]
     public void AVoiceColorGoesUnderTypedOnes()
     {
@@ -111,6 +118,7 @@ public sealed class WGChatStyleTest
         Assert.That(words.Styles, Is.EqualTo(new[] { Blue.WithMotion(WGMotion.Shake), Red, Blue }));
     }
 
+    /// <summary>Tags around nothing leave neither words nor styling.</summary>
     [Test]
     public void TagsWithNoWordsLeaveNothing()
     {
@@ -122,6 +130,7 @@ public sealed class WGChatStyleTest
         });
     }
 
+    /// <summary>The style tags at the start of a message are measured, and nothing else is.</summary>
     [Test]
     [TestCase("[color=red]hi", 11)]
     [TestCase("[color=red][gradient=red,blue]hi", 30)]
@@ -134,6 +143,7 @@ public sealed class WGChatStyleTest
         Assert.That(WGChatStyle.LeadingTags(typed), Is.EqualTo(expected));
     }
 
+    /// <summary>A colour tag cut off mid-way is still known as one, so its message isn't sent to OOC.</summary>
     [Test]
     [TestCase("[color=red hi", true)]
     [TestCase("[color=notacolor]hi", true)]

@@ -38,11 +38,9 @@ public sealed partial class ChatSystem
         // The colours typed over each part; the parts are the action in order, without its quotation marks.
         var styled = new WGStyledText[segments.Count];
         var typed = WgStyleFor(source, action);
-        for (int i = 0, at = 0; i < segments.Count; i++)
+        for (var i = 0; i < segments.Count; i++)
         {
-            at = action.IndexOf(segments[i].Text, at, StringComparison.Ordinal);
-            styled[i] = typed.Slice(at, segments[i].Text.Length);
-            at += segments[i].Text.Length;
+            styled[i] = typed.Slice(segments[i].Start, segments[i].Text.Length);
         }
 
         // Accents apply once to what is said, as they do to speech.
@@ -106,12 +104,14 @@ public sealed partial class ChatSystem
         if (language.SpeechOverride.Color is { } colorOverride)
             color = Color.InterpolateBetween(color, colorOverride, colorOverride.A);
 
+        // The parts share one motion limit, as one message.
+        var budget = WgMotionBudget();
         var text = new StringBuilder();
         for (var i = 0; i < segments.Count; i++)
         {
             if (!segments[i].Spoken)
             {
-                text.Append(WGChatEmphasis.Safe(styled[i], italic: true));
+                text.Append(WGChatEmphasis.Safe(WGChatStyle.LimitMotion(styled[i], ref budget), italic: true));
                 continue;
             }
 
@@ -122,7 +122,7 @@ public sealed partial class ChatSystem
             }
 
             var words = heard == WgHeard.Clear ? spoken[i] : foreign[i];
-            text.Append($"[color={color.ToHex()}]\"{WGChatEmphasis.Safe(styled[i].AlignTo(words), italic: true)}\"[/color]");
+            text.Append($"[color={color.ToHex()}]\"{WGChatEmphasis.Safe(WGChatStyle.LimitMotion(styled[i].AlignTo(words), ref budget), italic: true)}\"[/color]");
         }
 
         return text.ToString();

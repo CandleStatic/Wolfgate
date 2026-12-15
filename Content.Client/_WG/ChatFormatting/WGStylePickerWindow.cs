@@ -102,6 +102,36 @@ public sealed class WGStylePickerWindow : DefaultWindow
         ShowPalettes();
     }
 
+    /// <summary>Whether this picker is listening for palettes saved elsewhere.</summary>
+    private bool _listening;
+
+    protected override void Opened()
+    {
+        base.Opened();
+        ShowPalettes();
+        if (_listening)
+            return;
+
+        _listening = true;
+        _cfg.OnValueChanged(WGChatStyleCVars.Palettes, OnPalettesChanged);
+    }
+
+    public override void Close()
+    {
+        base.Close();
+        if (!_listening)
+            return;
+
+        _listening = false;
+        _cfg.UnsubValueChanged(WGChatStyleCVars.Palettes, OnPalettesChanged);
+    }
+
+    /// <summary>Another picker saved or deleted a palette.</summary>
+    private void OnPalettesChanged(string _)
+    {
+        ShowPalettes();
+    }
+
     /// <summary>Starts the picker on these colours.</summary>
     public void SetColors(IReadOnlyList<int> colors)
     {
@@ -161,7 +191,8 @@ public sealed class WGStylePickerWindow : DefaultWindow
 
     private async void Paste()
     {
-        var pasted = WGChatPalette.ReadAll(await _clipboard.GetText() ?? string.Empty);
+        // Read whole, so a palette already saved can be replaced even when the paste holds more than fit.
+        var pasted = WGChatPalette.ReadAll(await _clipboard.GetText() ?? string.Empty, int.MaxValue);
         if (Disposed)
             return;
 

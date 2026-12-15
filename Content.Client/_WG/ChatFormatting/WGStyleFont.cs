@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using Content.Client.Stylesheets;
 using Content.Shared._WG.ChatFormatting;
 using Robust.Client.Graphics;
 
@@ -20,10 +21,14 @@ public sealed class WGStyleFont : Font
     /// <summary>The time the letters have moved to, or null to hold them still.</summary>
     private readonly float? _time;
 
+    /// <summary>Whether colours too dark for the chat are lightened, the moving rainbow's included.</summary>
+    private readonly bool _brighten;
+
     private int _at;
 
-    public WGStyleFont(Font inner, WGDrawnStyles styles, Color plain, float? time = null)
+    public WGStyleFont(Font inner, WGDrawnStyles styles, Color plain, float? time = null, bool brighten = false)
     {
+        _brighten = brighten;
         _inner = inner;
         _styles = styles;
         _plain = plain;
@@ -52,6 +57,15 @@ public sealed class WGStyleFont : Font
     public override float DrawCharOutline(DrawingHandleBase handle, Rune rune, Vector2 baseline, float scale, TextOutline outline, bool fallback = true)
         => _inner.DrawCharOutline(handle, rune, baseline, scale, outline, fallback);
 
+    /// <summary>The rainbow's colour at a character and time, lightened as the still colours are.</summary>
+    private Color Rainbow(int index, float time)
+    {
+        var color = WGTextMotion.Rainbow(index, time);
+        return _brighten
+            ? WGChatStyle.Unpack(WGChatContrast.Brighten(WGChatStyle.Pack(color), WGChatStyle.Pack(StyleNano.ChatBackgroundColor)))
+            : color;
+    }
+
     /// <summary>
     /// What to draw for the next character, given the colour the markup asks for. A colour put inside the words by
     /// something else, such as a filter's highlight, wins. The line's opacity is kept, for the chat's fade.
@@ -66,7 +80,7 @@ public sealed class WGStyleFont : Font
 
         var style = _styles.Styles[at];
         if (color == _plain && _styles.Colors[at] is { } styled)
-            color = (style.Rainbow && _time is { } turned ? WGTextMotion.Rainbow(at, turned) : styled).WithAlpha(color.A);
+            color = (style.Rainbow && _time is { } turned ? Rainbow(at, turned) : styled).WithAlpha(color.A);
 
         if (_time is not { } time || style.Motion == WGMotion.None)
             return (rune, Vector2.Zero, color);

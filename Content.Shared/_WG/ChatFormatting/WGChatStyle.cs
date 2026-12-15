@@ -10,11 +10,22 @@ namespace Content.Shared._WG.ChatFormatting;
 /// </summary>
 public static class WGChatStyle
 {
+    /// <summary>One colour, by name or hex: <c>[color=red]</c>.</summary>
     public const string ColorTag = "color";
+
+    /// <summary>Two to eight colours blended across the words: <c>[gradient=red,blue]</c>.</summary>
     public const string GradientTag = "gradient";
+
+    /// <summary>A rainbow that drifts along the words; it counts as their colour.</summary>
     public const string RainbowTag = "rainbow";
+
+    /// <summary>Letters that tremble.</summary>
     public const string ShakeTag = "shake";
+
+    /// <summary>Letters that rise and fall.</summary>
     public const string WaveTag = "wave";
+
+    /// <summary>Letters that now and then flicker to others.</summary>
     public const string ScrambleTag = "scramble";
 
     /// <summary>The most colours one gradient takes.</summary>
@@ -37,6 +48,7 @@ public static class WGChatStyle
         public int Start;
         public int End;
 
+        /// <summary>Whether the tag moves its letters rather than colouring them.</summary>
         public bool IsMotion => MotionOf(Name) != WGMotion.None;
     }
 
@@ -116,6 +128,7 @@ public static class WGChatStyle
 
         return new WGStyledText(text, styled ? styles : null);
 
+        // Closes the innermost open tag of this name; tags of different names may cross.
         void Close(string name)
         {
             for (var level = open.Count - 1; level >= 0; level--)
@@ -129,6 +142,7 @@ public static class WGChatStyle
             }
         }
 
+        // The innermost open tag that colours, or that moves, which owns the characters typed now.
         int Innermost(bool motion)
         {
             for (var level = open.Count - 1; level >= 0; level--)
@@ -142,20 +156,29 @@ public static class WGChatStyle
     }
 
     /// <summary>
-    /// The words with at most <paramref name="letters"/> characters moving: the motion of any after that is dropped, and
-    /// a rainbow there keeps still.
+    /// The words with at most <paramref name="letters"/> letters moving: the motion of any after that is dropped, and a
+    /// rainbow there keeps still. With a limit of 0 nothing moves.
     /// </summary>
     public static WGStyledText LimitMotion(WGStyledText words, int letters)
+    {
+        return LimitMotion(words, ref letters);
+    }
+
+    /// <summary>
+    /// As <see cref="LimitMotion(WGStyledText, int)"/>, taking the moving letters from <paramref name="budget"/>, so
+    /// several parts of one message share it.
+    /// </summary>
+    public static WGStyledText LimitMotion(WGStyledText words, ref int budget)
     {
         if (words.Styles == null)
             return words;
 
         WGCharStyle[]? limited = null;
-        var moving = 0;
+        var none = budget <= 0;
         for (var i = 0; i < words.Styles.Length; i++)
         {
-            // A space moves with the letters around it and doesn't count against the limit.
-            if (!words.Styles[i].Moves || char.IsWhiteSpace(words.Text[i]) || moving++ < letters)
+            // A space moves with the letters around it and doesn't count against the limit, unless nothing may move.
+            if (!words.Styles[i].Moves || !none && (char.IsWhiteSpace(words.Text[i]) || budget-- > 0))
                 continue;
 
             limited ??= (WGCharStyle[]) words.Styles.Clone();
@@ -195,16 +218,25 @@ public static class WGChatStyle
         return Color.FromHsv(new Vector4((turn + index * RainbowStep) % 1f, 0.55f, 1f, 1f));
     }
 
-    /// <summary>How many characters at the start of <paramref name="typed"/> are style tags; 0 when it opens with none.</summary>
+    /// <summary>
+    /// How many characters at the start of <paramref name="typed"/> are style tags and the spaces between them; 0 when it
+    /// opens with none.
+    /// </summary>
     public static int LeadingTags(string typed)
     {
         var end = 0;
-        while (TryReadTag(typed, end, out var tag))
+        for (var at = 0; ; at++)
         {
-            end = tag.End;
+            if (TryReadTag(typed, at, out var tag))
+            {
+                end = tag.End;
+                at = end - 1;
+            }
+            else if (at >= typed.Length || !char.IsWhiteSpace(typed[at]))
+            {
+                return end;
+            }
         }
-
-        return end;
     }
 
     /// <summary>
@@ -228,8 +260,13 @@ public static class WGChatStyle
             end++;
         }
 
+        var name = typed.Substring(start, end - start).ToLowerInvariant();
         var after = typed.Substring(end).TrimStart();
-        return IsStyle(typed.Substring(start, end - start).ToLowerInvariant()) && after.Length > 0 && after[0] is '=' or ']';
+        if (!IsStyle(name))
+            return false;
+
+        // A tag that takes no value may be left with nothing after its name at all, as in "[wave listen".
+        return after.Length > 0 && after[0] is '=' or ']' || !Colors(name) || name == RainbowTag;
     }
 
     /// <summary>The motion a tag gives, or none for a tag that colours.</summary>
@@ -298,7 +335,8 @@ public static class WGChatStyle
         colors = new int[values.Length];
         for (var i = 0; i < values.Length; i++)
         {
-            if (!Color.TryParse(values[i].Trim(), out var color))
+            // Lower case without the culture, or a Turkish one reads WHITE with a dotless i.
+            if (!Color.TryParse(values[i].Trim().ToLowerInvariant(), out var color))
                 return false;
 
             colors[i] = Pack(color);
@@ -321,11 +359,13 @@ public static class WGChatStyle
         return read;
     }
 
+    /// <summary>Whether a tag's name is one of the style tags.</summary>
     private static bool IsStyle(string name)
     {
         return Colors(name) || MotionOf(name) != WGMotion.None;
     }
 
+    /// <summary>Reads the style tag that starts at <paramref name="start"/>; false for anything else.</summary>
     private static bool TryReadTag(string typed, int start, out Tag tag)
     {
         tag = default;

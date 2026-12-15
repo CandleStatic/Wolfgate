@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace Content.Shared._WG.ChatFormatting;
 
 /// <summary>
@@ -5,6 +7,22 @@ namespace Content.Shared._WG.ChatFormatting;
 /// </summary>
 public readonly record struct WGStyledText(string Text, WGCharStyle[]? Styles = null)
 {
+    /// <summary>The parts one after another, each with its own styling.</summary>
+    public static WGStyledText Concat(params WGStyledText[] parts)
+    {
+        var text = string.Concat(parts.Select(part => part.Text));
+        if (parts.All(part => part.Styles == null))
+            return new WGStyledText(text);
+
+        var styles = new List<WGCharStyle>(text.Length);
+        foreach (var part in parts)
+        {
+            styles.AddRange(part.Styles ?? new WGCharStyle[part.Text.Length]);
+        }
+
+        return new WGStyledText(text, styles.ToArray());
+    }
+
     /// <summary>Part of the words, with their styling.</summary>
     public WGStyledText Slice(int start, int length)
     {

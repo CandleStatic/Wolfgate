@@ -1429,6 +1429,7 @@ namespace Content.Client.Lobby.UI
         /// </summary>
         public void SetProfile(HumanoidCharacterProfile? profile, int? slot)
         {
+            CloseVoiceColor(); // WOLFGATE(ChatFormatting): an open picker belongs to the character being left
             Profile = profile?.Clone();
             CharacterSlot = slot;
             IsDirty = false;

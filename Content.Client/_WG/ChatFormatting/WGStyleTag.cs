@@ -44,7 +44,8 @@ public sealed partial class WGStyleTag : IMarkupTagHandler
         float? time = mode == WGChatStyleMode.ColorsOnly || _cfg.GetCVar(CCVars.ReducedMotion)
             ? null
             : (float) (_timing.RealTime.TotalSeconds % 3600);
-        context.Font.Push(new WGStyleFont(font, Styles(runs, _cfg.GetCVar(WGChatStyleCVars.Brighten)), color, time));
+        var brighten = _cfg.GetCVar(WGChatStyleCVars.Brighten);
+        context.Font.Push(new WGStyleFont(font, Styles(runs, brighten), color, time, brighten));
     }
 
     public void PopDrawContext(MarkupNode node, MarkupDrawingContext context)

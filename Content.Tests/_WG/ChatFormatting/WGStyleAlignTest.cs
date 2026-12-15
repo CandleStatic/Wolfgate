@@ -18,6 +18,7 @@ public sealed class WGStyleAlignTest
         return WGStyleAlign.Map(from, styles, to).Select(style => style.Value).ToArray();
     }
 
+    /// <summary>Styles stay on their letters through capitals, punctuation, prefixes, muffling and drawn-out letters.</summary>
     [Test]
     [TestCase("hello there", "hello there", "0,1,2,3,4,5,6,7,8,9,10", "the same words")]
     [TestCase("hello there", "Hello there.", "0,1,2,3,4,5,6,7,8,9,10,10", "a capital and a full stop")]
@@ -31,6 +32,7 @@ public sealed class WGStyleAlignTest
         Assert.That(string.Join(",", Map(from, to)), Is.EqualTo(expected), reason);
     }
 
+    /// <summary>Words replaced outright take the styles spread evenly, in the order they were typed.</summary>
     [Test]
     public void ReplacedWordsSpreadTheirColors()
     {
@@ -43,6 +45,7 @@ public sealed class WGStyleAlignTest
         });
     }
 
+    /// <summary>An added word leaves the styles of the words around it in place.</summary>
     [Test]
     public void AWordAddedInTheMiddleMovesNothingElse()
     {
@@ -54,6 +57,7 @@ public sealed class WGStyleAlignTest
         });
     }
 
+    /// <summary>A long message whose words mostly differ takes the even-spread fallback and stays fast.</summary>
     [Test]
     public void ALongMessageStaysFast()
     {

@@ -5,6 +5,7 @@ namespace Content.Shared._WG.ChatFormatting;
 /// <summary>How much of the styling in other players' chat the client draws.</summary>
 public enum WGChatStyleMode
 {
+    /// <summary>Colours and moving letters, unless Reduced Motion holds them still.</summary>
     Full = 0,
 
     /// <summary>Colours, with every letter still and the rainbow fixed.</summary>
