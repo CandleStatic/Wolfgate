@@ -21,15 +21,16 @@ namespace Content.IntegrationTests.Tests._WG.MentorObserve;
 [TestOf(typeof(WGMentorVisitSystem))]
 public sealed class MentorObserveTest
 {
-    /// <summary>A dummy player with a mind in a human body on a fresh map.</summary>
-    internal static async Task<(ICommonSession Session, EntityUid Body)> Embodied(TestPair pair, string prefix, MapId map)
+    /// <summary>A dummy player with a mind in a human body (or the given entity, such as a ghost) on a fresh map.</summary>
+    internal static async Task<(ICommonSession Session, EntityUid Body)> Embodied(TestPair pair, string prefix, MapId map,
+        string prototype = "MobHuman")
     {
         var session = await MentorHelpTicketTest.FreshDummy(pair, prefix);
         EntityUid body = default;
         await pair.Server.WaitPost(() =>
         {
             var minds = pair.Server.System<SharedMindSystem>();
-            body = pair.Server.EntMan.SpawnEntity("MobHuman", new MapCoordinates(0, 0, map));
+            body = pair.Server.EntMan.SpawnEntity(prototype, new MapCoordinates(0, 0, map));
             var mind = minds.CreateMind(session.UserId, prefix);
             minds.TransferTo(mind.Owner, body, mind: mind.Comp);
         });
@@ -37,15 +38,18 @@ public sealed class MentorObserveTest
         return (session, body);
     }
 
-    /// <summary>A mentor of the given tier with a body, an asker with a body and an open ticket the mentor holds.</summary>
+    /// <summary>
+    /// A mentor of the given tier with a body (or a ghost, by <paramref name="mentorPrototype"/>), an asker with a body
+    /// and an open ticket the mentor holds, spoiler-safe if <paramref name="secret"/>.
+    /// </summary>
     internal static async Task<(ICommonSession Mentor, EntityUid MentorBody, ICommonSession Asker, EntityUid AskerBody, int Ticket)> Setup(
-        TestPair pair, MentorTier tier)
+        TestPair pair, MentorTier tier, string mentorPrototype = "MobHuman", bool secret = false)
     {
         var server = pair.Server;
         var map = MapId.Nullspace;
         await server.WaitPost(() => server.System<SharedMapSystem>().CreateMap(out map));
 
-        var (mentor, mentorBody) = await Embodied(pair, "mentor", map);
+        var (mentor, mentorBody) = await Embodied(pair, "mentor", map, mentorPrototype);
         var (asker, askerBody) = await Embodied(pair, "asker", map);
         var mentors = server.System<WGMentorSystem>();
         var help = server.System<WGMentorHelpSystem>();
@@ -60,7 +64,7 @@ public sealed class MentorObserveTest
         await server.WaitAssertion(() =>
         {
             Assert.That(mentors.IsOnDuty(mentor.UserId));
-            Assert.That(help.Open(asker, "How do I fly?", null, false), Is.EqualTo(MentorHelpOpenResult.Opened));
+            Assert.That(help.Open(asker, "How do I fly?", null, secret), Is.EqualTo(MentorHelpOpenResult.Opened));
             ticket = help.GetOpenTicket(asker.UserId)!.Id;
             Assert.That(help.PostAsResponder(mentor, ticket, "Let me look."));
         });

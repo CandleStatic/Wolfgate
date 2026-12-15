@@ -7,7 +7,9 @@ using Content.Server._WG.MentorObserve;
 using Content.Shared._WG.MentorCritters;
 using Content.Shared._WG.MentorObserve;
 using Content.Shared._WG.Mentors;
+using Content.Shared.ActionBlocker;
 using Content.Shared.Damage;
+using Content.Shared.Hands.Components;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Inventory;
 using Content.Server.Nutrition.Components;
@@ -34,10 +36,11 @@ public sealed class MentorCritterTest
 
         EntityUid critter = default;
         EntityUid stranger = default;
+        EntityUid suit = default;
         await server.WaitAssertion(() =>
         {
             // A jumpsuit for the pockets, and a stranger beside the asker.
-            var suit = entities.SpawnEntity("ClothingUniformJumpsuitColorGrey", entities.GetComponent<TransformComponent>(askerBody).Coordinates);
+            suit = entities.SpawnEntity("ClothingUniformJumpsuitColorGrey", entities.GetComponent<TransformComponent>(askerBody).Coordinates);
             Assert.That(inventory.TryEquip(askerBody, suit, "jumpsuit", silent: true, force: true));
             stranger = entities.SpawnEntity("MobHuman", entities.GetComponent<TransformComponent>(askerBody).Coordinates);
 
@@ -55,6 +58,14 @@ public sealed class MentorCritterTest
                 Assert.That(entities.HasComponent<FoodComponent>(critter), Is.False, "Isn't food.");
                 Assert.That(entities.HasComponent<WGMentorAwayComponent>(body));
                 Assert.That(server.System<SharedHandsSystem>().TryPickup(stranger, critter), Is.False, "Nobody picks it up.");
+
+                // It carries and uses nothing, and touches nothing but the asker.
+                var blocker = server.System<ActionBlockerSystem>();
+                Assert.That(entities.HasComponent<HandsComponent>(critter), Is.False, "No hands.");
+                Assert.That(blocker.CanInteract(critter, stranger), Is.False, "It can't interact with anyone else.");
+                Assert.That(blocker.CanInteract(critter, suit), Is.False, "Nor with things.");
+                Assert.That(blocker.CanInteract(critter, askerBody), "It can climb on the asker.");
+                Assert.That(blocker.CanInteract(critter, null), "Its own actions still work.");
             });
 
             // Into a pocket; only the asker takes it out.
