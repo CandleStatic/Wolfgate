@@ -216,13 +216,14 @@ public sealed class WGMentorHelpSystem : EntitySystem
 
     /// <summary>
     /// Whether a player's character this round is alive somewhere, even while they look on as a ghost: they may go
-    /// back to it, so they count as playing for spoiler-safe tickets.
+    /// back to it, so they count as playing for spoiler-safe tickets. A critter a ghost went into for good isn't one.
     /// </summary>
     private bool HasLiveBody(ICommonSession session)
     {
         return _mind.TryGetMind(session, out _, out var mind)
                && mind.OwnedEntity is { } body
                && !HasComp<GhostComponent>(body)
+               && !(TryComp<WGMentorCritterComponent>(body, out var critter) && critter.FromGhost)
                && !_mobState.IsDead(body);
     }
 
