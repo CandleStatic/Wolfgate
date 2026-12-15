@@ -164,3 +164,4 @@ wg-mhelp-report-confirm-short = Send the report?
 wg-mhelp-guide-button = Guidebook
 wg-mhelp-canned-insert-tooltip = Put the picked answer in your reply. You can change it before you send.
 wg-mhelp-canned-edit-tooltip = Add, change or delete canned answers.
+wg-mhelp-none-on-duty-form = No Mentors are on duty right now. You can still ask and wait for one, or try the Admin Help.

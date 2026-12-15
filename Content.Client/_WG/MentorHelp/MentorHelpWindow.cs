@@ -147,6 +147,11 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     private string? _cannedKey;
     private bool _ownTyping;
     private int? _typingTicket;
+
+    /// <summary>When a typing mark was last sent; the server drops one after 10 s, so it is renewed while typing.</summary>
+    private DateTime _typingSentAt;
+
+    private static readonly TimeSpan TypingRenew = TimeSpan.FromSeconds(5);
     private readonly Dictionary<int, string> _drafts = new();
 
     // The right: the selected question and what can be done with it.
@@ -308,7 +313,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _form.AddChild(_suggestions);
 
         var none = new RichTextLabel();
-        none.SetMessage(Loc.GetString("wg-mhelp-none-on-duty"));
+        none.SetMessage(Loc.GetString("wg-mhelp-none-on-duty-form"));
         _noneOnDuty.AddChild(none);
         _noneOnDuty.AddChild(Button("wg-mhelp-ask-staff", () => AskStaffPressed?.Invoke()));
         _form.AddChild(_noneOnDuty);
@@ -993,10 +998,11 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
     private void SetOwnTyping(bool typing)
     {
-        if (typing == _ownTyping)
+        if (typing == _ownTyping && (!typing || DateTime.UtcNow - _typingSentAt < TypingRenew))
             return;
 
         _ownTyping = typing;
+        _typingSentAt = DateTime.UtcNow;
         TypingChanged?.Invoke(null, typing);
     }
 
@@ -1005,12 +1011,17 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         if (_selected is not { } id)
             return;
 
-        if (typing && _typingTicket == id || !typing && _typingTicket == null)
+        if (typing && _typingTicket == id && DateTime.UtcNow - _typingSentAt < TypingRenew || !typing && _typingTicket == null)
             return;
 
         if (typing)
         {
+            // Typing in another question first stops the mark in the last one.
+            if (_typingTicket != id)
+                StopTicketTyping();
+
             _typingTicket = id;
+            _typingSentAt = DateTime.UtcNow;
             TypingChanged?.Invoke(id, true);
         }
         else
