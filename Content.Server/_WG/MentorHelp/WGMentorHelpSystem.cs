@@ -588,7 +588,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
     }
 
     /// <summary>The conversation as staff see it: the asker by character and username, responders by username.</summary>
-    private static string Transcript(MentorTicket ticket)
+    private string Transcript(MentorTicket ticket)
     {
         var lines = ticket.Lines.Select(l => l.Role switch
         {
