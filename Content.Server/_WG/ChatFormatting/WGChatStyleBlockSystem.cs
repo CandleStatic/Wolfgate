@@ -25,11 +25,8 @@ public sealed partial class WGChatStyleBlockSystem : EntitySystem
     {
         base.Initialize();
         _userDb.AddOnLoadPlayer(LoadPlayer);
-        _userDb.AddOnPlayerDisconnect(player =>
-        {
-            _blocked.Remove(player.UserId);
-            _queues.Remove(player.UserId);
-        });
+        // The queue stays until its last load or change finishes, so one still running is never overtaken.
+        _userDb.AddOnPlayerDisconnect(player => _blocked.Remove(player.UserId));
     }
 
     /// <summary>Whether a connected player's chat styling is blocked.</summary>
@@ -79,6 +76,7 @@ public sealed partial class WGChatStyleBlockSystem : EntitySystem
         var before = _queues.GetValueOrDefault(user) ?? Task.CompletedTask;
         var task = After(before, work);
         _queues[user] = task;
+        _ = Forget(user, task);
         return task;
 
         static async Task<T> After(Task before, Func<Task<T>> work)
@@ -94,5 +92,21 @@ public sealed partial class WGChatStyleBlockSystem : EntitySystem
 
             return await work();
         }
+    }
+
+    /// <summary>Drops a player's queue once <paramref name="task"/> is done, unless something was queued behind it.</summary>
+    private async Task Forget(NetUserId user, Task task)
+    {
+        try
+        {
+            await task;
+        }
+        catch
+        {
+            // Whoever started it sees the failure; the queue only needs to know it ended.
+        }
+
+        if (_queues.TryGetValue(user, out var last) && last == task)
+            _queues.Remove(user);
     }
 }
