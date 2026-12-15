@@ -423,7 +423,7 @@ public sealed class MentorStaffTab : Control
                 _grantName.Text = mentor.Name;
         }
 
-        _record.AddChild(MentorUi.Heading(mentor.Name, first: true));
+        _record.AddChild(MentorUi.Heading(mentor.Name, first: true, clip: true));
         var sub = MentorUi.Line(sub: true);
         MentorUi.SetLine(sub, state);
         _record.AddChild(sub);

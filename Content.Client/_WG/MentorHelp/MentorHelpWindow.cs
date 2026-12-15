@@ -210,6 +210,11 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _ui = IoCManager.Resolve<IUserInterfaceManager>();
         _ownSide = SideColumn(_ownColumn);
         _side = SideColumn(_sideColumn);
+
+        // A long canned title, username or animal name mustn't widen its column past what the split gives it.
+        ClipPicked(_cannedPick);
+        ClipPicked(_handTo);
+        ClipPicked(_critterPick);
         Title = Loc.GetString("wg-mhelp-window-title");
         MinSize = new Vector2(820, 540);
         SetSize = new Vector2(980, 680);
@@ -1433,6 +1438,22 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
         button.OnPressed += _ => pressed();
         return button;
+    }
+
+    /// <summary>
+    /// Lets a dropdown's picked text clip: the engine's label asks for its full width, which a split can't always give.
+    /// The label sits in the button's one row of children.
+    /// </summary>
+    private static void ClipPicked(OptionButton dropdown)
+    {
+        foreach (var row in dropdown.Children)
+        {
+            foreach (var child in row.Children)
+            {
+                if (child is Label label)
+                    label.ClipText = true;
+            }
+        }
     }
 
     /// <summary>Enables or disables a button; a confirm button half-way through its two presses is left alone.</summary>

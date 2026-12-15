@@ -241,7 +241,7 @@ public sealed class MentorApplicationsControl : BoxContainer
         if (application == null)
             return;
 
-        _answers.AddChild(MentorUi.Heading(application.Name, first: true));
+        _answers.AddChild(MentorUi.Heading(application.Name, first: true, clip: true));
         foreach (var id in MentorForm.Questions)
         {
             _answers.AddChild(MentorUi.Text(Loc.GetString($"wg-mentor-form-{id}"), Color.Gray));
