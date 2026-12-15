@@ -29,33 +29,49 @@ Guidebook: the Mentor Code of Conduct (`WGMentorCodeOfConduct`) and Managing Men
 
 Becoming a mentor: `WGMentorApplicationSystem`. Players open Mentoring in the Esc menu (`MentoringWindow`): progress
 toward `wg.mentor.min_hours` of overall playtime, what stops them applying (`MentorEligibility`: hours, a ban in
-force, a mentor ban, a ban or a Medium-or-worse note inside `wg.mentor.clean_days`, the `wg.mentor.reapply_days` wait
-after a denial, revocation or resignation), the five-question form and the Code of Conduct. `wg.mentor.application_mode`
-picks `auto` (Trainee at once), `review` (queued) or `hybrid` (at once on a spotless record, which also means no minor
-notes and no earlier revocation; queued otherwise). Staff with Moderator review in the Mentors tab and Senior Mentors
-in their mentor window; a denial needs a reason the player sees. Players reaching the hours are told once (the client
-keeps `wg.mentor.eligible_noticed`). Mentors resign there, and inactive ones reactivate; Link Discord opens the
-panel's one-time link.
+force, a mentor ban, a ban in force at any time inside `wg.mentor.clean_days` or a Medium-or-worse note the player can
+see from that time, the `wg.mentor.reapply_days` wait after a denial, revocation or resignation), the five-question
+form (the first four answers required) and the Code of Conduct. Bans count by user id, and role bans also by the
+player's address and hardware id when the ban names nobody else; a Mentor Help mute counts like any ban.
+`wg.mentor.application_mode` picks `auto` (Trainee at once), `review` (queued) or `hybrid` (at once on a spotless
+record; queued otherwise; also any value it doesn't know, with a warning). Not spotless: minor notes, secret notes,
+a pardoned ban in the window, an earlier revocation, or resigning while suspended. A secret note never blocks, so the
+player never learns of it. Applying, reviewing and withdrawing run one at a time per player, and a review only
+changes an application still pending, so a double submit makes one application and two reviewers can't both decide
+one. Staff with Moderator review in the Mentors tab and see the concerns; Senior Mentors review in their mentor window,
+see only that an application needs a Staff look, and can deny it but not approve it. Approving looks at the record
+again; a reviewer can't decide their own application; a denial needs a reason (500 characters) the player sees on the
+page, and a wait of 1 to 365 days (Senior Mentors up to the default). Granting a player from the roster settles a
+waiting application. A player told nothing because they were away hears how it went at their next connection (the
+client keeps `wg.mentor.review_seen`). Players reaching the hours are told once (`wg.mentor.eligible_noticed`).
+Mentors resign there, inactive ones reactivate, applicants withdraw; Link Discord opens the panel's one-time link (once
+per 10 s). Page builds are one at a time per player and a built page is sent again for 5 s.
 
 Roster upkeep (`WGMentorSystem.Upkeep.cs`): at round start and at connect, an active mentor away
-`wg.mentor.inactive_days` goes inactive and one with a server ban or a mentor ban is suspended (staff restore). A
-Trainee is promoted to Mentor after each resolved or rated ticket once they have `wg.mentor.promote_tickets` resolved,
-`wg.mentor.promote_rating` of the rated ones helpful and `wg.mentor.promote_days` on the roster.
+`wg.mentor.inactive_days` goes inactive and one with a server ban or a mentor ban is suspended. The suspension lifts by
+itself once no such ban is in force: at round start, at connect, or when they open Mentoring. Grant and Restore are
+refused while a ban is in force. A Trainee is promoted to Mentor after each resolved or rated ticket, and in the
+round-start sweep, once they have `wg.mentor.promote_tickets` resolved, `wg.mentor.promote_rating` of the rated ones
+helpful and `wg.mentor.promote_days`, all counted from when they last became a Trainee, so a Staff demotion starts the
+count again.
 
 Bans (D5): role bans stored as `Mentor:Mentor` (a mentor ban: suspended at once, can't apply) and `Mentor:Help` (a
-Mentor Help mute; the ahelp still works), without the `Job:` prefix. Placed from the Ban Panel's Mentor group or
-`mentorban <player> <mentor|help> <minutes or 0> <reason>` (Ban).
+Mentor Help mute: no new tickets and no posts in an open one; the ahelp still works; a timed one ends on time, not at
+round restart), without the `Job:` prefix. Placed from the Ban Panel's Mentor group or
+`mentorban <player> <mentor|help> <minutes or 0> <reason>` (Ban), which refuses a second ban of the same kind.
 
 Staff: the Mentors tab in the admin menu (`MentorStaffTab`, server side `WGMentorStaffSystem`) has the roster with
-history and notes and grant, tier, revoke, restore and notes buttons (Moderator), pending applications, stored tickets
-searchable by number or player or mentor name with transcripts (Adminhelp or Moderator), and the leaderboard with
-escalations and fallbacks.
+notes, the selected row's history, and tier, revoke, restore, notes and add-a-Mentor (Moderator); pending applications
+(Moderator); stored tickets searchable by number or player or mentor name with transcripts (Adminhelp or Moderator);
+and the leaderboard with escalations and fallbacks. A part the viewer's flags don't allow says so. The panel's
+changes carry the panel user's name into the history and the admin log.
 
 Leaderboard (`MentorBoard`, `WGMentorBoardSystem`): this week, this month and all time, cached five minutes, in the
-mentor window and the staff tab. The mentor holding the claim at close gets the resolve and every other mentor who
-posted an assist; a ticket the asker ended after an answer counts as resolved. Ranked by helpful resolves, then
-resolves, then the faster median first answer; the rating share shows from five ratings. Watches and critter visits
-come with the observe and critter modules. Reports per mentor aren't counted: a report isn't stored on the ticket.
+mentor window and the staff tab, of players on the roster now. The mentor holding the claim at close gets the resolve
+and every other mentor who posted an assist; a ticket the asker ended after an answer counts as resolved. Ranked by
+helpful resolves, then resolves, then the faster median first answer; the rating share shows from five ratings, and
+below that the server sends other mentors no rating numbers. Watches and critter visits come with the observe and
+critter modules. Reports per mentor aren't counted: a report isn't stored on the ticket.
 
 Panel: `Content.Server/Symphony/SymphonyMentorsSystem.cs` (see the Symphony README).
 
@@ -64,9 +80,13 @@ Panel: `Content.Server/Symphony/SymphonyMentorsSystem.cs` (see the Symphony READ
 - `wolfgate_mentor`: one row per player who has been a mentor, kept after they leave the roster so the `history`
   stays. `tier` is `trainee`, `mentor` or `senior`; `state` is `active`, `inactive` or `suspended` while on the
   roster and `revoked` or `resigned` off it; `source` is `auto`, `staff` or `panel`. `history` is a JSON list of
-  changes (when, who, what, why). The SSymphony panel reads it and may write it.
-- `wolfgate_mentor_application`: each application with its form answers and record check as JSON; `state` is
-  `pending`, `approved`, `auto_approved`, `denied` or `withdrawn`.
+  changes (`at`, `by`, `what`, `why`, and `via` for the panel user's name); `what` is a code the client puts into
+  words (`granted <tier>`, `tier <tier>`, `promoted mentor`, `suspended ban`, `suspended mentor-ban`, `restored`,
+  `restored ban-ended`, `reactivated`, `inactive`, `revoked`, `resigned`). The SSymphony panel reads it and may write it.
+- `wolfgate_mentor_application`: each application with its form answers and record check as JSON (counts, and
+  `concerns` as codes: `minor_notes`, `secret_notes`, `pardoned_bans`, `revoked_before`, `resigned_while_suspended`);
+  `state` is `pending`, `approved` (by review, or settled by a grant), `auto_approved`, `denied` or `withdrawn` (by
+  the player).
 
 Read and written through `ServerDbManager.Mentors.cs`.
 
@@ -77,6 +97,7 @@ Read and written through `ServerDbManager.Mentors.cs`.
 
 ### Server
 
+- [`Content.Server/_WG/Mentors/BanManager.Mentors.cs`](BanManager.Mentors.cs)
 - [`Content.Server/_WG/Mentors/ChatManager.Mentors.cs`](ChatManager.Mentors.cs)
 - [`Content.Server/_WG/Mentors/Commands/MentorBanCommand.cs`](Commands/MentorBanCommand.cs)
 - [`Content.Server/_WG/Mentors/Commands/MentorCommand.cs`](Commands/MentorCommand.cs)
@@ -129,6 +150,7 @@ Read and written through `ServerDbManager.Mentors.cs`.
 - [`Content.IntegrationTests/Tests/_WG/Mentors/MentorChatTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorChatTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Mentors/MentorDbTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorDbTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Mentors/MentorMarksTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorMarksTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Mentors/MentorReviewTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorReviewTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Mentors/MentorRosterTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorRosterTest.cs)
 
 ### Unit tests
@@ -179,6 +201,7 @@ Read and written through `ServerDbManager.Mentors.cs`.
   - mentor bans aren't jobs
   - mentor bans keep their own prefix
   - a mentor ban suspends the mentor at once
+- [`Content.Server/Administration/Managers/IBanManager.cs`](../../Administration/Managers/IBanManager.cs): a timed mute ends mid-round
 - [`Content.Server/Chat/Managers/ChatManager.cs`](../../Chat/Managers/ChatManager.cs)
   - mentor chat
   - mentor tag on OOC
