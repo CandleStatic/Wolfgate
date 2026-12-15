@@ -64,12 +64,13 @@ public sealed partial class ChatSystem
         {
             words = repeated.Words.AlignTo(message);
         }
-        else if ((player ??= CompOrNull<ActorComponent>(source)?.PlayerSession) == null)
+        else if (player == null && CompOrNull<ActorComponent>(source)?.PlayerSession == null)
         {
             words = new WGStyledText(message);
         }
         else
         {
+            player ??= Comp<ActorComponent>(source).PlayerSession;
             words = WGChatStyle.Parse(message);
             message = words.Text;
             if (!_configurationManager.GetCVar(WGChatStyleCVars.Enabled) || _wgStyleBlocks.IsBlocked(player.UserId))
