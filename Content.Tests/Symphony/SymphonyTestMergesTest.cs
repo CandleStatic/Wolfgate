@@ -35,9 +35,9 @@ public sealed class SymphonyTestMergesTest
         return json;
     }
 
-    private static void AddTicker(JsonObject json)
+    private static void AddTicker(JsonObject json, string map = "Caelestinus Central")
     {
-        json["map"] = "Caelestinus Central";
+        json["map"] = map;
         json["round_id"] = 50700;
         json["soft_max_players"] = 150;
         json["panic_bunker"] = false;
@@ -50,7 +50,7 @@ public sealed class SymphonyTestMergesTest
     public void ReplyStaysUnderTheHubLimit([Values(0, 1, 5, 8, 12, 20, 40)] int count, [Values] bool tickerFirst)
     {
         var json = Status(tickerFirst);
-        var list = SymphonyTestMerges.Fit(Sha, Merged(count), Array.Empty<SymphonyTestMerges.Failed>(), SymphonyStatusSystem.TestMergeBudget(json));
+        var list = SymphonyTestMerges.Fit(Sha, Merged(count), Array.Empty<SymphonyTestMerges.Failed>(), SymphonyStatusSystem.TestMergeBudget(json, "Caelestinus Central", "Contested Sector"));
         json["symphony_test_merges"] = list;
         json["symphony_round_duration"] = 1652.4316809;
         json["symphony_paused"] = false;
@@ -60,6 +60,43 @@ public sealed class SymphonyTestMergesTest
         Assert.That(SymphonyTestMerges.Size(json), Is.LessThanOrEqualTo(2048));
         var numbers = list["merged"].AsArray().Select(pr => (int) pr["number"]);
         Assert.That(numbers, Is.EqualTo(Enumerable.Range(1000, count)));
+    }
+
+    [Test]
+    public void LongMapNameStillFitsWhenTheTickerRunsLast()
+    {
+        var map = new string('x', 500) + "\u00e9\u00e9";
+        var json = Status(false);
+        json["symphony_test_merges"] = SymphonyTestMerges.Fit(Sha, Merged(12), Array.Empty<SymphonyTestMerges.Failed>(),
+            SymphonyStatusSystem.TestMergeBudget(json, map, "Contested Sector"));
+        json["symphony_round_duration"] = 1652.4316809;
+        json["symphony_paused"] = false;
+        AddTicker(json, map);
+        Assert.That(SymphonyTestMerges.Size(json), Is.LessThanOrEqualTo(2048));
+    }
+
+    [Test]
+    public void ListTooLongForItsNumbersIsCutAndSaysSo()
+    {
+        var failed = new[] { new SymphonyTestMerges.Failed(7, "Broken", "merge conflict") };
+        var list = SymphonyTestMerges.Fit(Sha, Merged(300), failed, 1000);
+        var kept = list["merged"].AsArray().Count;
+        Assert.That(SymphonyTestMerges.Size(list), Is.LessThanOrEqualTo(1000));
+        Assert.That(kept, Is.GreaterThan(0));
+        Assert.That(list["failed"].AsArray(), Is.Empty);
+        Assert.That((int) list["omitted"], Is.EqualTo(301 - kept));
+    }
+
+    [Test]
+    public void ShorteningATitleKeepsEmojiWhole()
+    {
+        var title = new string('a', 36) + "\U0001F600BBB";
+        var merged = new[] { new SymphonyTestMerges.Merged(1, title, "", "", new string('u', 200)) };
+        var failed = new[] { new SymphonyTestMerges.Failed(2, title, "") };
+        var list = SymphonyTestMerges.Fit("", merged, failed, 250);
+        var expected = new string('a', 36) + "...";
+        Assert.That((string) list["merged"][0]["title"], Is.EqualTo(expected));
+        Assert.That((string) list["failed"][0]["title"], Is.EqualTo(expected));
     }
 
     [Test]

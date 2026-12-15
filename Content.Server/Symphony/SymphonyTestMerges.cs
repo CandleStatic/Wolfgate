@@ -92,7 +92,7 @@ public static class SymphonyTestMerges
             return Fit(_base, _merged, _failed, maxBytes);
     }
 
-    /// <summary>How much is said of each pull request, most first. The number is always there.</summary>
+    /// <summary>How much is said of each pull request, most first.</summary>
     private enum Detail
     {
         Full,
@@ -103,7 +103,10 @@ public static class SymphonyTestMerges
 
     private const int ShortTitleLength = 40;
 
-    /// <summary>The list with the most detail that fits, or the bare numbers when nothing does.</summary>
+    /// <summary>
+    /// The list with the most detail that fits. When not even the bare numbers do, it is cut short and "omitted" says
+    /// how many pull requests were left out.
+    /// </summary>
     public static JsonObject Fit(string baseSha, IReadOnlyList<Merged> merged, IReadOnlyList<Failed> failed, int maxBytes)
     {
         for (var detail = Detail.Full; detail < Detail.Number; detail++)
@@ -113,7 +116,19 @@ public static class SymphonyTestMerges
                 return json;
         }
 
-        return ToJson(baseSha, merged, failed, Detail.Number);
+        var numbers = ToJson(baseSha, merged, failed, Detail.Number);
+        var mergedNumbers = numbers["merged"]!.AsArray();
+        var failedNumbers = numbers["failed"]!.AsArray();
+        var omitted = 0;
+        while (Size(numbers) > maxBytes && mergedNumbers.Count + failedNumbers.Count > 0)
+        {
+            // What did not merge is not running, so it goes first.
+            var list = failedNumbers.Count > 0 ? failedNumbers : mergedNumbers;
+            list.RemoveAt(list.Count - 1);
+            numbers["omitted"] = ++omitted;
+        }
+
+        return numbers;
     }
 
     /// <summary>Bytes the node takes in a response.</summary>
@@ -159,7 +174,14 @@ public static class SymphonyTestMerges
 
     private static string Title(string title, Detail detail)
     {
-        return detail < Detail.ShortTitle || title.Length <= ShortTitleLength ? title : title[..(ShortTitleLength - 3)] + "...";
+        if (detail < Detail.ShortTitle || title.Length <= ShortTitleLength)
+            return title;
+
+        // Never between the two halves of an emoji.
+        var cut = ShortTitleLength - 3;
+        if (char.IsHighSurrogate(title[cut - 1]))
+            cut--;
+        return title[..cut] + "...";
     }
 
     /// <summary>
