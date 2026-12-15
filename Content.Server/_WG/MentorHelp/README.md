@@ -10,8 +10,8 @@ the background (`MentorTicket.Writes`). Responders are on-duty mentors (from `WG
 module) and staff with Adminhelp or Event. A ticket marked as about a secret role reaches only mentors out of the
 round, and staff. Names follow decision D6: the asker sees responders only as "Mentor", responders see the asker only
 by character name (the one played, or the one selected in the lobby), and staff see both. A responder's first post
-claims an unclaimed ticket. The fallback puts the player's question into their ahelp as a Gameplay issue through
-`BwoinkSystem.SendFromMentorHelp` (a partial here). Players can also use `mhelp <question>`.
+claims an unclaimed ticket. The fallback puts the player's question, tagged `(MENTOR #n)`, into their ahelp as a
+Gameplay issue through `BwoinkSystem.SendFromMentorHelp` (a partial here). Players can also use `mhelp <question>`.
 
 On the client, `WGClientMentorHelpSystem` holds what the server sends, and `MentorHelpUIController` opens
 `MentorHelpWindow` from the menu bar button, the lobby menu and Shift+F1 (`WGMentorHelpKeys`). The window has two tabs:
@@ -35,15 +35,23 @@ Helping the player find answers:
 
 With the Admin Help:
 
-- Players: the ahelp window shows how many Mentors are on duty with an Ask a Mentor button
-  (`MentorHelpAHelpHeader`). Text sent under the How do I…? topic opens Mentor Help with the question filled in
-  (`AHelpUIController.MentorHelp.cs`).
-- Staff: **Send to Mentor Help** in the staff ahelp panel opens a ticket from the player's last ahelp line, tells
-  both sides and resolves the ahelp. The player list shows `(Mentor)` before mentors and `?` before players with an
-  open question, and the **Mentor Help** button opens the queue (`BwoinkControl.MentorHelp.cs`).
+- Players: both ahelp windows (the ticket window and the older one) show how many Mentors are on duty with an Ask a
+  Mentor button (`MentorHelpAHelpHeader`). Text sent under the How do I…? topic is sent to Mentor Help as the
+  player's question, or added to the one they have open, and Mentor Help opens; the ahelp form stays as it was and
+  is cleared once the question went. Text too long for Mentor Help stays in the form and waits in Mentor Help's
+  question box with the reason, and a question the server refuses is put back in that box
+  (`AHelpUIController.MentorHelp.cs`, `MentorHelpUIController.AskFromAHelp`).
+- Staff: **Send to Mentor Help** opens a ticket from the player's last ahelp line, tells both sides and resolves the
+  ahelp ticket; **Mentor Help** opens the queue. Mentors get `(Mentor)` and players with an open question `?` before
+  their name. On the ticket panel these sit among the ticket buttons, the marks in the ticket rows (spelled out on
+  hover and in the player card; `AHelpTicketsControl.MentorHelp.cs`); with `wg.ahelp.tickets_panel` off, in the
+  older panel and its player list (`BwoinkControl.MentorHelp.cs`).
 - Mentors: **Send to Staff** closes a ticket and puts it in the player's ahelp as a Gameplay issue, tagged
-  `(MENTOR #n)`, with the conversation. The asker's **Report this Mentor** does the same as a Player issue.
-  `BwoinkSystem.MentorHelp.cs` sends these without touching the upstream bwoink flow.
+  `(MENTOR #n)`, with the conversation. The asker's **Report this Mentor** does the same as a Player issue. Each goes
+  into the player's open ahelp ticket, keeping its category and claim, or opens one that waits for staff; it is
+  stored and copied to the ticket's Discord thread like any line, and the player gets a line saying staff will answer
+  there (`BwoinkSystem.RelayMentorTicket`, `AHelpTicketSystem.WGMentorHelpLine`). The fallback's question joins or
+  opens a ticket the same way.
 
 Ticket lines are copied to the mentors' Discord channel through `wg.mentor.discord_webhook`
 (`WGMentorHelpDiscordSystem`).
@@ -69,6 +77,7 @@ Read and written through `ServerDbManager.MentorHelp.cs`.
 
 ### Server
 
+- [`Content.Server/_WG/MentorHelp/AHelpTicketSystem.MentorHelp.cs`](AHelpTicketSystem.MentorHelp.cs)
 - [`Content.Server/_WG/MentorHelp/BwoinkSystem.MentorHelp.cs`](BwoinkSystem.MentorHelp.cs)
 - [`Content.Server/_WG/MentorHelp/Commands/MentorHelpCommand.cs`](Commands/MentorHelpCommand.cs)
 - [`Content.Server/_WG/MentorHelp/MentorTicket.cs`](MentorTicket.cs)
@@ -86,6 +95,7 @@ Read and written through `ServerDbManager.MentorHelp.cs`.
 
 ### Client
 
+- [`Content.Client/_WG/MentorHelp/AHelpTicketsControl.MentorHelp.cs`](../../../Content.Client/_WG/MentorHelp/AHelpTicketsControl.MentorHelp.cs)
 - [`Content.Client/_WG/MentorHelp/AHelpUIController.MentorHelp.cs`](../../../Content.Client/_WG/MentorHelp/AHelpUIController.MentorHelp.cs)
 - [`Content.Client/_WG/MentorHelp/BwoinkControl.MentorHelp.cs`](../../../Content.Client/_WG/MentorHelp/BwoinkControl.MentorHelp.cs)
 - [`Content.Client/_WG/MentorHelp/MentorGuideLinks.cs`](../../../Content.Client/_WG/MentorHelp/MentorGuideLinks.cs)

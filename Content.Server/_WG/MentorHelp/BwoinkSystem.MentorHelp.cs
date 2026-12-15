@@ -13,7 +13,7 @@ public sealed partial class BwoinkSystem
     /// </summary>
     public void SendFromMentorHelp(NetUserId player, string playerName, INetChannel? channel, string text, AHelpCategory category)
     {
-        _ahelpCategories[player] = category;
+        WGMentorHelpCategory(player, category);
         var message = new BwoinkTextMessage(player, player, text, category: category);
         OnBwoinkInternal(message, player, null, playerName, channel, false, true, false);
 
@@ -26,23 +26,45 @@ public sealed partial class BwoinkSystem
     private readonly HashSet<BwoinkTextMessage> _wgFromMentorHelp = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// Shows staff a Mentor Help ticket in a player's ahelp, with a sound, under a category and a ticket tag; kept in
-    /// the round's ahelp history and copied to the ahelp webhook. The player doesn't see it.
+    /// The category a Mentor Help hand-off goes under. An open ahelp ticket keeps its own, and its claim; with none
+    /// open, the one given, which the ticket it opens takes.
     /// </summary>
-    public void RelayMentorTicket(NetUserId player, AHelpCategory category, string tag, string text)
+    private AHelpCategory WGMentorHelpCategory(NetUserId player, AHelpCategory category)
     {
+        if (_wgTickets.GetOpenTicket(player) != null)
+            return GetAHelpCategory(player);
+
         _ahelpCategories[player] = category;
         _claimedAHelps.Remove(player);
+        return category;
+    }
+
+    /// <summary>
+    /// Puts a Mentor Help ticket into a player's ahelp under a ticket tag: staff get the conversation with a sound,
+    /// the player a short line. It joins the player's open ahelp ticket or opens one, and is stored, kept in the
+    /// round's history and copied to Discord like any ticket line.
+    /// </summary>
+    public void RelayMentorTicket(NetUserId player, AHelpCategory category, string tag, string text, string playerText)
+    {
+        category = WGMentorHelpCategory(player, category);
 
         var staffText = $"{CategoryTag(category)} {FormattedMessage.EscapeText(tag)} {FormattedMessage.EscapeText(text)}";
         var staffMsg = new BwoinkTextMessage(player, SystemUserId, staffText, playSound: true, category: category);
-        foreach (var channel in GetTargetAdmins(category))
+        var playerMsg = new BwoinkTextMessage(player, SystemUserId, playerText, playSound: true, wgSystem: true);
+        WgRecordHistory(player, staffMsg, playerMsg);
+        LogBwoink(staffMsg);
+        _wgTickets.WGMentorHelpLine(player, tag, $"{tag} {text}");
+
+        var admins = GetTargetAdmins(category);
+        foreach (var channel in admins)
         {
             RaiseNetworkEvent(staffMsg, channel);
         }
 
-        WgRecordHistory(player, staffMsg, null);
-        LogBwoink(staffMsg);
+        if (_playerManager.TryGetSessionById(player, out var session) && !admins.Contains(session.Channel))
+            RaiseNetworkEvent(playerMsg, session.Channel);
+
+        _ = WGRelayToThread(player, tag, $"{CategoryTag(category)} {text}", false);
 
         if (_webhookUrl == string.Empty)
             return;

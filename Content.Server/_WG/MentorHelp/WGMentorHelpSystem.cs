@@ -62,7 +62,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
     [Dependency] private IGameTiming _timing = default!;
 
     /// <summary>Longest message a player or mentor may send.</summary>
-    public const int MaxLength = 1000;
+    public const int MaxLength = MentorHelpLimits.MaxLength;
 
     /// <summary>Longest rating comment.</summary>
     public const int MaxCommentLength = 200;
@@ -399,7 +399,8 @@ public sealed class WGMentorHelpSystem : EntitySystem
             return false;
 
         var header = Loc.GetString("wg-mhelp-ahelp-escalated", ("ticket", ticket.Id), ("mentor", responder.Name));
-        _bwoink.RelayMentorTicket(ticket.Player, AHelpCategory.Gameplay, Tag(ticket), $"{header}\n{Transcript(ticket)}");
+        _bwoink.RelayMentorTicket(ticket.Player, AHelpCategory.Gameplay, Tag(ticket), $"{header}\n{Transcript(ticket)}",
+            Loc.GetString("wg-mhelp-ahelp-escalated-player"));
         Close(ticket, MentorCloseReason.Escalated, responder.Name);
         return true;
     }
@@ -412,7 +413,8 @@ public sealed class WGMentorHelpSystem : EntitySystem
 
         ticket.Reported = true;
         var header = Loc.GetString("wg-mhelp-ahelp-reported", ("ticket", ticket.Id));
-        _bwoink.RelayMentorTicket(ticket.Player, AHelpCategory.Player, Tag(ticket), $"{header}\n{Transcript(ticket)}");
+        _bwoink.RelayMentorTicket(ticket.Player, AHelpCategory.Player, Tag(ticket), $"{header}\n{Transcript(ticket)}",
+            Loc.GetString("wg-mhelp-ahelp-reported-player"));
         Notice(player.UserId, Loc.GetString("wg-mhelp-report-sent"));
         Publish(ticket);
 
@@ -558,7 +560,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
         Publish(ticket);
     }
 
-    /// <summary>Nobody claimed it in time: the question goes to staff as a Gameplay ahelp.</summary>
+    /// <summary>Nobody claimed it in time: the question goes to staff as a Gameplay ahelp, tagged with the ticket.</summary>
     private void Fallback(MentorTicket ticket)
     {
         var question = string.Join("\n", ticket.Lines
@@ -566,7 +568,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
             .Select(l => l.Text));
 
         _players.TryGetSessionById(ticket.Player, out var session);
-        _bwoink.SendFromMentorHelp(ticket.Player, ticket.PlayerName, session?.Channel, question, AHelpCategory.Gameplay);
+        _bwoink.SendFromMentorHelp(ticket.Player, ticket.PlayerName, session?.Channel, $"{Tag(ticket)} {question}", AHelpCategory.Gameplay);
         Close(ticket, MentorCloseReason.Fallback, null);
     }
 

@@ -57,6 +57,13 @@ public static class MentorHelpTopics
     public static readonly string[] All = { "ships", "combat", "medical", "trade", "crafting", "interface", "other" };
 }
 
+/// <summary>Limits both sides know, so the client can check before sending.</summary>
+public static class MentorHelpLimits
+{
+    /// <summary>Longest message a player or mentor may send, counted without markup.</summary>
+    public const int MaxLength = 1000;
+}
+
 /// <summary>One line of a ticket as one receiver sees it: the sender's name is already what they may see.</summary>
 [Serializable, NetSerializable]
 public sealed class MentorHelpLine

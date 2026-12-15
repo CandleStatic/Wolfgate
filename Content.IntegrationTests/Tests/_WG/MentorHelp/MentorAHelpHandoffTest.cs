@@ -1,8 +1,11 @@
 #nullable enable
 using System.Linq;
 using Content.IntegrationTests.Pair;
+using Content.Server._WG.AHelpTickets;
 using Content.Server._WG.MentorHelp;
 using Content.Server.Administration.Managers;
+using Content.Server.Database;
+using Content.Shared._WG.AHelpTickets;
 using Content.Shared._WG.EventStaff;
 using Content.Shared._WG.MentorHelp;
 using Content.Shared.Administration;
@@ -25,8 +28,10 @@ public sealed class MentorAHelpHandoffTest
         var server = pair.Server;
         var help = server.System<WGMentorHelpSystem>();
         var bwoink = server.System<ServerBwoinkSystem>();
+        var tickets = server.System<AHelpTicketSystem>();
         var admins = server.ResolveDependency<IAdminManager>();
         var cfg = server.ResolveDependency<IConfigurationManager>();
+        var db = server.ResolveDependency<IServerDbManager>();
 
         var player = server.ResolveDependency<IPlayerManager>().Sessions.Single();
         var (mentor, _) = await MentorHelpTicketTest.TwoMentors(pair);
@@ -41,6 +46,8 @@ public sealed class MentorAHelpHandoffTest
             "The ahelp line never reached the server.");
 
         // Staff send it to Mentor Help: a ticket opens with that text.
+        AHelpTicketInfo escalated = null!;
+        var escalatedId = 0;
         await server.WaitAssertion(() =>
         {
             Assert.That(help.OpenFromAHelp(mentor, player.UserId), Is.False, "A mentor isn't staff.");
@@ -54,18 +61,25 @@ public sealed class MentorAHelpHandoffTest
                 Assert.That(bwoink.IsAHelpClaimed(player.UserId), Is.False);
             });
 
-            // A mentor sends it on to staff: closed, and the ahelp is now a gameplay one.
+            // A mentor sends it on to staff: closed, and a gameplay ahelp ticket opens with the conversation.
             Assert.That(help.Claim(mentor, ticket.Id));
             Assert.That(help.PostAsResponder(mentor, ticket.Id, "This one needs staff."));
+            Assert.That(tickets.GetOpenTicket(player.UserId), Is.Null, "The ahelp was resolved when it moved.");
             Assert.That(help.Escalate(mentor, ticket.Id));
+            escalated = tickets.GetOpenTicket(player.UserId)!;
+            escalatedId = ticket.Id;
+            Assert.That(escalated, Is.Not.Null, "Sending to staff opens an ahelp ticket.");
             Assert.Multiple(() =>
             {
                 Assert.That(ticket.CloseReason, Is.EqualTo(MentorCloseReason.Escalated));
+                Assert.That(escalated.Category, Is.EqualTo(AHelpCategory.Gameplay));
+                Assert.That(escalated.State, Is.EqualTo(AHelpTicketState.Open));
                 Assert.That(bwoink.GetAHelpCategory(player.UserId), Is.EqualTo(AHelpCategory.Gameplay));
                 Assert.That(help.Escalate(mentor, ticket.Id), Is.False, "Already closed.");
             });
 
-            // A new, answered ticket: the asker reports it once, as a player issue.
+            // Staff take it; a report while it is open joins it and leaves its category and claim alone.
+            tickets.StaffAction(staff, escalated.Key, AHelpTicketAction.Claim);
             cfg.SetCVar(MentorHelpCVars.TicketCooldown, 0);
             Assert.That(help.Open(player, "Another question", null, false), Is.EqualTo(MentorHelpOpenResult.Opened));
             var second = help.GetOpenTicket(player.UserId)!;
@@ -77,12 +91,44 @@ public sealed class MentorAHelpHandoffTest
             {
                 Assert.That(second.Reported);
                 Assert.That(help.PlayerView(second).Reported);
+                Assert.That(tickets.GetOpenTicket(player.UserId)?.Key, Is.EqualTo(escalated.Key));
+                Assert.That(escalated.State, Is.EqualTo(AHelpTicketState.Claimed));
+                Assert.That(escalated.AssigneeName, Is.EqualTo(staff.Name));
+                Assert.That(bwoink.IsAHelpClaimed(player.UserId));
+                Assert.That(bwoink.GetAHelpCategory(player.UserId), Is.EqualTo(AHelpCategory.Gameplay));
+            });
+            help.End(player);
+
+            // With no ahelp open, a report opens one as a player issue.
+            tickets.StaffAction(staff, escalated.Key, AHelpTicketAction.Resolve);
+            Assert.That(help.Open(player, "A third question", null, false), Is.EqualTo(MentorHelpOpenResult.Opened));
+            var third = help.GetOpenTicket(player.UserId)!;
+            Assert.That(help.PostAsResponder(mentor, third.Id, "Another answer."));
+            Assert.That(help.Report(player));
+            var reported = tickets.GetOpenTicket(player.UserId)!;
+            Assert.That(reported, Is.Not.Null, "A report opens an ahelp ticket.");
+            Assert.Multiple(() =>
+            {
+                Assert.That(reported.Key, Is.Not.EqualTo(escalated.Key));
+                Assert.That(reported.Category, Is.EqualTo(AHelpCategory.Player));
+                Assert.That(reported.State, Is.EqualTo(AHelpTicketState.Open));
                 Assert.That(bwoink.GetAHelpCategory(player.UserId), Is.EqualTo(AHelpCategory.Player));
             });
 
             help.End(player);
             cfg.SetCVar(MentorHelpCVars.TicketCooldown, 30);
         });
+
+        // The escalation is stored as a line of its ahelp ticket, tagged with the Mentor Help ticket.
+        await MentorHelpTicketTest.Run(pair, async () =>
+        {
+            await tickets.FlushAsync();
+            return true;
+        });
+        Assert.That(escalated.Number, Is.GreaterThan(0), "The ahelp ticket should have been stored.");
+        var (_, lines) = await MentorHelpTicketTest.Run(pair, () => db.GetAhelpTicketTranscriptAsync(escalated.Number));
+        Assert.That(lines.Any(l => l.Source == "system" && l.Text.Contains($"#{escalatedId}") && l.Text.Contains("This one needs staff.")),
+            "The ahelp ticket should hold the Mentor Help conversation, tagged with its number.");
 
         await MentorHelpTicketTest.RestoreLoginLocal(pair);
         await pair.CleanReturnAsync();

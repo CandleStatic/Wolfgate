@@ -1,6 +1,7 @@
 #nullable enable
 using System.Linq;
 using Content.IntegrationTests.Pair;
+using Content.Server._WG.AHelpTickets;
 using Content.Server._WG.MentorHelp;
 using Content.Server._WG.Mentors;
 using Content.Server.Administration.Systems;
@@ -149,6 +150,8 @@ public sealed class MentorHelpTicketTest
             {
                 Assert.That(ticket.CloseReason, Is.EqualTo(MentorCloseReason.Fallback));
                 Assert.That(bwoink.GetAHelpCategory(player.UserId), Is.EqualTo(AHelpCategory.Gameplay));
+                Assert.That(server.System<AHelpTicketSystem>().GetOpenTicket(player.UserId)?.Category, Is.EqualTo(AHelpCategory.Gameplay),
+                    "The fallback opens a gameplay ahelp ticket.");
             });
         });
 
