@@ -35,7 +35,13 @@ public sealed class MentorHelpUIController : UIController,
 
     private WGClientMentorHelpSystem? _help;
     private WGClientMentorSystem? _mentors;
+    /// <summary>The window while it is open.</summary>
     private MentorHelpWindow? _window;
+
+    /// <summary>The window after it was closed, kept so drafts and the selected ticket are there when it opens again.</summary>
+    private MentorHelpWindow? _closedWindow;
+
+    /// <summary>A notice that came while the window was closed, shown once when it opens.</summary>
     private string? _lastNotice;
 
     /// <summary>
@@ -53,6 +59,7 @@ public sealed class MentorHelpUIController : UIController,
         system.OwnReply += OnOwnReply;
         system.QueueAlert += OnQueueAlert;
         system.Notice += OnNotice;
+        system.HandOff += OnHandOff;
 
         CommandBinds.Builder
             .Bind(WGMentorHelpKeys.WGOpenMentorHelp, InputCmdHandler.FromDelegate(_ => Toggle()))
@@ -66,8 +73,13 @@ public sealed class MentorHelpUIController : UIController,
         system.OwnReply -= OnOwnReply;
         system.QueueAlert -= OnQueueAlert;
         system.Notice -= OnNotice;
+        system.HandOff -= OnHandOff;
         _help = null;
+        _lastNotice = null;
         _window?.Close();
+        // The systems are rebuilt on reconnect; a kept window belongs to the old session.
+        _closedWindow?.Dispose();
+        _closedWindow = null;
     }
 
     public void OnSystemLoaded(WGClientMentorSystem system)
@@ -87,8 +99,12 @@ public sealed class MentorHelpUIController : UIController,
     /// <summary>Hooks up the menu bar button.</summary>
     public void LoadButton()
     {
-        if (GameButton is { } button)
-            button.OnPressed += ButtonPressed;
+        if (GameButton is not { } button)
+            return;
+
+        // Set here, so the menu bar XAML needs no namespace of ours.
+        button.BoundKey = WGMentorHelpKeys.WGOpenMentorHelp;
+        button.OnPressed += ButtonPressed;
     }
 
     public void UnloadButton()
@@ -114,10 +130,21 @@ public sealed class MentorHelpUIController : UIController,
         if (_help == null)
             return;
 
+        // A closed window is kept, with its drafts and selection, and shown again.
+        if (_window == null && _closedWindow is { Disposed: false } kept)
+        {
+            _window = kept;
+            _closedWindow = null;
+        }
+
         if (_window == null)
         {
-            _window = new MentorHelpWindow();
-            _window.OnClose += () => _window = null;
+            var window = _window = new MentorHelpWindow();
+            _window.OnClose += () =>
+            {
+                _closedWindow = window;
+                _window = null;
+            };
             _window.OpenPressed += (text, topic, secret) => _help?.Open(text, topic, secret);
             _window.PostPressed += (ticket, text) => _help?.Post(ticket, text);
             _window.ActionPressed += (ticket, action, note, target) => _help?.Act(ticket, action, note, target);
@@ -130,9 +157,11 @@ public sealed class MentorHelpUIController : UIController,
             _window.TypingChanged += (ticket, typing) => _help?.SetTyping(ticket, typing);
             _window.CannedSaved += answer => _help?.SaveCanned(answer);
             _window.CannedDeleted += id => _help?.DeleteCanned(id);
-            if (_lastNotice != null)
-                _window.ShowNotice(_lastNotice);
         }
+
+        // A notice that came while it was closed is shown once; an older one isn't left on a kept window.
+        _window.ShowNotice(_lastNotice ?? string.Empty);
+        _lastNotice = null;
 
         _window.OpenCentered();
         GameButton?.StyleClasses.Remove(MenuButton.StyleClassRedTopButton);
@@ -235,13 +264,24 @@ public sealed class MentorHelpUIController : UIController,
             button.StyleClasses.Add(MenuButton.StyleClassRedTopButton);
     }
 
+    /// <summary>
+    /// A notice from the server shows in the open window. With it closed it waits for the window and marks the button,
+    /// unless it turns down the question just sent from the ahelp: that opens the window with the question back in it.
+    /// </summary>
     private void OnNotice(string text)
     {
-        _lastNotice = text;
-        if (_window == null)
-            Open();
-
-        _window?.ShowNotice(text);
+        if (_window != null)
+        {
+            _window.ShowNotice(text);
+        }
+        else
+        {
+            _lastNotice = text;
+            if (_fromAHelp != null)
+                Open();
+            else
+                OnAlert();
+        }
 
         // A refusal of the question sent from the ahelp: it goes back in the box to edit and send again.
         if (_fromAHelp is { } refused)
@@ -249,6 +289,16 @@ public sealed class MentorHelpUIController : UIController,
             _window?.SetQuestion(refused.Text);
             _fromAHelp = null;
         }
+    }
+
+    /// <summary>Staff moved the player's ahelp here: the window opens on it.</summary>
+    private void OnHandOff(string text)
+    {
+        _lastNotice = text;
+        if (_window != null)
+            _window.ShowNotice(text);
+        else
+            Open();
     }
 
     /// <summary>How many of the player's own lines in a ticket read exactly this.</summary>

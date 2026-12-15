@@ -80,8 +80,8 @@ public sealed partial class AHelpTicketsControl
     /// <summary>The marks before a player's name in a row: the mentor badge, then ? for an open question.</summary>
     private string WgMentorMarks(NetUserId player)
     {
-        var badge = _wgMentors?.Mentors.Contains(player) == true ? $"({Loc.GetString("wg-mhelp-ahelp-badge")}) " : string.Empty;
-        return _wgAskers.Contains(player) ? $"{badge}? " : badge;
+        var badge = _wgMentors?.Mentors.Contains(player) == true ? $"{Loc.GetString("wg-mhelp-ahelp-mark-mentor")} " : string.Empty;
+        return _wgAskers.Contains(player) ? $"{badge}{Loc.GetString("wg-mhelp-ahelp-mark-question")} " : badge;
     }
 
     /// <summary>The same marks in words, for a row's tooltip and the player card.</summary>
