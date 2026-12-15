@@ -29,7 +29,7 @@ public sealed class WGPhysicsCensusCVars
     public static readonly CVarDef<int> LogEvery =
         CVarDef.Create("wg.census.physics_log_every", 10, CVar.SERVERONLY);
 
-    /// <summary>A body with no player this close, in metres, counts as far. 96 is the distance grid stasis wakes at.</summary>
+    /// <summary>A body with no player this close, in metres, counts as far.</summary>
     public static readonly CVarDef<float> FarRange =
         CVarDef.Create("wg.census.physics_far_range", 96f, CVar.SERVERONLY);
 }
@@ -251,7 +251,7 @@ public sealed class WGPhysicsCensusSystem : EntitySystem
         return census;
     }
 
-    /// <summary>Notes where every player's entity is, by map.</summary>
+    /// <summary>Notes where every player's entity is, by map, paused ones included.</summary>
     private void FindPlayers()
     {
         foreach (var list in _players.Values)
@@ -259,7 +259,7 @@ public sealed class WGPhysicsCensusSystem : EntitySystem
             list.Clear();
         }
 
-        var actors = EntityQueryEnumerator<ActorComponent, TransformComponent>();
+        var actors = AllEntityQuery<ActorComponent, TransformComponent>();
         while (actors.MoveNext(out _, out _, out var xform))
         {
             if (xform.MapID == MapId.Nullspace)

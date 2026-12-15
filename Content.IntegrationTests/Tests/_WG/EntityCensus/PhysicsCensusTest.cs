@@ -81,7 +81,7 @@ public sealed class PhysicsCensusTest
     [Test]
     public async Task CountsBodiesFarFromPlayers()
     {
-        await using var pair = await PoolManager.GetServerClient();
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true });
         var server = pair.Server;
         var entMan = server.EntMan;
         var physics = server.System<SharedPhysicsSystem>();
@@ -91,7 +91,7 @@ public sealed class PhysicsCensusTest
         await server.WaitAssertion(() =>
         {
             var player = entMan.SpawnEntity("MobHuman", new MapCoordinates(0f, 0f, map.MapId));
-            server.PlayerMan.SetAttachedEntity(pair.Player!, player);
+            Assert.That(server.PlayerMan.SetAttachedEntity(pair.Player!, player), Is.True);
             var before = census.TakeNow();
 
             // Within the 96 m default of the player, then beyond it.
