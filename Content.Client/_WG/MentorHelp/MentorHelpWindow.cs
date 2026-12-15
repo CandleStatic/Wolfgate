@@ -553,18 +553,9 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
         _sideColumn.AddChild(BuildVisitSection());
 
-        // Fixed columns either side of an expanding middle. Split containers assert when the window is narrower than
-        // their children's minimums, which a small screen can force; boxes just squeeze.
-        left.HorizontalExpand = false;
-        middle.HorizontalExpand = true;
-        _side.HorizontalExpand = false;
-        var split = Row();
-        split.SeparationOverride = 6;
-        split.HorizontalExpand = true;
-        split.VerticalExpand = true;
-        split.AddChild(left);
-        split.AddChild(middle);
-        split.AddChild(_side);
+        // Fixed columns either side of a middle that takes the rest. Split containers assert when the window is narrower
+        // than their children's minimums, and a plain box lets the middle's text push the right column off the window.
+        var split = new MentorColumns(left, middle, _side) { HorizontalExpand = true, VerticalExpand = true };
 
         var page = Column();
         page.Margin = new Thickness(4);

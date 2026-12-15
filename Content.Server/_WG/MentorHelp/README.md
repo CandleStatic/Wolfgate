@@ -145,6 +145,7 @@ Read and written through `ServerDbManager.MentorHelp.cs`.
 - [`Content.Client/_WG/MentorHelp/AHelpUIController.MentorHelp.cs`](../../../Content.Client/_WG/MentorHelp/AHelpUIController.MentorHelp.cs)
 - [`Content.Client/_WG/MentorHelp/BwoinkControl.MentorHelp.cs`](../../../Content.Client/_WG/MentorHelp/BwoinkControl.MentorHelp.cs)
 - [`Content.Client/_WG/MentorHelp/MentorChatView.cs`](../../../Content.Client/_WG/MentorHelp/MentorChatView.cs)
+- [`Content.Client/_WG/MentorHelp/MentorColumns.cs`](../../../Content.Client/_WG/MentorHelp/MentorColumns.cs)
 - [`Content.Client/_WG/MentorHelp/MentorGuideLinks.cs`](../../../Content.Client/_WG/MentorHelp/MentorGuideLinks.cs)
 - [`Content.Client/_WG/MentorHelp/MentorHelpAHelpHeader.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpAHelpHeader.cs)
 - [`Content.Client/_WG/MentorHelp/MentorHelpUIController.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpUIController.cs)
