@@ -35,6 +35,15 @@ public sealed class MentorTicket
     public NetUserId? Claimer;
     public string? ClaimerName;
 
+    /// <summary>Since when the player has been waiting on the claimer for a reply, or null; the claim lapses after a while.</summary>
+    public TimeSpan? AwaitingSince;
+
+    /// <summary>Responders who wrote in it; they hear its new lines along with the claimer.</summary>
+    public readonly HashSet<NetUserId> Participants = new();
+
+    /// <summary>Lines added since it was last sent, so one new line can go out alone.</summary>
+    public int NewLines;
+
     public bool Closed;
     public MentorCloseReason? CloseReason;
     public TimeSpan ClosedTime;

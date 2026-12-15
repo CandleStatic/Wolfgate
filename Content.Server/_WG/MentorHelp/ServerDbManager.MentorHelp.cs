@@ -34,6 +34,12 @@ public partial interface IServerDbManager
     /// </summary>
     Task<int> ClearMentorTranscriptsAsync(DateTime closedBefore, CancellationToken cancel = default);
 
+    /// <summary>
+    /// Closes, as at a round's end, tickets still open that were opened before a time; of one server when given.
+    /// Returns how many.
+    /// </summary>
+    Task<int> CloseMentorTicketsOpenBeforeAsync(DateTime openedBefore, int? serverId, DateTime closedAt, CancellationToken cancel = default);
+
     /// <summary>The canned answers, by title.</summary>
     Task<List<WolfgateMentorCanned>> GetMentorCannedAsync(CancellationToken cancel = default);
 
@@ -85,6 +91,12 @@ public sealed partial class ServerDbManager
     {
         DbWriteOpsMetric.Inc();
         return RunDbCommand(() => _db.ClearMentorTranscriptsAsync(closedBefore, cancel));
+    }
+
+    public Task<int> CloseMentorTicketsOpenBeforeAsync(DateTime openedBefore, int? serverId, DateTime closedAt, CancellationToken cancel = default)
+    {
+        DbWriteOpsMetric.Inc();
+        return RunDbCommand(() => _db.CloseMentorTicketsOpenBeforeAsync(openedBefore, serverId, closedAt, cancel));
     }
 
     public Task<List<WolfgateMentorCanned>> GetMentorCannedAsync(CancellationToken cancel = default)

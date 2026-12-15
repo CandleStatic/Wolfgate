@@ -136,7 +136,15 @@ public sealed partial class WGMentorSystem : EntitySystem
     {
         var now = DateTime.UtcNow;
         var row = await _db.GetMentorAsync(user.UserId);
+
+        // A suspended or inactive mentor comes back through restore, which keeps their record; a grant would reset it.
+        if (row != null && MentorRows.OnRoster(row) && row.State != MentorRows.StateActive)
+            return false;
+
         var wasActive = row?.State == MentorRows.StateActive;
+        if (wasActive && row!.Tier == MentorRows.TierToDb(tier))
+            return true;
+
         if (!wasActive && (await BanStateAsync(user)).Banned)
             return false;
 
@@ -148,7 +156,12 @@ public sealed partial class WGMentorSystem : EntitySystem
             row.GrantedBy = actor?.UserId;
             row.Source = source;
             row.LastActiveAt = now;
-            row.PromotedAt = null;
+            // Granted straight past Trainee counts as promoted then.
+            row.PromotedAt = tier == MentorTier.Trainee ? null : now;
+        }
+        else if (MentorRows.TierFromDb(row.Tier) == MentorTier.Trainee && tier != MentorTier.Trainee)
+        {
+            row.PromotedAt = now;
         }
 
         row.State = MentorRows.StateActive;
@@ -242,7 +255,7 @@ public sealed partial class WGMentorSystem : EntitySystem
     /// <summary>
     /// Puts a player on the roster at a tier, or changes the tier of one already on it. A row left by revocation or
     /// resignation is reused, keeping its history. False, changing nothing, while a server ban or mentor ban is in
-    /// force.
+    /// force, and for a suspended or inactive mentor, who is restored instead.
     /// </summary>
     /// <param name="notify">False when the caller tells the player itself, as an approved application does.</param>
     /// <param name="via">The panel user's name when the panel asked, for the history and the admin log.</param>
@@ -385,6 +398,9 @@ public sealed partial class WGMentorSystem : EntitySystem
         foreach (var session in _players.Sessions)
         {
             SendStatus(session);
+            // Turning mentors on or off changes who answers Mentor Help: claims go, queues are sent again.
+            if (session.Status == SessionStatus.InGame)
+                StatusChanged?.Invoke(session);
         }
 
         BroadcastCount();

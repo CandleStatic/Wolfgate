@@ -105,6 +105,7 @@ guide-entry-wg-mentor-staff = Managing Mentors
 # DRAFT: not on the strings page yet; Moon to confirm or rewrite before the PR.
 wg-mentor-cmd-not-on-roster = { $player } isn't a Mentor.
 wg-mentor-cmd-not-restorable = { $player } isn't suspended or inactive, or still has a ban in force.
+wg-mentor-cmd-grant-restore = { $player } is suspended or inactive. Use mentor restore to bring them back.
 wg-mentor-cmd-list-empty = Nobody is on the Mentor roster.
 wg-mentor-cmd-list-row = { $player }: { $tier }, { $state }
 wg-mentor-state-active = active

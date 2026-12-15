@@ -303,6 +303,9 @@ public sealed class WGMentorStaffSystem : EntitySystem
         if (action != MentorStaffAction.Grant && (row == null || !MentorRows.OnRoster(row)))
             return Loc.GetString("wg-mentor-cmd-not-on-roster", ("player", name));
 
+        if (action == MentorStaffAction.Grant && row != null && MentorRows.OnRoster(row) && row.State != MentorRows.StateActive)
+            return Loc.GetString("wg-mentor-cmd-grant-restore", ("player", name));
+
         return action == MentorStaffAction.Restore
             ? Loc.GetString("wg-mentor-cmd-not-restorable", ("player", name))
             : Loc.GetString("wg-mentor-tab-not-done", ("player", name));

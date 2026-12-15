@@ -1,6 +1,7 @@
 #nullable enable
 using System.Linq;
 using Content.IntegrationTests.Pair;
+using Content.Server._WG.AHelpTickets;
 using Content.Server._WG.MentorHelp;
 using Content.Server._WG.Mentors;
 using Content.Server.Administration.Systems;
@@ -111,7 +112,7 @@ public sealed class MentorHelpTicketTest
             Assert.That(row.RatingComment, Is.EqualTo("Great"));
             Assert.That(row.FirstAnswerAt, Is.Not.Null);
             Assert.That(row.Messages.Select(m => m.SenderRole),
-                Is.EqualTo(new[] { "player", "mentor", "mentor", "mentor", "player" }));
+                Is.EqualTo(new[] { "player", "note", "mentor", "mentor", "player" }), "The take-over note is stored as a note.");
             Assert.That(row.Messages.Select(m => m.Text), Does.Contain("I know docking well"));
         });
 
@@ -149,6 +150,8 @@ public sealed class MentorHelpTicketTest
             {
                 Assert.That(ticket.CloseReason, Is.EqualTo(MentorCloseReason.Fallback));
                 Assert.That(bwoink.GetAHelpCategory(player.UserId), Is.EqualTo(AHelpCategory.Gameplay));
+                Assert.That(server.System<AHelpTicketSystem>().GetOpenTicket(player.UserId)?.Category, Is.EqualTo(AHelpCategory.Gameplay),
+                    "The fallback opens a gameplay ahelp ticket.");
             });
         });
 

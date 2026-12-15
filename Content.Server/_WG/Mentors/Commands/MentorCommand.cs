@@ -114,7 +114,7 @@ public sealed class MentorCommand : LocalizedEntityCommands
 
                 if (!await _mentors.GrantAsync(user, tier, actor, MentorRows.SourceStaff))
                 {
-                    shell.WriteError(Loc.GetString("wg-mentor-cmd-banned", ("player", args[1])));
+                    shell.WriteError(Loc.GetString((await _mentors.BanStateAsync(user)).Banned ? "wg-mentor-cmd-banned" : "wg-mentor-cmd-grant-restore", ("player", args[1])));
                     return;
                 }
 

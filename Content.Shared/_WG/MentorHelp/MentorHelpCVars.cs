@@ -26,7 +26,30 @@ public sealed class MentorHelpCVars
     public static readonly CVarDef<bool> Sound =
         CVarDef.Create("wg.mentor.sound", true, CVar.CLIENTONLY | CVar.ARCHIVE);
 
-    /// <summary>Days a ticket's transcript is kept before its text is deleted.</summary>
+    /// <summary>Days a ticket's transcript is kept before its text is deleted. 0 keeps it for good.</summary>
     public static readonly CVarDef<int> TranscriptDays =
         CVarDef.Create("wg.mentor.transcript_days", 180, CVar.SERVERONLY);
+
+    /// <summary>
+    /// Minutes a claimer may leave the player waiting for a reply before the claim lapses and the question goes back
+    /// to the queue. 0 never lapses.
+    /// </summary>
+    public static readonly CVarDef<float> ClaimMinutes =
+        CVarDef.Create("wg.mentor.claim_minutes", 10f, CVar.SERVERONLY);
+
+    /// <summary>Seconds over which a player's Mentor Help requests (questions, replies, actions) are counted.</summary>
+    public static readonly CVarDef<float> RateLimitPeriod =
+        CVarDef.Create("wg.mentor.rate_limit_period", 10f, CVar.SERVERONLY);
+
+    /// <summary>Mentor Help requests a player may make in <see cref="RateLimitPeriod"/>; staff aren't limited.</summary>
+    public static readonly CVarDef<int> RateLimitCount =
+        CVarDef.Create("wg.mentor.rate_limit_count", 10, CVar.SERVERONLY);
+
+    /// <summary>Seconds over which typing marks and refreshes are counted.</summary>
+    public static readonly CVarDef<float> QuietRateLimitPeriod =
+        CVarDef.Create("wg.mentor.typing_rate_limit_period", 10f, CVar.SERVERONLY);
+
+    /// <summary>Typing marks and refreshes a player may send in <see cref="QuietRateLimitPeriod"/>.</summary>
+    public static readonly CVarDef<int> QuietRateLimitCount =
+        CVarDef.Create("wg.mentor.typing_rate_limit_count", 20, CVar.SERVERONLY);
 }
