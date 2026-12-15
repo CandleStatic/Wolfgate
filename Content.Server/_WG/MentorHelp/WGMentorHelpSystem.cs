@@ -10,6 +10,7 @@ using Content.Server.Database;
 using Content.Server.GameTicking;
 using Content.Server.Preferences.Managers;
 using Content.Shared._WG.EventStaff;
+using Content.Shared._WG.MentorCritters;
 using Content.Shared._WG.MentorHelp;
 using Content.Shared._WG.Mentors;
 using Content.Shared.Administration;
@@ -86,6 +87,9 @@ public sealed class WGMentorHelpSystem : EntitySystem
     private readonly Dictionary<NetUserId, TimeSpan> _lastOpened = new();
     private int _nextId = 1;
     private TimeSpan _nextCheck;
+
+    /// <summary>Responders' queues are due to be sent again at the next tick.</summary>
+    private bool _refreshResponders;
 
     public override void Initialize()
     {
@@ -185,10 +189,14 @@ public sealed class WGMentorHelpSystem : EntitySystem
         };
     }
 
-    /// <summary>Whether a player has a living character in the round (not in the lobby, not a ghost or observer).</summary>
+    /// <summary>
+    /// Whether a player has a living character in the round (not in the lobby, not a ghost or observer). A Mentor
+    /// visiting as a critter counts as they were before it: a ghost who came stays out of the round.
+    /// </summary>
     public bool InRound(ICommonSession session)
     {
-        return session.AttachedEntity is { } entity && !HasComp<GhostComponent>(entity);
+        return session.AttachedEntity is { } entity && !HasComp<GhostComponent>(entity)
+               && !(TryComp<WGMentorCritterComponent>(entity, out var critter) && critter.FromGhost);
     }
 
     #region Asker
@@ -252,7 +260,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
     {
         var ticket = GetOpenTicket(player.UserId);
         var reopening = false;
-        if (ticket == null && GetLatestTicket(player.UserId) is { Closed: true } closed && CanReopen(closed))
+        if (ticket == null && GetLatestTicket(player.UserId) is { Closed: true } closed && CanReopen(closed) && MayAsk(player))
         {
             ticket = closed;
             reopening = true;
@@ -288,7 +296,8 @@ public sealed class WGMentorHelpSystem : EntitySystem
     {
         if (GetOpenTicket(player.UserId) != null
             || GetLatestTicket(player.UserId) is not { Closed: true } ticket
-            || !CanReopen(ticket))
+            || !CanReopen(ticket)
+            || !MayAsk(player))
         {
             return false;
         }
@@ -313,11 +322,14 @@ public sealed class WGMentorHelpSystem : EntitySystem
         }
 
         var staff = IsStaff(responder);
-        if (!staff && (ticket.Claimer != responder.UserId || !CanReopen(ticket)))
+        if (!staff && !ClaimerMayReopen(ticket, responder))
             return false;
 
         if (ticket.CloseReason == MentorCloseReason.RoundEnd)
             return false;
+
+        if (!staff)
+            ticket.ReopenedByClaimer = true;
 
         DoReopen(ticket);
         Notice(ticket.Player, Loc.GetString("wg-mhelp-reopened-by-mentor"));
@@ -327,8 +339,28 @@ public sealed class WGMentorHelpSystem : EntitySystem
         return true;
     }
 
+    /// <summary>Whether a player may open or reopen a question: Mentor Help is on and they aren't locked out of it.</summary>
+    private bool MayAsk(ICommonSession player)
+    {
+        return _cfg.GetCVar(MentorCVars.Enabled) && !IsMuted(player.UserId);
+    }
+
+    /// <summary>
+    /// A claimer who isn't staff reopens only a question they marked answered, once: not one the asker ended or that
+    /// idled out, so a reopen can't pester the asker or turn an idle close into a credited one.
+    /// </summary>
+    private bool ClaimerMayReopen(MentorTicket ticket, ICommonSession responder)
+    {
+        return ticket.Claimer == responder.UserId && ticket.CloseReason == MentorCloseReason.Resolved
+               && !ticket.ReopenedByClaimer && CanReopen(ticket);
+    }
+
     private void DoReopen(MentorTicket ticket)
     {
+        // A rating given before stays until the asker rates again.
+        if (ticket.Rating != null)
+            ticket.MayRateAgain = true;
+
         ticket.Closed = false;
         ticket.CloseReason = null;
         ticket.ClosedAt = null;
@@ -350,12 +382,16 @@ public sealed class WGMentorHelpSystem : EntitySystem
     /// <summary>The asker rates their closed, answered ticket once.</summary>
     public bool Rate(ICommonSession player, bool up, string? comment)
     {
-        if (GetLatestTicket(player.UserId) is not { Closed: true, Answered: true, Rating: null } ticket)
+        // Once a ticket, and once again after each reopen, replacing the rating before.
+        if (GetLatestTicket(player.UserId) is not { Closed: true, Answered: true } ticket
+            || ticket.Rating != null && !ticket.MayRateAgain)
+        {
             return false;
+        }
 
+        ticket.MayRateAgain = false;
         ticket.Rating = up ? 1 : -1;
-        if (comment != null && Clean(comment, MaxCommentLength, out var clean, out _))
-            ticket.RatingComment = clean;
+        ticket.RatingComment = comment != null && Clean(comment, MaxCommentLength, out var clean, out _) ? clean : null;
 
         Update(ticket);
         if (ticket.Claimer is { } claimer)
@@ -457,8 +493,11 @@ public sealed class WGMentorHelpSystem : EntitySystem
         if (ticket.Claimer != null && ticket.Claimer != responder.UserId && !IsStaff(responder))
             return false;
 
-        if (!_players.TryGetSessionByUsername(target, out var to) || to == responder || !CanSee(to, ticket))
+        if (!_players.TryGetSessionByUsername(target, out var to) || to == responder || to.UserId == ticket.Claimer
+            || !CanSee(to, ticket) || !IsStaff(responder) && _admin.GetAdminData(to) is { Stealth: true })
+        {
             return false;
+        }
 
         SetClaimer(ticket, to.UserId, to.Name);
         _adminLog.Add(LogType.WGMentorHelp, LogImpact.Low,
@@ -614,6 +653,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
     public override void Update(float frameTime)
     {
         base.Update(frameTime);
+        FlushResponderRefresh();
 
         var now = _timing.RealTime;
         if (now < _nextCheck)
@@ -650,7 +690,8 @@ public sealed class WGMentorHelpSystem : EntitySystem
             if (ticket.Claimer == null && !ticket.Answered && now - ticket.FallbackFrom >= fallback)
                 Fallback(ticket);
             else if (now - ticket.LastMessageTime >= idle)
-                Close(ticket, MentorCloseReason.Idle, null);
+                // A question marked answered, reopened and left to idle keeps its answer's credit.
+                Close(ticket, ticket.WasResolved && ticket.Answered ? MentorCloseReason.Resolved : MentorCloseReason.Idle, null);
         }
     }
 
@@ -662,6 +703,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
 
         ticket.Closed = true;
         ticket.CloseReason = reason;
+        ticket.WasResolved |= reason == MentorCloseReason.Resolved;
         ticket.Typing.Clear();
         ticket.ClosedTime = _timing.RealTime;
         ticket.ClosedAt = DateTime.UtcNow;
@@ -672,6 +714,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
         var notice = reason switch
         {
             MentorCloseReason.Idle => ticket.Answered ? "wg-mhelp-idle-closed-answered" : "wg-mhelp-idle-closed",
+            MentorCloseReason.Resolved when by == null => "wg-mhelp-idle-closed-answered",
             MentorCloseReason.RoundEnd => "wg-mhelp-round-closed",
             MentorCloseReason.Fallback => "wg-mhelp-fallback",
             MentorCloseReason.Escalated => "wg-mhelp-escalated-player",
@@ -820,7 +863,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
             Status = ticket.Status,
             CloseReason = ticket.CloseReason,
             Answered = ticket.Answered,
-            Rated = ticket.Rating != null,
+            Rated = ticket.Rating != null && !ticket.MayRateAgain,
             Reported = ticket.Reported,
             ResponderTyping = ticket.Typing.Keys.Any(u => u != ticket.Player),
             ReopenUntil = ticket.Closed && CanReopen(ticket) ? ticket.ClosedAt + ReopenWindow : null,
@@ -858,7 +901,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
         _players.TryGetSessionById(ticket.Player, out var asker);
         var reopen = ticket.Closed && !mine && _timing.RealTime - ticket.ClosedTime < ReopenWindow
                      && ticket.CloseReason != MentorCloseReason.RoundEnd
-                     && (staff || ticket.Claimer == receiver.UserId && CanReopen(ticket));
+                     && (staff || ClaimerMayReopen(ticket, receiver));
 
         var view = new MentorHelpTicketView
         {
@@ -882,12 +925,13 @@ public sealed class WGMentorHelpSystem : EntitySystem
         };
 
         // The claimer and staff hand a ticket on, as may anyone while it's unclaimed: to whoever else may answer it.
+        // Staff in stealth are listed only to other staff.
         if (!mine && !ticket.Closed && (ticket.Claimer == null || ticket.Claimer == receiver.UserId || staff))
         {
             foreach (var other in _players.Sessions)
             {
                 if (other != receiver && other.Status == SessionStatus.InGame && other.UserId != ticket.Claimer
-                    && CanSee(other, ticket))
+                    && CanSee(other, ticket) && (staff || _admin.GetAdminData(other) is not { Stealth: true }))
                 {
                     view.HandTo.Add(other.Name);
                 }
@@ -1209,8 +1253,13 @@ public sealed class WGMentorHelpSystem : EntitySystem
     {
         if (ev.TicketId is { } id)
             PostAsResponder(args.SenderSession, id, ev.Text);
-        else if (!PostAsPlayer(args.SenderSession, ev.Text) && ev.Text.Trim().Length > MaxLength)
-            Notice(args.SenderSession.UserId, Loc.GetString("wg-mhelp-too-long", ("max", MaxLength)));
+        else if (!PostAsPlayer(args.SenderSession, ev.Text))
+        {
+            if (ev.Text.Trim().Length > MaxLength)
+                Notice(args.SenderSession.UserId, Loc.GetString("wg-mhelp-too-long", ("max", MaxLength)));
+            else if (GetOpenTicket(args.SenderSession.UserId) == null && GetLatestTicket(args.SenderSession.UserId) is { Closed: true })
+                Notice(args.SenderSession.UserId, Loc.GetString("wg-mhelp-reply-not-reopened"));
+        }
     }
 
     private void OnActionRequest(WGMentorHelpActionRequest ev, EntitySessionEventArgs args)
@@ -1315,7 +1364,9 @@ public sealed class WGMentorHelpSystem : EntitySystem
         else if (args.NewStatus == SessionStatus.Disconnected)
         {
             ReleaseClaims(args.Session.UserId, null);
-            RefreshOtherResponders(args.Session);
+            // Only a responder leaving changes who others can hand to: someone who was being sent the queue.
+            if (_tickets.Values.Any(t => t.SentTo.Contains(args.Session.UserId)))
+                RefreshOtherResponders(args.Session);
         }
     }
 
@@ -1344,14 +1395,23 @@ public sealed class WGMentorHelpSystem : EntitySystem
     }
 
     /// <summary>
-    /// Someone started or stopped answering, or now sees other tickets: every other responder gets their queue again,
-    /// so who they can hand each ticket to stays current.
+    /// Someone started or stopped answering, or now sees other tickets: every responder gets their queue again at the
+    /// next tick, so who they can hand each ticket to stays current. Many changes in one tick (a round restart) send once.
     /// </summary>
     private void RefreshOtherResponders(ICommonSession changed)
     {
+        _refreshResponders = true;
+    }
+
+    private void FlushResponderRefresh()
+    {
+        if (!_refreshResponders)
+            return;
+
+        _refreshResponders = false;
         foreach (var session in _players.Sessions)
         {
-            if (session != changed && session.Status == SessionStatus.InGame && IsResponder(session))
+            if (session.Status == SessionStatus.InGame && IsResponder(session))
                 SendState(session);
         }
     }

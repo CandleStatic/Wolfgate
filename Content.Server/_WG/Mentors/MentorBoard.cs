@@ -84,12 +84,13 @@ public static class MentorBoard
                     Get(responder).Assists++;
             }
 
-            foreach (var watcher in ticket.Watches)
+            // A watch or critter visit counts once a ticket, however often it was started.
+            foreach (var watcher in ticket.Watches.Distinct())
             {
                 Get(watcher).Watches++;
             }
 
-            foreach (var visitor in ticket.CritterVisits)
+            foreach (var visitor in ticket.CritterVisits.Distinct())
             {
                 Get(visitor).CritterVisits++;
             }

@@ -5,7 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Content.Server.Database;
 
-/// <summary>A closed ticket as the leaderboard counts it: who held it, how it ended, and everyone who answered.</summary>
+/// <summary>
+/// A closed ticket as the leaderboard counts it: who held it, how it ended, everyone who answered, who watched or
+/// visited as a critter (each once a ticket), and who answered as staff.
+/// </summary>
 public sealed record MentorBoardTicket(
     Guid? ClaimedBy,
     string CloseReason,
@@ -14,7 +17,8 @@ public sealed record MentorBoardTicket(
     int? Rating,
     List<Guid> Responders,
     List<Guid> Watches,
-    List<Guid> CritterVisits);
+    List<Guid> CritterVisits,
+    List<Guid>? StaffResponders = null);
 
 // The mentor roster and applications.
 public abstract partial class ServerDbBase
@@ -136,6 +140,10 @@ public abstract partial class ServerDbBase
                     .Where(m => m.SenderRole == "mentor" || m.SenderRole == "staff")
                     .Select(m => m.SenderUserId)
                     .ToList(),
+                StaffResponders = t.Messages
+                    .Where(m => m.SenderRole == "staff")
+                    .Select(m => m.SenderUserId)
+                    .ToList(),
                 Visits = t.Messages
                     .Where(m => m.SenderRole == "watch" || m.SenderRole == "critter")
                     .Select(m => new { m.SenderUserId, m.SenderRole })
@@ -150,8 +158,9 @@ public abstract partial class ServerDbBase
                 NormalizeDatabaseTime(t.FirstAnswerAt),
                 t.Rating,
                 t.Responders.OfType<Guid>().Distinct().ToList(),
-                t.Visits.Where(v => v.SenderRole == "watch" && v.SenderUserId != null).Select(v => v.SenderUserId!.Value).ToList(),
-                t.Visits.Where(v => v.SenderRole == "critter" && v.SenderUserId != null).Select(v => v.SenderUserId!.Value).ToList()))
+                t.Visits.Where(v => v.SenderRole == "watch" && v.SenderUserId != null).Select(v => v.SenderUserId!.Value).Distinct().ToList(),
+                t.Visits.Where(v => v.SenderRole == "critter" && v.SenderUserId != null).Select(v => v.SenderUserId!.Value).Distinct().ToList(),
+                t.StaffResponders.OfType<Guid>().Distinct().ToList()))
             .ToList();
     }
 

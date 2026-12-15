@@ -52,9 +52,13 @@ public sealed class WGMentorBoardSystem : EntitySystem
         var since = MentorBoard.Since(period, DateTime.UtcNow);
         var tickets = await _db.GetMentorBoardTicketsAsync(since);
 
-        // Everyone credited answered as a responder, mentor or staff; staff who help count as mentors do.
+        // Mentors on the roster, and staff who answered as staff in the period; staff who help count as mentors do.
+        // Revoked and resigned mentors are off the roster, so off the board.
+        var listed = (await _db.GetMentorsAsync()).Select(m => m.UserId).ToHashSet();
+        listed.UnionWith(tickets.SelectMany(t => t.StaffResponders ?? Enumerable.Empty<Guid>()));
+
         var rows = new List<(Guid, MentorBoardRow)>();
-        foreach (var stats in MentorBoard.Compute(tickets))
+        foreach (var stats in MentorBoard.Compute(tickets).Where(s => listed.Contains(s.Mentor)))
         {
             rows.Add((stats.Mentor, new MentorBoardRow
             {

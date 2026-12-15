@@ -17,12 +17,16 @@ On the client, `WGClientMentorHelpSystem` holds what the server sends, and `Ment
 `MentorHelpWindow` from the menu bar button, the lobby menu and Shift+F1 (`WGMentorHelpKeys`). Its tabs: the player's
 own question (ask with a topic and the secret-role box, reply, end, rate, reopen); for responders, the queue; and for
 mentors and staff, Settings (duty, starting off duty, the crown, the sound). In the queue, mentors claim, unclaim,
-take over with a note, hand a question to another responder picked from those who can answer it, mark it answered,
-send it to staff, reply, and reopen a closed one they held. The asker reopens a question closed in the last 10
-minutes (answered, ended or idle) with Reopen or just by replying to it. Staff can do all of that on any ticket, including one another mentor holds, and reopen any
+take over with a note, hand a question to another responder picked from those who can answer it (Staff in stealth are listed to Staff only), mark it answered,
+send it to staff, reply, and reopen once a question they marked answered. The asker reopens a question closed in the
+last 10 minutes (answered, ended or idle) with Reopen or just by replying to it, unless Mentor Help is off or they are
+locked out of it; a reply that can't reopen says so. A reopened question can be rated again, and one marked answered
+that idles out after a reopen still counts as answered. Staff can do all of that on any ticket, including one another mentor holds, and reopen any
 ticket closed in the last 10 minutes but for the round's end. A responder's own question is listed in their queue,
 marked as theirs, so they see it is open, but only someone else can answer it (`CanList` against `CanSee`). The
-menu button turns red when a reply or a new question arrives while the window is closed.
+menu button turns red when a reply or a new question arrives while the window is closed. Text sent from the window
+stays in its box until the server's update shows it arrived, so a refusal doesn't lose it, and times shown
+(waiting, reopen) are measured against the server's clock, sent with each update.
 
 The window is laid out like the staff ticket panel (`AHelpTicketsControl`). In the queue, the questions are on the
 left, searchable by name or #number, with Mine, Waiting and Closed filters, grouped Waiting, Claimed by you, Claimed by
@@ -46,7 +50,8 @@ Helping the player find answers:
   survive the server's markup strip.
 - Canned answers (`WGMentorHelpCannedSystem`, `wolfgate_mentor_canned`) are inserted from a searchable list under a ticket;
   Senior Mentors and staff with Adminhelp add, change and delete them there.
-- Typing shows as `✎` in the queue and under the conversation, on both sides, and lapses after 10 seconds.
+- Typing shows in the queue and under the conversation, on both sides, renewed while typing, and lapses after 10
+  seconds without.
 - A sound plays on a reply to the player's own question, and for responders on a new question or message unless
   they turn it off (`wg.mentor.sound`).
 
@@ -119,6 +124,7 @@ Read and written through `ServerDbManager.MentorHelp.cs`.
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorAHelpHandoffTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorAHelpHandoffTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpDbTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpDbTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpExtrasTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpExtrasTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpReopenRulesTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpReopenRulesTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpRoutingTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpRoutingTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpStaffControlTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpStaffControlTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpTicketTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpTicketTest.cs)
