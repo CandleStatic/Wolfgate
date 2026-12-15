@@ -41,6 +41,10 @@ public sealed partial class BwoinkSystem
     /// </summary>
     private async Task WGRelayToThread(NetUserId user, string author, string text, bool adminOnly)
     {
+        // Without a channel nothing is sent, so skip the lookup, which fails for sessions with no hardware id.
+        if (!_discordChatLink.WGThreadsConfigured)
+            return;
+
         text = WGFitDiscord(text, WGDiscordMessageLimit - WGDiscordCost(author) - WGDiscordLineOverhead);
 
         try
