@@ -1,8 +1,10 @@
 using System.Linq;
 using System.Numerics;
 using Content.Client._WG.AHelpTickets;
+using Content.Client.Administration.Managers;
 using Content.Client.UserInterface.Controls;
 using Content.Shared._WG.Mentors;
+using Content.Shared.Administration;
 using Robust.Client.Graphics;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
@@ -17,6 +19,7 @@ namespace Content.Client._WG.Mentors;
 /// </summary>
 public sealed class MentorStaffTab : Control
 {
+    [Dependency] private IClientAdminManager _adminManager = default!;
     [Dependency] private IEntitySystemManager _systems = default!;
 
     private const int RosterTab = 0;
@@ -44,7 +47,9 @@ public sealed class MentorStaffTab : Control
     private readonly PanelContainer _recordPanel;
     private readonly BoxContainer _record = MentorUi.Column(4);
 
-    // Roster: the actions.
+    // Roster: the actions, for staff with Moderator; others see why they're missing.
+    private readonly BoxContainer _actionsBox = MentorUi.Column();
+    private readonly Label _noModerator;
     private readonly Label _mentorName = MentorUi.Line();
     private readonly Label _mentorState = MentorUi.Line(sub: true);
     private readonly OptionButton _tier = new() { HorizontalExpand = true };
@@ -60,6 +65,12 @@ public sealed class MentorStaffTab : Control
 
     private List<MentorRosterRow> _roster = new();
     private NetUserId? _selectedMentor;
+
+    /// <summary>The selected mentor's history, which comes on its own after they're picked.</summary>
+    private List<MentorHistoryLine>? _history;
+
+    /// <summary>The admin menu's size before this tab grew it, put back when the tab is left.</summary>
+    private Vector2? _sizeBefore;
 
     // Tickets.
     private readonly LineEdit _ticketSearch = new() { HorizontalExpand = true };
@@ -105,6 +116,7 @@ public sealed class MentorStaffTab : Control
         _revoke = MentorUi.Confirm(Loc.GetString("wg-mentor-tab-revoke"), Loc.GetString("wg-mentor-tab-revoke-confirm"));
         _saveNotes = MentorUi.Action(Loc.GetString("wg-mentor-tab-save-notes"));
         _grant = MentorUi.Action(Loc.GetString("wg-mentor-tab-grant"));
+        _noModerator = MentorUi.Note(Loc.GetString("wg-mentor-tab-no-moderator"));
 
         _ticketEmpty = MentorUi.Note(Loc.GetString("wg-mentor-tab-tickets-empty"));
         _transcriptPlaceholder = MentorUi.Note(Loc.GetString("wg-mentor-tab-transcript-none"), centered: true);
@@ -227,23 +239,25 @@ public sealed class MentorStaffTab : Control
         side.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-roster-section-mentor"), first: true));
         side.AddChild(_mentorName);
         side.AddChild(_mentorState);
+        side.AddChild(_noModerator);
+        side.AddChild(_actionsBox);
         _tier.Margin = new Thickness(0, 4, 0, 0);
-        side.AddChild(_tier);
-        side.AddChild(_reason);
-        side.AddChild(_notes);
+        _actionsBox.AddChild(_tier);
+        _actionsBox.AddChild(_reason);
+        _actionsBox.AddChild(_notes);
         var actions = MentorUi.Grid();
         actions.AddChild(_changeTier);
         actions.AddChild(_restore);
         actions.AddChild(_revoke);
         actions.AddChild(_saveNotes);
-        side.AddChild(actions);
+        _actionsBox.AddChild(actions);
 
-        side.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-roster-section-grant")));
-        side.AddChild(_grantName);
+        _actionsBox.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-roster-section-grant")));
+        _actionsBox.AddChild(_grantName);
         var grant = MentorUi.Grid();
         grant.AddChild(_grantTier);
         grant.AddChild(_grant);
-        side.AddChild(grant);
+        _actionsBox.AddChild(grant);
 
         var right = MentorUi.Scroll(side);
         right.MinWidth = 290;
@@ -259,6 +273,10 @@ public sealed class MentorStaffTab : Control
         _roster = ev.Rows;
         PopulateRoster();
         ShowMentor(resetInputs: false);
+
+        // A change from this tab adds to the history; read it again.
+        if (_selectedMentor is { } user && Mentor(user) != null)
+            _system?.RequestHistory(user);
     }
 
     private void PopulateRoster()
@@ -340,7 +358,29 @@ public sealed class MentorStaffTab : Control
     {
         var changed = _selectedMentor != user;
         _selectedMentor = user;
+        if (changed)
+            _history = null;
+
         ShowMentor(resetInputs: changed);
+        _system?.RequestHistory(user);
+    }
+
+    private void OnHistory(WGMentorStaffHistoryEvent ev)
+    {
+        if (ev.User != _selectedMentor)
+            return;
+
+        _history = ev.Lines;
+        ShowMentor(resetInputs: false);
+    }
+
+    /// <summary>A history entry in words: when, what (from its stored code), who, and why.</summary>
+    private static string HistoryText(MentorHistoryLine line)
+    {
+        var what = Loc.TryGetString($"wg-mentor-history-{line.What.Replace(' ', '-')}", out var known) ? known : line.What;
+        var by = line.By.Length > 0 ? line.By : Loc.GetString("wg-mentor-history-server");
+        return Loc.GetString(line.Why is { Length: > 0 } ? "wg-mentor-history-line-why" : "wg-mentor-history-line",
+            ("time", MentoringWindow.Local(line.At)), ("what", what), ("by", by), ("why", line.Why ?? ""));
     }
 
     private MentorRosterRow? Mentor(NetUserId user)
@@ -389,19 +429,22 @@ public sealed class MentorStaffTab : Control
         _record.AddChild(sub);
 
         var facts = new GridContainer { Columns = 2, HSeparationOverride = 12, Margin = new Thickness(0, 4, 0, 0) };
-        Fact(facts, "wg-mentor-roster-granted", mentor.GrantedAt.ToString("yyyy-MM-dd"));
-        Fact(facts, "wg-mentor-roster-last-seen", mentor.LastActiveAt.ToString("yyyy-MM-dd"));
+        Fact(facts, "wg-mentor-roster-granted", MentoringWindow.Local(mentor.GrantedAt));
+        Fact(facts, "wg-mentor-roster-last-seen", MentoringWindow.Local(mentor.LastActiveAt));
         Fact(facts, "wg-mentor-board-col-resolved", mentor.Resolved.ToString());
         Fact(facts, "wg-mentor-board-col-rating",
             Loc.GetString("wg-mentor-roster-helpful-value", ("helpful", mentor.Helpful), ("rated", mentor.Rated)));
         _record.AddChild(facts);
 
         _record.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-tab-history")));
-        if (mentor.History.Count == 0)
+        if (_history == null)
+            _record.AddChild(MentorUi.Note(Loc.GetString("wg-mentor-roster-history-loading")));
+        else if (_history.Count == 0)
             _record.AddChild(MentorUi.Note(Loc.GetString("wg-mentor-roster-no-history")));
-        foreach (var line in mentor.History)
+
+        foreach (var line in _history ?? new List<MentorHistoryLine>())
         {
-            _record.AddChild(MentorUi.Text(line));
+            _record.AddChild(MentorUi.Text(HistoryText(line)));
         }
 
         _record.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-tab-notes")));
@@ -421,6 +464,11 @@ public sealed class MentorStaffTab : Control
     /// <summary>Enables what applies to the selected mentor; what doesn't says why on hover.</summary>
     private void UpdateMentorActions()
     {
+        // Roster changes need Moderator; the server refuses them anyway, so don't offer them.
+        var moderator = _adminManager.HasFlag(AdminFlags.Moderator);
+        _actionsBox.Visible = moderator;
+        _noModerator.Visible = !moderator;
+
         var mentor = SelectedMentor();
         var pick = Loc.GetString("wg-mentor-roster-pick-first");
         _tier.Disabled = mentor == null;
@@ -496,7 +544,7 @@ public sealed class MentorStaffTab : Control
             ("player", row.Name), ("tier", MentoringWindow.TierName(row.Tier)),
             ("state", Loc.GetString($"wg-mentor-state-{row.State}")), ("duty", Duty(row)),
             ("resolved", row.Resolved), ("helpful", row.Helpful), ("rated", row.Rated),
-            ("active", row.LastActiveAt.ToString("yyyy-MM-dd")));
+            ("active", MentoringWindow.Local(row.LastActiveAt)));
     }
 
     #endregion
@@ -579,7 +627,8 @@ public sealed class MentorStaffTab : Control
 
         // Grouped by the day they were opened, newest first.
         var data = new List<ListData>();
-        foreach (var day in _tickets.OrderByDescending(t => t.OpenedAt).GroupBy(t => t.OpenedAt.Date))
+        foreach (var day in _tickets.OrderByDescending(t => t.OpenedAt)
+                     .GroupBy(t => DateTime.SpecifyKind(t.OpenedAt, DateTimeKind.Utc).ToLocalTime().Date))
         {
             var rows = day.Select(t => new MentorTicketRowData(t.Id)).ToList();
             data.Add(new MentorListGroupData(day.Key.ToString("yyyy-MM-dd"), rows.Count));
@@ -597,16 +646,15 @@ public sealed class MentorStaffTab : Control
         if (data is not MentorTicketRowData row || _tickets.FirstOrDefault(t => t.Id == row.Id) is not { } ticket)
             return;
 
-        var rating = ticket.Rating switch
-        {
-            > 0 => " +",
-            < 0 => " -",
-            _ => string.Empty,
-        };
-
         label.Text = Loc.GetString("wg-mentor-tab-ticket-line",
-            ("id", ticket.Id), ("time", ticket.OpenedAt.ToString("HH:mm")),
-            ("character", ticket.Character), ("player", ticket.Player)) + rating;
+            ("id", ticket.Id), ("time", MentoringWindow.Local(ticket.OpenedAt)[11..]),
+            ("character", ticket.Character), ("player", ticket.Player),
+            ("rating", ticket.Rating switch
+            {
+                > 0 => "up",
+                < 0 => "down",
+                _ => "none",
+            }));
         if (ticket.Mentor.Length == 0)
             label.FontColorOverride = MentorUi.Warm;
 
@@ -625,7 +673,7 @@ public sealed class MentorStaffTab : Control
         _transcriptPanel.Visible = _selectedTicket != null;
 
         MentorUi.SetLine(_ticketTitle, ticket != null
-            ? Loc.GetString("wg-mentor-tab-ticket-title", ("id", ticket.Id), ("date", ticket.OpenedAt.ToString("yyyy-MM-dd HH:mm")))
+            ? Loc.GetString("wg-mentor-tab-ticket-title", ("id", ticket.Id), ("date", MentoringWindow.Local(ticket.OpenedAt)))
             : Loc.GetString("wg-mentor-tab-transcript-none"));
         MentorUi.SetLine(_ticketAsker, ticket != null
             ? Loc.GetString("wg-mentor-tab-ticket-asker", ("character", ticket.Character), ("player", ticket.Player))
@@ -635,7 +683,7 @@ public sealed class MentorStaffTab : Control
                 ? Loc.GetString("wg-mentor-tab-ticket-mentor", ("mentor", ticket.Mentor))
                 : Loc.GetString("wg-mentor-tab-ticket-unanswered"));
         MentorUi.SetLine(_ticketClosed, ticket is { CloseReason.Length: > 0 }
-            ? Loc.GetString("wg-mentor-tab-ticket-closed", ("reason", ticket.CloseReason))
+            ? Loc.GetString("wg-mentor-tab-ticket-closed", ("reason", CloseReasonText(ticket.CloseReason)))
             : "");
         _ticketClosed.Visible = ticket is { CloseReason.Length: > 0 };
         MentorUi.SetLine(_ticketRating, ticket == null ? ""
@@ -763,10 +811,16 @@ public sealed class MentorStaffTab : Control
     private static string TicketSummary(MentorTicketRow ticket)
     {
         return Loc.GetString("wg-mentor-tab-ticket-row",
-            ("id", ticket.Id), ("date", ticket.OpenedAt.ToString("yyyy-MM-dd HH:mm")),
+            ("id", ticket.Id), ("date", MentoringWindow.Local(ticket.OpenedAt)),
             ("player", ticket.Player), ("character", ticket.Character),
-            ("mentor", ticket.Mentor.Length > 0 ? ticket.Mentor : "-"),
-            ("reason", ticket.CloseReason.Length > 0 ? ticket.CloseReason : "-"));
+            ("mentor", ticket.Mentor.Length > 0 ? ticket.Mentor : Loc.GetString("wg-mentor-tab-ticket-nobody")),
+            ("reason", ticket.CloseReason.Length > 0 ? CloseReasonText(ticket.CloseReason) : Loc.GetString("wg-mentor-tab-ticket-open")));
+    }
+
+    /// <summary>How a ticket closed, from its stored code; a code it doesn't know as it is.</summary>
+    private static string CloseReasonText(string reason)
+    {
+        return Loc.TryGetString($"wg-mentor-close-{reason.Replace('_', '-')}", out var text) ? text : reason;
     }
 
     #endregion
@@ -780,28 +834,51 @@ public sealed class MentorStaffTab : Control
         _system.RosterReceived += OnRoster;
         _system.TicketsReceived += OnTickets;
         _system.TranscriptReceived += OnTranscript;
+        _system.HistoryReceived += OnHistory;
         _system.StaffResult += OnResult;
+        _adminManager.AdminStatusUpdated += OnAdminStatus;
+        OnAdminStatus();
+
+        // Reopened on this tab: VisibilityChanged doesn't fire, as the tab itself stayed visible.
+        if (VisibleInTree)
+            Request();
     }
 
     protected override void ExitedTree()
     {
         base.ExitedTree();
+        _adminManager.AdminStatusUpdated -= OnAdminStatus;
         if (_system != null)
         {
             _system.RosterReceived -= OnRoster;
             _system.TicketsReceived -= OnTickets;
             _system.TranscriptReceived -= OnTranscript;
+            _system.HistoryReceived -= OnHistory;
             _system.StaffResult -= OnResult;
         }
 
         _system = null;
     }
 
+    /// <summary>Applications are reviewed with Moderator; without it the part isn't offered.</summary>
+    private void OnAdminStatus()
+    {
+        var moderator = _adminManager.HasFlag(AdminFlags.Moderator);
+        _tabs.SetTabVisible(ApplicationsTab, moderator);
+        if (!moderator && _tabs.CurrentTab == ApplicationsTab)
+            _tabs.CurrentTab = RosterTab;
+
+        UpdateMentorActions();
+    }
+
     protected override void VisibilityChanged(bool newVisible)
     {
         base.VisibilityChanged(newVisible);
         if (!newVisible)
+        {
+            ShrinkWindow();
             return;
+        }
 
         GrowWindow();
         Request();
@@ -827,13 +904,14 @@ public sealed class MentorStaffTab : Control
         }
     }
 
-    private void OnResult(string message)
+    private void OnResult(MentorStaffResultKind kind, string message)
     {
-        MentorUi.SetLine(_result, message);
+        // Review results show in the applications list.
+        if (kind == MentorStaffResultKind.Roster)
+            MentorUi.SetLine(_result, message);
     }
 
-    /// <summary>Makes the admin menu big enough for this tab, which it doesn't measure until shown.</summary>
-    private void GrowWindow()
+    private BaseWindow? AdminWindow()
     {
         var parent = Parent;
         while (parent != null && parent is not BaseWindow)
@@ -841,13 +919,32 @@ public sealed class MentorStaffTab : Control
             parent = parent.Parent;
         }
 
-        if (parent is not BaseWindow window)
+        return parent as BaseWindow;
+    }
+
+    /// <summary>Makes the admin menu big enough for this tab, which it doesn't measure until shown.</summary>
+    private void GrowWindow()
+    {
+        if (AdminWindow() is not { } window)
             return;
 
         window.Measure(Vector2Helpers.Infinity);
         var wanted = Vector2.Max(window.Size, window.DesiredSize);
-        if (wanted != window.Size)
-            window.SetSize = wanted;
+        if (wanted == window.Size)
+            return;
+
+        _sizeBefore ??= window.Size;
+        window.SetSize = wanted;
+    }
+
+    /// <summary>Gives the admin menu back the size it had before this tab grew it, for the other tabs.</summary>
+    private void ShrinkWindow()
+    {
+        if (_sizeBefore is not { } size || AdminWindow() is not { } window)
+            return;
+
+        _sizeBefore = null;
+        window.SetSize = size;
     }
 }
 
