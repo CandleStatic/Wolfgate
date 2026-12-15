@@ -2,6 +2,7 @@ using System.Numerics;
 using Content.Client._WG.AHelpTickets;
 using Content.Shared._WG.MentorHelp;
 using Robust.Client.Graphics;
+using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Timing;
