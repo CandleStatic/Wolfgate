@@ -138,7 +138,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     private readonly BoxContainer _ticketReplyRow = Row();
     private readonly LineEdit _ticketReply = new() { HorizontalExpand = true };
     private readonly BoxContainer _tools = Column();
-    private readonly WGShipAdminDropdown _cannedPick = new() { HorizontalExpand = true, MinWidth = 100, StyleClasses = { "OpenRight" } };
+    private readonly WGShipAdminDropdown _cannedPick = new() { HorizontalExpand = true, MinWidth = 80, StyleClasses = { "OpenRight" } };
     private readonly Button _cannedInsert = new() { StyleClasses = { "OpenBoth" } };
     private readonly Label _cannedNone = new() { HorizontalExpand = true, ClipText = true, StyleClasses = { "LabelSubText" } };
     private readonly Button _guideButton = new() { StyleClasses = { "OpenBoth" } };
@@ -211,7 +211,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _ownSide = SideColumn(_ownColumn);
         _side = SideColumn(_sideColumn);
         Title = Loc.GetString("wg-mhelp-window-title");
-        MinSize = new Vector2(780, 540);
+        MinSize = new Vector2(820, 540);
         SetSize = new Vector2(980, 680);
 
         var header = Row();
@@ -455,7 +455,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     {
         // The list on the left: search, filters, then the questions grouped by who has them.
         var left = Column();
-        left.MinWidth = 190;
+        left.MinWidth = 170;
         left.SizeFlagsStretchRatio = 1;
         _search.PlaceHolder = Loc.GetString("wg-mhelp-queue-search");
         _search.OnTextChanged += _ => RefreshQueue();
@@ -480,7 +480,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
         // The middle: the conversation, the reply box under it, and the tools to answer with.
         var middle = Column();
-        middle.MinWidth = 300;
+        middle.MinWidth = 260;
         middle.HorizontalExpand = true;
         middle.SizeFlagsStretchRatio = 2;
         middle.Margin = new Thickness(4, 0);
@@ -1344,7 +1344,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         {
             HScrollEnabled = false,
             ReserveScrollbarSpace = true,
-            MinWidth = 260,
+            MinWidth = 240,
             VerticalExpand = true,
             SizeFlagsStretchRatio = 1,
             Children = { column },

@@ -297,7 +297,7 @@ public sealed class WGMentorVisitSystem : EntitySystem
         if (!_mobState.IsAlive(body)
             || TryComp<CuffableComponent>(body, out var cuffable) && _cuffs.IsCuffed((body, cuffable))
             || TryComp<PullableComponent>(body, out var pullable) && pullable.BeingPulled
-            || TryComp<WGMentorRecentHurtComponent>(body, out var hurt) && _timing.CurTime - hurt.LastHurt < MentorObserveRules.RecentDamage)
+            || TryComp<WGMentorRecentHurtComponent>(body, out var hurt) && hurt.LastHurt > _timing.CurTime - MentorObserveRules.RecentDamage)
         {
             return Loc.GetString("wg-mentor-watch-refused-danger");
         }
