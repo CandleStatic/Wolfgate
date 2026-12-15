@@ -62,7 +62,8 @@ public sealed class ChatSpeechEscapeTest
         await pair.Client.WaitAssertion(() =>
         {
             var history = pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<ChatUIController>().History;
-            var line = history.Select(h => h.Msg).LastOrDefault(m => m.Channel == channel);
+            // Other lines arrive on these channels too, such as the vacuum warning a test map gives on Emotes.
+            var line = history.Select(h => h.Msg).LastOrDefault(m => m.Channel == channel && m.WrappedMessage.Contains("soft"));
             Assert.That(line, Is.Not.Null, $"No {channel} line reached the client.");
 
             var raw = line!.WrappedMessage;

@@ -33,13 +33,18 @@ public sealed class ChatStyleTest
         return pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<ChatUIController>();
     }
 
-    /// <summary>The markup of the last line the client got on the channel.</summary>
-    private static async Task<string> LastLine(TestPair pair, ChatChannel channel)
+    /// <summary>
+    /// The markup of the last line on the channel that has <paramref name="word"/> in it. Other lines arrive on the same
+    /// channels, such as the vacuum warning a test map gives on Emotes.
+    /// </summary>
+    private static async Task<string> LastLine(TestPair pair, ChatChannel channel, string word)
     {
         await pair.RunTicksSync(10);
         string? raw = null;
-        await pair.Client.WaitPost(() => raw = Controller(pair).History.Select(h => h.Msg).LastOrDefault(m => m.Channel == channel)?.WrappedMessage);
-        Assert.That(raw, Is.Not.Null, $"No {channel} line reached the client.");
+        await pair.Client.WaitPost(() => raw = Controller(pair).History.Select(h => h.Msg).LastOrDefault(m =>
+            m.Channel == channel
+            && FormattedMessage.RemoveMarkupPermissive(m.WrappedMessage).Contains(word, StringComparison.OrdinalIgnoreCase))?.WrappedMessage);
+        Assert.That(raw, Is.Not.Null, $"No {channel} line with \"{word}\" reached the client.");
         Assert.DoesNotThrow(() => FormattedMessage.FromMarkupOrThrow(raw!), "The line the listener got doesn't parse.");
         return raw!;
     }
@@ -75,7 +80,7 @@ public sealed class ChatStyleTest
                  })
         {
             await pair.Server.WaitPost(() => chat.TrySendInGameICMessage(player.Body, Typed, type, ChatTransmitRange.Normal));
-            var raw = await LastLine(pair, channel);
+            var raw = await LastLine(pair, channel, "crimson");
             Assert.Multiple(() =>
             {
                 Assert.That(ColorsOf(raw, "crimson"), Is.EqualTo(Enumerable.Repeat(0xFF0000, 7)), $"{type}: {raw}");
@@ -86,7 +91,7 @@ public sealed class ChatStyleTest
         // Quoted words in an emote and the narration around them are styled apart.
         await pair.Server.WaitPost(() => chat.TrySendInGameICMessage(player.Body,
             "waves. \"[color=#00ff00]Hello[/color] there\" and [color=#0000ff]bows[/color]", InGameICChatType.Emote, ChatTransmitRange.Normal));
-        var emote = await LastLine(pair, ChatChannel.Emotes);
+        var emote = await LastLine(pair, ChatChannel.Emotes, "bows");
         Assert.Multiple(() =>
         {
             Assert.That(ColorsOf(emote, "Hello"), Is.EqualTo(Enumerable.Repeat(0x00FF00, 5)), emote);
@@ -122,7 +127,7 @@ public sealed class ChatStyleTest
             Assert.That(chat.WgStyleFor(player.Body, message).Styles, Is.Null, "Nothing is held once the message is sent.");
         });
 
-        var raw = await LastLine(pair, ChatChannel.Local);
+        var raw = await LastLine(pair, ChatChannel.Local, "crimson");
         Assert.Multiple(() =>
         {
             Assert.That(raw, Does.Contain("radio"));
@@ -157,7 +162,7 @@ public sealed class ChatStyleTest
 
         await SetBlocked(true);
         await pair.Server.WaitPost(() => chat.TrySendInGameICMessage(player.Body, Typed, InGameICChatType.Speak, ChatTransmitRange.Normal));
-        var raw = await LastLine(pair, ChatChannel.Local);
+        var raw = await LastLine(pair, ChatChannel.Local, "rimson");
         Assert.Multiple(() =>
         {
             Assert.That(raw, Does.Contain("rimson words"));
@@ -182,7 +187,7 @@ public sealed class ChatStyleTest
         async Task<string> Say(string text)
         {
             await pair.Server.WaitPost(() => chat.TrySendInGameICMessage(player.Body, text, InGameICChatType.Speak, ChatTransmitRange.Normal));
-            return await LastLine(pair, ChatChannel.Local);
+            return await LastLine(pair, ChatChannel.Local, text.Split(' ')[^1]);
         }
 
         await pair.Server.WaitPost(() => entMan.System<SharedHumanoidAppearanceSystem>()
@@ -235,7 +240,7 @@ public sealed class ChatStyleTest
             radio.SendRadioMessage(player.Body, message, SharedChatSystem.CommonChannel, player.Body);
         });
 
-        var raw = await LastLine(pair, ChatChannel.Radio);
+        var raw = await LastLine(pair, ChatChannel.Radio, "crimson");
         Assert.That(ColorsOf(raw, "crimson"), Is.EqualTo(Enumerable.Repeat(0xFF0000, 7)), raw);
 
         await pair.Client.WaitAssertion(() =>
