@@ -30,10 +30,14 @@ public sealed class MentorHelpCommand : LocalizedEntityCommands
             return;
         }
 
-        if (_mentorHelp.GetOpenTicket(player.UserId) != null)
+        // Counted with the window's requests; the limit tells the player itself.
+        if (!_mentorHelp.CountRequest(player))
+            return;
+
+        if (_mentorHelp.GetOpenTicket(player.UserId) is { } open)
         {
-            if (!_mentorHelp.PostAsPlayer(player, text))
-                shell.WriteError(Loc.GetString("wg-mhelp-too-long", ("max", WGMentorHelpSystem.MaxLength)));
+            if (!_mentorHelp.PostAsPlayer(player, text) && _mentorHelp.PostRefusal(open, text) is { } refused)
+                shell.WriteError(refused);
 
             return;
         }

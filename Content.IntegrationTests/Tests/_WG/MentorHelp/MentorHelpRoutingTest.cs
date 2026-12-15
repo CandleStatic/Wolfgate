@@ -101,6 +101,8 @@ public sealed class MentorHelpRoutingTest
                 Assert.That(help.InRound(inRound));
                 Assert.That(help.CanSee(inRound, secret), Is.False, "A mentor in the round doesn't see it.");
                 Assert.That(help.CanSee(mentor, secret), "A mentor out of the round does.");
+                Assert.That(help.ResponderView(secret, mentor).Asker, Is.Not.EqualTo(secret.CharacterName),
+                    "but not who asked it, since they may join the round later.");
             });
         });
 
@@ -117,6 +119,7 @@ public sealed class MentorHelpRoutingTest
                 Assert.That(help.IsStaff(bystander));
                 Assert.That(help.CanSee(bystander, secret));
                 Assert.That(help.ResponderView(secret, bystander).AskerUsername, Is.EqualTo(asker.Name));
+                Assert.That(help.ResponderView(secret, bystander).Asker, Is.EqualTo(secret.CharacterName), "Staff see who asked.");
             });
 
             help.End(asker);

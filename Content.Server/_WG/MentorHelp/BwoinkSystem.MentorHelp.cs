@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Server._WG.AHelpTickets;
 using Content.Shared._WG.EventStaff;
 using Robust.Shared.Network;
 using Robust.Shared.Utility;
@@ -81,11 +82,14 @@ public sealed partial class BwoinkSystem
         queue.Enqueue(GenerateAHelpMessage(messageParams));
     }
 
-    /// <summary>A system line in a player's ahelp: one text for staff, another (or none) for the player.</summary>
+    /// <summary>
+    /// A system notice in a player's ahelp: one text for staff, another (or none) for the player. Stored with their
+    /// open ticket and copied to its Discord thread, staff-only when the player gets no text.
+    /// </summary>
     public void PostAHelpNote(NetUserId player, string staffText, string? playerText)
     {
         var category = GetAHelpCategory(player);
-        var staffMsg = new BwoinkTextMessage(player, SystemUserId, $"{CategoryTag(category)} {staffText}", playSound: false, category: category);
+        var staffMsg = new BwoinkTextMessage(player, SystemUserId, $"{CategoryTag(category)} {staffText}", playSound: false, category: category, wgSystem: true);
         var admins = GetTargetAdmins(category);
         foreach (var channel in admins)
         {
@@ -95,12 +99,18 @@ public sealed partial class BwoinkSystem
         BwoinkTextMessage? playerMsg = null;
         if (playerText != null)
         {
-            playerMsg = new BwoinkTextMessage(player, SystemUserId, playerText, playSound: false);
+            playerMsg = new BwoinkTextMessage(player, SystemUserId, playerText, playSound: false, wgSystem: true);
             if (_playerManager.TryGetSessionById(player, out var session) && !admins.Contains(session.Channel))
                 RaiseNetworkEvent(playerMsg, session.Channel);
         }
 
         WgRecordHistory(player, staffMsg, playerMsg);
+
+        // A system line joins an open ticket only; with none open there is nothing to note it in.
+        var author = Loc.GetString("wg-mhelp-window-title");
+        _wgTickets.OnLine(player, AHelpLineSource.System, SystemUserId, author, staffText, playerText == null);
+        if (_wgTickets.GetOpenTicket(player) != null)
+            _ = WGRelayToThread(player, author, $"{CategoryTag(category)} {staffText}", playerText == null);
     }
 
     /// <summary>
