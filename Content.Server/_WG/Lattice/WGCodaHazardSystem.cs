@@ -50,6 +50,7 @@ public sealed partial class WGCodaHazardSystem : EntitySystem
     [Dependency] private TurfSystem _turf = default!;
     [Dependency] private WGLatticeSystem _lattice = default!;
     [Dependency] private WGCodaFleshSystem _flesh = default!;
+    [Dependency] private WGCodaGearSystem _gear = default!;
 
     private static readonly ProtoId<DamageTypePrototype> Structural = "Structural";
     private static readonly SoundSpecifier BoardSound = new SoundCollectionSpecifier("WGDreadMenace");
@@ -124,6 +125,13 @@ public sealed partial class WGCodaHazardSystem : EntitySystem
 
         foreach (var (grid, crew) in _crew)
         {
+            // A grid marked so keeps its own dangers.
+            if (HasComp<WGCodaHazardImmuneComponent>(grid))
+            {
+                _ships.Remove(grid);
+                continue;
+            }
+
             var point = _transform.GetMapCoordinates(grid);
             if (_lattice.BandOf(point, out var profile) == null || profile == null
                 || !TryComp<MapGridComponent>(grid, out var gridComp))
@@ -256,6 +264,7 @@ public sealed partial class WGCodaHazardSystem : EntitySystem
             return;
 
         var chance = Math.Clamp((ship.Exposure - profile.HunterGrace) / profile.HunterRamp, 0f, 1f) * profile.HunterMaxChance;
+        chance = Math.Min(1f, chance * LureScale(grid));
         if (!_random.Prob(chance))
             return;
 
@@ -271,6 +280,7 @@ public sealed partial class WGCodaHazardSystem : EntitySystem
 
         ship.HuntersAfter = now + TimeSpan.FromSeconds(profile.HunterCooldown);
         _audio.PlayPvs(BoardSound, at);
+        _gear.Alarm(grid);
         foreach (var mob in crew)
         {
             _popup.PopupEntity(Loc.GetString("wg-coda-hunters"), mob, mob, PopupType.LargeCaution);
@@ -296,6 +306,10 @@ public sealed partial class WGCodaHazardSystem : EntitySystem
 
             var coords = _maps.GridTileToLocal(grid.Owner, grid.Comp, tile.GridIndices);
             if (crew.Any(mob => _transform.InRange(Transform(mob).Coordinates, coords, BoardDistance)))
+                continue;
+
+            // Nothing comes aboard in a watch lamp's light.
+            if (_gear.Watched(grid.Owner, coords))
                 continue;
 
             at = coords;
@@ -345,7 +359,12 @@ public sealed partial class WGCodaHazardSystem : EntitySystem
             return;
 
         var until = now + TimeSpan.FromSeconds(_random.NextFloat(profile.FailureSeconds.X, profile.FailureSeconds.Y));
-        var message = Fail(grid, _random.Pick(FailureKinds), until);
+        var kind = _random.Pick(FailureKinds);
+        // A surge bus holds the power: the breakers stay in and the flicker never starts.
+        if (kind is 2 or 3 && _gear.HoldsPower(grid))
+            return;
+
+        var message = Fail(grid, kind, until);
 
         if (message == null)
             return;
@@ -510,5 +529,19 @@ public sealed partial class WGCodaHazardSystem : EntitySystem
                     break;
             }
         }
+    }
+
+    /// <summary>How much likelier hunters are on a grid carrying something the Coda wants back.</summary>
+    private float LureScale(EntityUid grid)
+    {
+        var scale = 1f;
+        var lures = EntityQueryEnumerator<WGCodaLureComponent, TransformComponent>();
+        while (lures.MoveNext(out _, out var lure, out var xform))
+        {
+            if (xform.GridUid == grid)
+                scale = Math.Max(scale, lure.HunterScale);
+        }
+
+        return scale;
     }
 }

@@ -1,0 +1,48 @@
+- files: ["canon/alto.ogg", "canon/bass.ogg", "canon/profondo.ogg", "canon/soprano.ogg", "canon/tenor.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["descant/alto.ogg", "descant/alto_turned.ogg", "descant/bass.ogg", "descant/bass_turned.ogg", "descant/profondo.ogg", "descant/profondo_turned.ogg", "descant/soprano.ogg", "descant/soprano_turned.ogg", "descant/tenor.ogg", "descant/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["dies-irae/alto.ogg", "dies-irae/alto_turned.ogg", "dies-irae/bass.ogg", "dies-irae/bass_turned.ogg", "dies-irae/profondo.ogg", "dies-irae/profondo_turned.ogg", "dies-irae/soprano.ogg", "dies-irae/soprano_turned.ogg", "dies-irae/tenor.ogg", "dies-irae/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["kyrie/alto.ogg", "kyrie/alto_turned.ogg", "kyrie/bass.ogg", "kyrie/bass_turned.ogg", "kyrie/profondo.ogg", "kyrie/profondo_turned.ogg", "kyrie/soprano.ogg", "kyrie/soprano_turned.ogg", "kyrie/tenor.ogg", "kyrie/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["lament/alto.ogg", "lament/alto_turned.ogg", "lament/bass.ogg", "lament/bass_turned.ogg", "lament/profondo.ogg", "lament/profondo_turned.ogg", "lament/soprano.ogg", "lament/soprano_turned.ogg", "lament/tenor.ogg", "lament/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["nocturne/alto.ogg", "nocturne/alto_turned.ogg", "nocturne/bass.ogg", "nocturne/bass_turned.ogg", "nocturne/profondo.ogg", "nocturne/profondo_turned.ogg", "nocturne/soprano.ogg", "nocturne/soprano_turned.ogg", "nocturne/tenor.ogg", "nocturne/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["compline/alto.ogg", "compline/alto_turned.ogg", "compline/bass.ogg", "compline/bass_turned.ogg", "compline/profondo.ogg", "compline/profondo_turned.ogg", "compline/soprano.ogg", "compline/soprano_turned.ogg", "compline/tenor.ogg", "compline/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["litany/alto.ogg", "litany/alto_turned.ogg", "litany/bass.ogg", "litany/bass_turned.ogg", "litany/profondo.ogg", "litany/profondo_turned.ogg", "litany/soprano.ogg", "litany/soprano_turned.ogg", "litany/tenor.ogg", "litany/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["litany-ii/alto.ogg", "litany-ii/alto_turned.ogg", "litany-ii/bass.ogg", "litany-ii/bass_turned.ogg", "litany-ii/profondo.ogg", "litany-ii/profondo_turned.ogg", "litany-ii/soprano.ogg", "litany-ii/soprano_turned.ogg", "litany-ii/tenor.ogg", "litany-ii/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["vespers/alto.ogg", "vespers/alto_turned.ogg", "vespers/bass.ogg", "vespers/bass_turned.ogg", "vespers/profondo.ogg", "vespers/profondo_turned.ogg", "vespers/soprano.ogg", "vespers/soprano_turned.ogg", "vespers/tenor.ogg", "vespers/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["vespers-ii/alto.ogg", "vespers-ii/alto_turned.ogg", "vespers-ii/bass.ogg", "vespers-ii/bass_turned.ogg", "vespers-ii/profondo.ogg", "vespers-ii/profondo_turned.ogg", "vespers-ii/soprano.ogg", "vespers-ii/soprano_turned.ogg", "vespers-ii/tenor.ogg", "vespers-ii/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"
+- files: ["fermata/alto.ogg", "fermata/alto_turned.ogg", "fermata/bass.ogg", "fermata/bass_turned.ogg", "fermata/profondo.ogg", "fermata/profondo_turned.ogg", "fermata/soprano.ogg", "fermata/soprano_turned.ogg", "fermata/tenor.ogg", "fermata/tenor_turned.ogg"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Made for Wolfgate by Drift."
+  source: "https://github.com/VanguardControl/Wolfgate"

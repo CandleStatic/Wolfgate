@@ -312,6 +312,7 @@ wg-company-error-rank = Check the wage, cap and base job.
 wg-company-error-ranks-full = The company has the most ranks it can have.
 wg-company-error-amount = Enter a valid amount.
 wg-company-error-frozen = The account is frozen.
+wg-company-error-faction = A character serving a faction this round can't move company money.
 wg-company-error-funds = Your bank doesn't have that much.
 wg-company-error-balance = The account doesn't have that much.
 wg-company-error-cap = That's over your rank's daily withdraw cap.
@@ -328,7 +329,7 @@ wg-company-error-job = You can't play your rank's base job.
 wg-company-error-no-slot = No station has a free slot for your rank's base job.
 
 wg-company-round-end-header = [bold]Companies[/bold]
-wg-company-round-end-company = [color={ $colour }][bold][{ $tag }] { $name }[/bold][/color]: { $members } { $members ->
+wg-company-round-end-company = [color={ $colour }][bold]\[{ $tag }\] { $name }[/bold][/color]: { $members } { $members ->
     [one] member
    *[other] members
 } played { $hours } h, { $joined } joined, { $crews } { $crews ->

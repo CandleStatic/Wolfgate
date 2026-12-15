@@ -79,12 +79,13 @@ wg-chassis-ui-tip-band-charge = Charge left in the power cell. At zero the chass
 wg-chassis-ui-tip-vital = Pulling this stops the chassis (pump) or ends the mind (core).
 
 wg-chassis-ui-tip-isolate = Cuts the limb's servos and sensors. The limb does nothing and its wounds put no pain on the chassis. RESTORE reverses it.
+wg-chassis-ui-tip-isolate-carrier = Disconnects the servos and sensors of this part and of all limbs attached to it. These limbs do not operate, and their wounds put no pain on the chassis. To connect them again, use RESTORE.
 wg-chassis-ui-tip-restore = Powers the limb's servos and sensors again. Its wounds count towards the sensor load once more.
 wg-chassis-ui-tip-detach = Releases the limb's coupling so it comes off in one piece. Click it on the body to seat it again; it runs loose until a cable coil recouples it.
 wg-chassis-ui-tip-disconnect = Pulls the component out of the chassis. Needs the bay open. A vital one asks you to confirm.
 wg-chassis-ui-tip-bay-open = Opens the torso plating. Takes 3 seconds, 6 on yourself. Components can be pulled and seated by hand, but the chassis is slower and its components are exposed while it is open.
 wg-chassis-ui-tip-bay-close = Shuts the torso plating. Takes 3 seconds, 6 on yourself. Speed returns to normal and the components are covered again.
-wg-chassis-ui-tip-reboot = Restarts the chassis. It is down for 4 seconds and uses 10% of the charge, and the sensor load and lockups are cleared. Once every 2 minutes. Click twice to confirm.
+wg-chassis-ui-tip-reboot = Restarts the chassis. It is down for 4 seconds and uses 10% of the charge, and the sensor load and lockups are cleared. Once every 2 minutes. Repair severe damage before rebooting. Click twice to confirm.
 wg-chassis-ui-tip-overclock-off = Runs the servos 25% faster for 3 times the drain. The chassis heats, throws sparks and short circuits as it does, and cuts out at 15% charge or when the torso overheats.
 wg-chassis-ui-tip-overclock-on = Overclock is running: 25% faster, 3 times the drain. Click to stop it and let the chassis cool.
 

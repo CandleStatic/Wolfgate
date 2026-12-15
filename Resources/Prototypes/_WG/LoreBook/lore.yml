@@ -58,6 +58,8 @@
   - WGLoreUnmooring
   - WGLoreLattice
   - WGLoreChoir
+  - WGLorePyramid
+  - WGLoreLostWorlds
 
 - type: guideEntry
   id: WGLoreMonolith

@@ -31,9 +31,11 @@ public static class SharedSymphony
     /// 18 are kept for the character creator). Version 20 added mentors: wolfgate_mentor and
     /// wolfgate_mentor_application, which the panel reads, /symphony/mentors (the roster, and grant, revoke, tier and
     /// restore), /symphony/mentors/refresh, /symphony/mentors/application (approve or deny) and
-    /// /symphony/mentors/leaderboard.
+    /// /symphony/mentors/leaderboard. Version 22 added /symphony/investigate/meta, the log types, impacts and
+    /// categories by name, and /symphony/investigate/report, the log investigator's scripted reports for any round (21
+    /// is kept for other work).
     /// </summary>
-    public const int ModuleVersion = 20;
+    public const int ModuleVersion = 22;
 
     /// <summary>
     /// Key of the one-time Discord link URL in a whitelist refusal's structured properties.
