@@ -49,6 +49,12 @@ public sealed class MentorTicket
     public TimeSpan ClosedTime;
     public DateTime? ClosedAt;
 
+    /// <summary>
+    /// Closed longer than the reopen window: kept until the round ends, but listed only to staff and the responders
+    /// who held or wrote in it, and in the asker's earlier questions.
+    /// </summary>
+    public bool Archived;
+
     /// <summary>Whether a mentor or staff member posted in it.</summary>
     public bool Answered;
 

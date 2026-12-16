@@ -141,6 +141,12 @@ public sealed class MentorHelpTicketView
 public sealed class WGMentorHelpPlayerStateEvent : EntityEventArgs
 {
     public MentorHelpPlayerTicket? Ticket;
+
+    /// <summary>
+    /// The asker's other questions this round, all closed, newest first; null when they haven't changed since the
+    /// last state.
+    /// </summary>
+    public List<MentorHelpPlayerTicket>? History;
 }
 
 /// <summary>Server to a responder: every ticket they may see, replacing what they had.</summary>
