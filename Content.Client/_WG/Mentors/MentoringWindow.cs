@@ -58,6 +58,7 @@ public sealed class MentoringWindow : DefaultWindow
     private readonly Button _openForm = new();
 
     private readonly BoxContainer _staffSection = MentorUi.Column(4);
+    private readonly RichTextLabel _staffLeaveFirst = MentorUi.Text(Loc.GetString("wg-mentor-page-staff-leave-first"), MentorUi.Warm);
     private readonly OptionButton _staffTier = new() { HorizontalExpand = true };
 
     public MentoringWindow()
@@ -155,6 +156,7 @@ public sealed class MentoringWindow : DefaultWindow
         // Staff Testing: join at a tier or leave, skipping the requirements and leaving no record.
         _staffSection.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-staff")));
         _staffSection.AddChild(MentorUi.Text(Loc.GetString("wg-mentor-page-staff-help"), Color.Gray));
+        _staffSection.AddChild(_staffLeaveFirst);
         foreach (var tier in Tiers)
         {
             _staffTier.AddItem(TierName(tier), (int) tier);
@@ -244,13 +246,17 @@ public sealed class MentoringWindow : DefaultWindow
         _discordSection.Visible = state.Discord != MentorDiscordState.Unavailable;
         _link.Visible = state.Discord == MentorDiscordState.Unlinked;
 
-        // Apply for Mentor opens the form once nothing blocks an application.
+        // Apply for Mentor opens the form once nothing blocks an application. Staff may open it past the
+        // requirements to test, with the checklist above still showing what a player would see.
         _applySection.Visible = apply;
         var blocked = state.Blocks.Count > 0;
-        _openForm.Disabled = blocked;
-        _openForm.ToolTip = blocked ? Loc.GetString("wg-mentor-page-apply-blocked") : null;
+        _openForm.Disabled = blocked && !state.StaffBypass;
+        _openForm.ToolTip = !blocked ? null
+            : Loc.GetString(state.StaffBypass ? "wg-mentor-page-apply-staff" : "wg-mentor-page-apply-blocked");
 
+        // On the roster, Staff leave first to test applying.
         _staffSection.Visible = state.StaffBypass;
+        _staffLeaveFirst.Visible = mentor;
     }
 
     private static string SuspendedText(WGMentorPageStateEvent state)

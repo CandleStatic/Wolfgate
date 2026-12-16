@@ -164,8 +164,30 @@ public static class MentorEligibility
         return concerns;
     }
 
-    /// <summary>The record as stored with an application, for reviewers and the panel.</summary>
-    public static string Summary(MentorRecord record, MentorEligibilityResult result)
+    /// <summary>The stored code of a requirement a Staff tester applied past.</summary>
+    public static string Code(MentorBlock block)
+    {
+        return block switch
+        {
+            MentorBlock.Hours => "hours",
+            MentorBlock.Ban => "ban",
+            MentorBlock.MentorBan => "mentor_ban",
+            MentorBlock.Record => "record",
+            _ => "reapply",
+        };
+    }
+
+    /// <summary>Whether a record summary says a Staff tester applied past the requirements.</summary>
+    public static bool RequirementsSkipped(JsonNode? summary)
+    {
+        return summary?["requirements_skipped"] is JsonArray { Count: > 0 };
+    }
+
+    /// <summary>
+    /// The record as stored with an application, for reviewers and the panel. With <paramref name="skipped"/>, the
+    /// requirements it fails are stored as ones a Staff tester applied past.
+    /// </summary>
+    public static string Summary(MentorRecord record, MentorEligibilityResult result, bool skipped = false)
     {
         var concerns = new JsonArray();
         foreach (var code in result.Concerns.Select(c => Code(c.Kind)))
@@ -173,7 +195,7 @@ public static class MentorEligibility
             concerns.Add(code);
         }
 
-        return new JsonObject
+        var summary = new JsonObject
         {
             ["hours"] = Math.Round(record.Playtime.TotalHours, 1),
             ["recent_bans"] = record.RecentBans,
@@ -185,7 +207,20 @@ public static class MentorEligibility
             ["resigned_while_suspended"] = record.ResignedWhileSuspended,
             ["spotless"] = result.Spotless,
             ["concerns"] = concerns,
-        }.ToJsonString();
+        };
+
+        if (skipped && result.Blocks.Count > 0)
+        {
+            var blocks = new JsonArray();
+            foreach (var block in result.Blocks)
+            {
+                blocks.Add(Code(block));
+            }
+
+            summary["requirements_skipped"] = blocks;
+        }
+
+        return summary.ToJsonString();
     }
 
     /// <summary>Whether a Trainee has earned promotion to Mentor (D3).</summary>

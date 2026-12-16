@@ -152,6 +152,26 @@ public sealed class MentorEligibilityRulesTest
     }
 
     [Test]
+    public void SkippedRequirementsAreStoredOnlyForStaff()
+    {
+        var record = Clean();
+        record.Playtime = TimeSpan.Zero;
+        var result = MentorEligibility.Check(record, 100, Now);
+        var met = Clean();
+        var metResult = MentorEligibility.Check(met, 100, Now);
+
+        bool Skipped(string summary) => MentorEligibility.RequirementsSkipped(JsonNode.Parse(summary));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Skipped(MentorEligibility.Summary(record, result)), Is.False);
+            Assert.That(Skipped(MentorEligibility.Summary(record, result, skipped: true)));
+            Assert.That(Skipped(MentorEligibility.Summary(met, metResult, skipped: true)), Is.False,
+                "Nothing to skip on a record that meets the requirements.");
+        });
+    }
+
+    [Test]
     public void TraineeTimeStartsAtTheLatestDemotion()
     {
         var row = new WolfgateMentor { GrantedAt = Now.AddDays(-60) };

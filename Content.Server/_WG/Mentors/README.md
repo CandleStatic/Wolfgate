@@ -59,7 +59,9 @@ the screens. Join puts them on the roster at the tier picked at once (source `st
 hours, record, Discord and the application; a ban, mentor ban or suspension still stops it, and they're told in chat.
 Leave deletes their roster row, history included, and withdraws any application waiting, so it leaves no resignation
 or reapply wait and they can apply again at once. The server checks the flag again on each press, and both write a
-`WGMentor` admin log line.
+`WGMentor` admin log line. Off the roster, they can also press Apply for Mentor past whatever the checklist says
+blocks them; the application is stored as skipped (`requirements_skipped` in its record summary), logged, and goes
+through `wg.mentor.application_mode` like a player's, and approving it later doesn't check those requirements again.
 
 Roster upkeep (`WGMentorSystem.Upkeep.cs`): at round start and at connect, an active mentor away
 `wg.mentor.inactive_days` goes inactive and one with a server ban or a mentor ban is suspended. The suspension lifts by
@@ -100,7 +102,8 @@ Panel: `Content.Server/Symphony/SymphonyMentorsSystem.cs` (see the Symphony READ
   name); `what` is a code the client puts into words (`granted <tier>`, `tier <tier>`, `promoted mentor`, `suspended ban`, `suspended mentor-ban`, `restored`,
   `restored ban-ended`, `reactivated`, `inactive`, `revoked`, `resigned`). The SSymphony panel reads it and may write it.
 - `wolfgate_mentor_application`: each application with its form answers and record check as JSON (counts, and
-  `concerns` as codes: `minor_notes`, `secret_notes`, `pardoned_bans`, `revoked_before`, `resigned_while_suspended`);
+  `concerns` as codes: `minor_notes`, `secret_notes`, `pardoned_bans`, `revoked_before`, `resigned_while_suspended`;
+  and for a Staff tester, `requirements_skipped` as codes: `hours`, `ban`, `mentor_ban`, `record`, `reapply`);
   `state` is `pending`, `approved` (by review, or settled by a grant), `auto_approved`, `denied` or `withdrawn` (by
   the player).
 
