@@ -30,11 +30,14 @@ public sealed class WGTitleScreenSystem : EntitySystem
     {
         base.Initialize();
         SubscribeNetworkEvent<WGServerStatusEvent>(ev => Status = ev);
-        SubscribeNetworkEvent<WGTestMergesEvent>(ev =>
-        {
-            TestMerges = ev.Merges;
-            TestMergesChanged?.Invoke();
-        });
+        SubscribeNetworkEvent<WGTestMergesEvent>(ev => SetTestMerges(ev.Merges));
+    }
+
+    /// <summary>Replaces the test merge list and tells the lobby panel.</summary>
+    public void SetTestMerges(IReadOnlyList<WGTestMergeEntry> merges)
+    {
+        TestMerges = merges;
+        TestMergesChanged?.Invoke();
     }
 
     public override void Shutdown()
