@@ -110,6 +110,16 @@ public sealed class WGTitleScreenTest
             Assert.That(housed, Does.Not.Contain(panel));
             Assert.That(housed.Any(control => control.Name == "ActiveCrews"), Is.False);
             Assert.That(panel.Width, Is.GreaterThan(housing.Width), "the test merges sit a little wider than the menu");
+            // The round start countdown sits above the character preview, centred on it, outside the menu.
+            var hero = Descendants(screen).Single(control => control.Name == "CharacterHero");
+            Assert.That(Descendants(hero), Does.Contain(screen.StartTime));
+            Assert.That(housed, Does.Not.Contain(screen.StartTime));
+            Assert.That(screen.StartTime.GlobalPosition.Y + screen.StartTime.Height,
+                Is.LessThanOrEqualTo(screen.CharacterPreview.GlobalPosition.Y + 1));
+            var countdownCentre = screen.StartTime.GlobalPosition.X + screen.StartTime.Width / 2;
+            var previewCentre = screen.CharacterPreview.GlobalPosition.X + screen.CharacterPreview.Width / 2;
+            Assert.That(countdownCentre, Is.EqualTo(previewCentre).Within(2f));
+
             var titleCentre = screen.ServerName.GlobalPosition.X + screen.ServerName.Width / 2;
             var ruleCentre = screen.TitleRule.GlobalPosition.X + screen.TitleRule.Width / 2;
             Assert.That(titleCentre, Is.EqualTo(ruleCentre).Within(2f), "the title is centred over its rule");

@@ -31,7 +31,9 @@ The lobby's title screen and the game window's title.
   client and kept in `/symphony/lobby/neon.json` over a restart. Added in Symphony module version 23.
 - **Menu housing**: the title, the main actions and the menu entries sit in one panel (`LobbyHousing`, the skin's
   window panel at the chat dock's opacity), after Aphelion's lobby nav panel. The active crews and the test merges sit
-  outside it, the test merges a little wider. The neon rule stays under the title inside it.
+  outside it, the test merges a little wider. The title is centred over the neon rule under it. The round start
+  countdown sits centred above the character preview, on the nameplate's soft shadow (`WGSoftShadow`, which draws
+  nothing while the countdown is blank).
 
 The module also owns the capitalization of the menus reached from the title screen: the lobby, the Options window and
 the Character Creator. Their strings follow the rules in
@@ -87,15 +89,17 @@ the Character Creator. Their strings follow the rules in
   - hub tags left off the title
   - closes the tag cleanup
 - [`Content.Client/Lobby/UI/LobbyGui.xaml`](../../../Content.Client/Lobby/UI/LobbyGui.xaml)
-  - titleScreen namespace for the neon rule and the test merge panel
+  - titleScreen and wgcp namespaces for the neon rule, the test merge panel and the countdown's shadow
   - the title and main actions join the menu entries in the page, so one housing holds all three
   - the housing round the title and menu, after Aphelion's lobby panel; the test merges below sit a little wider
   - the title sits centred over its neon rule
   - the spectrum rule under the title drifts, glows and plays its effects
+  - the round start countdown moved above the character preview
   - closes the housing
   - the crews line up with the menu text inside the housing
   - the round info gives way to the test merge panel; the shift details are in the window title
   - test merges under the menu, a little wider than its housing
+  - the round start countdown, centred over the character on the nameplate's shadow
 - [`Content.Client/Lobby/UI/LobbyGui.xaml.cs`](../../../Content.Client/Lobby/UI/LobbyGui.xaml.cs): the title's neon rule answers Join Round
 - [`Content.Client/Lobby/UI/Roles/TraitExpandCollapseButtons.cs`](../../../Content.Client/Lobby/UI/Roles/TraitExpandCollapseButtons.cs): hard-coded label moved to Fluent
 - [`Resources/Locale/en-US/_Common/consent.ftl`](../../../Resources/Locale/en-US/_Common/consent.ftl): title case

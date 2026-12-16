@@ -1,6 +1,6 @@
 <!-- WOLFGATE(RoundSetup): roundSetup namespace mounts the live player lobby browser -->
 <!-- WOLFGATE(LobbyShenanigans): shenanigans namespace for the layer the lobby fun plays on -->
-<!-- WOLFGATE(TitleScreen): titleScreen namespace for the neon rule and the test merge panel -->
+<!-- WOLFGATE(TitleScreen): titleScreen and wgcp namespaces for the neon rule, the test merge panel and the countdown's shadow -->
 <lobbyUi:LobbyGui
     xmlns="https://spacestation14.io"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -13,6 +13,7 @@
     xmlns:roundSetup="clr-namespace:Content.Client._WG.RoundSetup"
     xmlns:shenanigans="clr-namespace:Content.Client._WG.LobbyShenanigans"
     xmlns:titleScreen="clr-namespace:Content.Client._WG.TitleScreen"
+    xmlns:wgcp="clr-namespace:Content.Client._WG.CharacterPreview"
     xmlns:info="clr-namespace:Content.Client.Info"
     xmlns:widgets="clr-namespace:Content.Client.UserInterface.Systems.Chat.Widgets"
     xmlns:graphics="clr-namespace:Robust.Client.Graphics;assembly=Robust.Client">
@@ -174,7 +175,7 @@
                                         <RichTextLabel Name="ServerName" Access="Public" StyleClasses="LobbyTitle" HorizontalAlignment="Center" />
                                         <!-- WOLFGATE(TitleScreen): the spectrum rule under the title drifts, glows and plays its effects -->
                                         <titleScreen:WGNeonRule Name="TitleRule" Access="Public" StyleClasses="LobbyTitleRule" MinHeight="4" Margin="0 2 0 4" />
-                                        <Label Name="StartTime" Access="Public" StyleClasses="LobbyStatus" />
+                                        <!-- WOLFGATE(TitleScreen): the round start countdown moved above the character preview -->
                                     </BoxContainer>
                                     <Control MinHeight="20" />
                                     <BoxContainer Orientation="Vertical" SeparationOverride="6">
@@ -225,6 +226,10 @@
                         <!-- WOLFGATE(Symphony): the notice staff set from the SSymphony panel; hidden when there is none -->
                         <lobbyUi:SymphonyLobbyNotice Name="SymphonyNotice" />
                         <Control VerticalExpand="True" />
+                        <!-- WOLFGATE(TitleScreen): the round start countdown, centred over the character on the nameplate's shadow -->
+                        <wgcp:WGSoftShadow HorizontalAlignment="Center" SkipWhenBlank="True" Margin="0 0 0 10">
+                            <Label Name="StartTime" Access="Public" StyleClasses="LobbyStatus" HorizontalAlignment="Center" />
+                        </wgcp:WGSoftShadow>
                         <lobbyUi:LobbyCharacterPreviewPanel Name="CharacterPreview" Access="Public"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                         <Control VerticalExpand="True" />
