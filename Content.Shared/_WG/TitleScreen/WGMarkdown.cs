@@ -146,8 +146,8 @@ public static class WGMarkdown
         for (var index = 0; index < lines.Length; index++)
         {
             var line = lines[index];
-            // A blank line ends the paragraph, and any code span left open in it.
-            if (line.Trim().Length == 0)
+            // A line that ends the paragraph ends any code span left open in it.
+            if (EndsParagraph(line))
                 openSpan = 0;
 
             if (!inComment && openSpan == 0 && (fences.Step(line) || fences.Open))
@@ -357,6 +357,42 @@ public static class WGMarkdown
         return run;
     }
 
+    /// <summary>
+    /// Whether a line can't continue a paragraph: a blank line, or the start of a heading, fence, quote, list or rule.
+    /// Erring towards ending one only means a stray backtick stays literal.
+    /// </summary>
+    private static bool EndsParagraph(string line)
+    {
+        var trimmed = line.TrimStart();
+        if (trimmed.Length == 0)
+            return true;
+        if (line.Length - trimmed.Length > 3)
+            return false;
+
+        var first = trimmed[0];
+        var second = trimmed.Length > 1 ? trimmed[1] : ' ';
+        if (first == '#')
+        {
+            var hashes = 0;
+            while (hashes < trimmed.Length && trimmed[hashes] == '#')
+                hashes++;
+            return hashes <= 6 && (hashes == trimmed.Length || trimmed[hashes] == ' ');
+        }
+
+        if (trimmed.StartsWith("```") || trimmed.StartsWith("~~~") || first == '>')
+            return true;
+        if (first is '-' or '*' or '+' && second == ' ')
+            return true;
+        if (first is '-' or '*' or '_' && trimmed.Replace(" ", "").Trim(first).Length == 0 && trimmed.Replace(" ", "").Length >= 3)
+            return true;
+
+        var digits = 0;
+        while (digits < trimmed.Length && trimmed[digits] is >= '0' and <= '9')
+            digits++;
+        return digits is > 0 and < 10 && digits + 1 < trimmed.Length
+               && trimmed[digits] is '.' or ')' && trimmed[digits + 1] == ' ';
+    }
+
     /// <summary>A code span opening at <paramref name="at"/>, closed by a run of the same number of backticks; null when it isn't closed.</summary>
     private static (int ContentStart, int ContentEnd, int End)? CodeSpan(string text, int at)
     {
@@ -386,7 +422,7 @@ public static class WGMarkdown
     /// <summary>Whether a run of <paramref name="run"/> backticks appears before the paragraph ends, from line <paramref name="start"/>.</summary>
     private static bool ClosesLater(string[] lines, int start, int run)
     {
-        for (var i = start; i < lines.Length && lines[i].Trim().Length > 0; i++)
+        for (var i = start; i < lines.Length && !EndsParagraph(lines[i]); i++)
         {
             if (FindRun(lines[i], 0, run) >= 0)
                 return true;

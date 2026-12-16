@@ -160,6 +160,11 @@ public sealed class WGMarkdownTest
         // A lone backtick with no closer in its paragraph is just a backtick, and a comment after it still goes.
         Assert.That(WGMarkdown.ToMarkup("It's 5` long <!-- note -->\n\nNext `one`"), Does.Not.Contain("note"));
 
+        // A heading ends the paragraph, so a backtick left open before it can't pair with one after it.
+        var stray = "Intro `unclosed\n## How to test\n<!-- private template note -->\nRun `client`.";
+        Assert.That(WGMarkdown.ToMarkup(stray), Does.Not.Contain("private template note"));
+        Assert.That(WGMarkdown.Section(stray, "How to test"), Is.EqualTo("Run `client`."));
+
         // A real comment outside code still goes, across lines too.
         Assert.That(WGMarkdown.ToMarkup("Keep <!-- drop\nthis --> me"), Is.EqualTo("Keep\nme").Or.EqualTo("Keep \n me"));
     }
