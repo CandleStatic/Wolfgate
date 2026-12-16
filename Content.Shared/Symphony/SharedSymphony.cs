@@ -30,9 +30,10 @@ public static class SharedSymphony
     /// /symphony/logs: the server's own latest log lines, every level it logs at, for the panel's live server log (17 and
     /// 18 are kept for the character creator). Version 22 added /symphony/investigate/meta, the log types, impacts and
     /// categories by name, and /symphony/investigate/report, the log investigator's scripted reports for any round (20
-    /// and 21 are kept for other work).
+    /// and 21 are kept for other work). Version 23 added /symphony/lobby/neon: the lobby title rule's settings (drift,
+    /// glow, how often its random effects come, which effects may play), and setting one of its effects off for everyone.
     /// </summary>
-    public const int ModuleVersion = 22;
+    public const int ModuleVersion = 23;
 
     /// <summary>
     /// Key of the one-time Discord link URL in a whitelist refusal's structured properties.

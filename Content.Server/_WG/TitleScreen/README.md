@@ -17,10 +17,19 @@ The lobby's title screen and the game window's title.
   shows a line saying the description isn't included. The panel is hidden on a build without test merges. This
   replaces the lobby's round info box. The game mode and its description still show in the in-game status tab.
 - **Neon rule**: `WGNeonRule` draws the skin's title rule texture under the lobby title. Its colours drift along it
-  once every 30 seconds, it has a soft bloom, and it fades in from both ends, after Aphelion's neon title rail. It holds
-  still under Reduced Motion. The Futurist skin's rule is clear, so it draws nothing there.
-- **Menu shadows**: the title, the main actions and the menu entries sit on `WGSoftShadow`, the soft shadow from
-  `CharacterPreview` that sits behind the character's nameplate.
+  (once every 30 seconds by default), it has a soft bloom, and it fades in from both ends, after Aphelion's neon title
+  rail. On top of that it plays five effects (`WGNeonEffect`, timings in `WGNeonTimings`): a calibration sweep,
+  a tube stutter (also once as the lobby opens) and registration ticks at random; a signal pulse from under the
+  pointer when it comes onto the title block; and a charge when the player presses Join Round. Under Reduced Motion it
+  holds still and plays nothing. The Futurist skin's rule is clear, so it draws nothing there.
+- **Panel control**: `WGNeonRuleSystem` serves `/symphony/lobby/neon` for the SSymphony panel's Lobby card, behind the
+  admin API token like the other lobby endpoints. GET returns the settings and the effects with their names. POST
+  `{"trigger": "sweep|stutter|ticks|pulse|charge"}` plays one for every client now, enabled or not; POST
+  `{"settings": {"drift", "drift_seconds", "glow", "random_rate", "effects": {"<id>": bool}}}` changes only the fields
+  sent. Settings are clamped (drift 8 to 180 seconds, rate 0 to 4, where 0 stops the random effects), sent to every
+  client and kept in `/symphony/lobby/neon.json` over a restart. Added in Symphony module version 23.
+- **Menu housing**: the whole menu column sits in one near-opaque panel (`LobbyHousing`, the skin's window panel),
+  after Aphelion's lobby nav panel, so it reads over any background. The neon rule stays under the title inside it.
 
 Strings follow Title Case for buttons, menu entries, tabs, headers and option names. Tooltips and help text are
 sentences.
@@ -32,16 +41,19 @@ sentences.
 
 ### Server
 
+- [`Content.Server/_WG/TitleScreen/WGNeonRuleSystem.cs`](WGNeonRuleSystem.cs)
 - [`Content.Server/_WG/TitleScreen/WGTitleScreenSystem.cs`](WGTitleScreenSystem.cs)
 
 ### Shared
 
 - [`Content.Shared/_WG/TitleScreen/WGMarkdown.cs`](../../../Content.Shared/_WG/TitleScreen/WGMarkdown.cs)
+- [`Content.Shared/_WG/TitleScreen/WGNeonSettings.cs`](../../../Content.Shared/_WG/TitleScreen/WGNeonSettings.cs)
 - [`Content.Shared/_WG/TitleScreen/WGServerName.cs`](../../../Content.Shared/_WG/TitleScreen/WGServerName.cs)
 - [`Content.Shared/_WG/TitleScreen/WGTitleScreenEvents.cs`](../../../Content.Shared/_WG/TitleScreen/WGTitleScreenEvents.cs)
 
 ### Client
 
+- [`Content.Client/_WG/TitleScreen/LobbyGui.TitleScreen.cs`](../../../Content.Client/_WG/TitleScreen/LobbyGui.TitleScreen.cs)
 - [`Content.Client/_WG/TitleScreen/TitleWindowManager.Status.cs`](../../../Content.Client/_WG/TitleScreen/TitleWindowManager.Status.cs)
 - [`Content.Client/_WG/TitleScreen/WGChevron.cs`](../../../Content.Client/_WG/TitleScreen/WGChevron.cs)
 - [`Content.Client/_WG/TitleScreen/WGMarqueeLabel.cs`](../../../Content.Client/_WG/TitleScreen/WGMarqueeLabel.cs)
@@ -57,6 +69,7 @@ sentences.
 ### Unit tests
 
 - [`Content.Tests/_WG/TitleScreen/WGMarkdownTest.cs`](../../../Content.Tests/_WG/TitleScreen/WGMarkdownTest.cs)
+- [`Content.Tests/_WG/TitleScreen/WGNeonTimingsTest.cs`](../../../Content.Tests/_WG/TitleScreen/WGNeonTimingsTest.cs)
 - [`Content.Tests/_WG/TitleScreen/WGServerNameTest.cs`](../../../Content.Tests/_WG/TitleScreen/WGServerNameTest.cs)
 
 ### Localization
@@ -70,16 +83,12 @@ sentences.
   - hub tags left off the title
   - closes the tag cleanup
 - [`Content.Client/Lobby/UI/LobbyGui.xaml`](../../../Content.Client/Lobby/UI/LobbyGui.xaml)
-  - wgcp and titleScreen namespaces for the menu shadows, the neon rule and the test merge panel
-  - the column's left margin moves onto each block, so the shadows inside the page scroll aren't clipped
-  - soft shadow behind the title, as behind the nameplate
-  - the spectrum rule drifts slowly and glows
-  - closes the title shadow
-  - soft shadow behind the main actions
-  - closes the actions shadow; the 12 px gap moved into the page so the menu shadow has room
-  - soft shadow behind the menu entries, which take the widest entry's width
-  - closes the menu shadow; the crews take the column's left margin
+  - titleScreen namespace for the neon rule and the test merge panel
+  - the menu sits in one opaque housing, after Aphelion's lobby panel; the column's margin is its padding
+  - the spectrum rule under the title drifts, glows and plays its effects
   - the round info gives way to the test merge panel; the shift details are in the window title
   - test merges, as wide as the menu, under it
+  - closes the housing
+- [`Content.Client/Lobby/UI/LobbyGui.xaml.cs`](../../../Content.Client/Lobby/UI/LobbyGui.xaml.cs): the title's neon rule answers Join Round
 
 <!-- WOLFGATE-GENERATED END -->

@@ -89,6 +89,11 @@ public sealed class WGTitleScreenTest
             Assert.That(panel.GlobalPosition.X + panel.Width, Is.LessThanOrEqualTo(menu.GlobalPosition.X + menu.Width + 1),
                 "the panel is as wide as the menu column, no wider");
 
+            // The menu sits in its housing, and the neon rule stays under the title rather than on the housing's edge.
+            Assert.That(menu.Parent, Is.InstanceOf<PanelContainer>().And.Property("Name").EqualTo("LobbyHousing"));
+            Assert.That(screen.TitleRule.GlobalPosition.Y,
+                Is.GreaterThanOrEqualTo(screen.ServerName.GlobalPosition.Y + screen.ServerName.Height - 1));
+
             panel.Suppressed = true;
             Assert.That(panel.Visible, Is.False);
             panel.Suppressed = false;
@@ -96,6 +101,46 @@ public sealed class WGTitleScreenTest
             Assert.That(panel.Visible, Is.False);
         });
 
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>The panel's neon settings reach clients clamped to their ranges, and a forced effect reaches them too.</summary>
+    [Test]
+    public async Task NeonRuleFollowsThePanel()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true });
+        var server = pair.Server;
+        var client = pair.Client;
+        var played = new List<WGNeonEffect>();
+        Action<WGNeonEffect> listen = played.Add;
+
+        await client.WaitPost(() => client.System<WGTitleScreenSystem>().NeonTriggered += listen);
+        await server.WaitPost(() =>
+        {
+            var neon = server.System<Content.Server._WG.TitleScreen.WGNeonRuleSystem>();
+            neon.Apply(new WGNeonSettings
+            {
+                DriftSeconds = 1000f,
+                RandomRate = -2f,
+                Enabled = new HashSet<WGNeonEffect> { WGNeonEffect.Sweep },
+            });
+            neon.Trigger(WGNeonEffect.Ticks);
+        });
+        await pair.RunTicksSync(10);
+
+        await client.WaitAssertion(() =>
+        {
+            var settings = client.System<WGTitleScreenSystem>().NeonSettings;
+            Assert.That(settings.DriftSeconds, Is.EqualTo(WGNeonTimings.MaxDriftSeconds));
+            Assert.That(settings.RandomRate, Is.Zero);
+            Assert.That(settings.Enabled, Is.EquivalentTo(new[] { WGNeonEffect.Sweep }));
+            Assert.That(played, Is.EqualTo(new[] { WGNeonEffect.Ticks }));
+        });
+
+        // Back to the defaults, so the next test on this pair sees them.
+        await client.WaitPost(() => client.System<WGTitleScreenSystem>().NeonTriggered -= listen);
+        await server.WaitPost(() => server.System<Content.Server._WG.TitleScreen.WGNeonRuleSystem>().Apply(new WGNeonSettings()));
+        await pair.RunTicksSync(5);
         await pair.CleanReturnAsync();
     }
 

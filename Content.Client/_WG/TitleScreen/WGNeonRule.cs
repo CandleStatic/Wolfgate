@@ -1,34 +1,53 @@
+using Content.Shared._WG.TitleScreen;
 using Content.Shared.CCVar;
 using Robust.Client.Graphics;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
+using Robust.Client.UserInterface.CustomControls;
 using Robust.Shared.Configuration;
+using Robust.Shared.Random;
 using Robust.Shared.Timing;
 
 namespace Content.Client._WG.TitleScreen;
 
 /// <summary>
 /// The spectrum rule under the lobby title, drawn from the skin's rule texture: its colours drift slowly along the tube,
-/// a soft bloom sits around it, and it fades in from both ends, after Aphelion's neon rail. It holds still under
-/// reduced motion, and a skin whose rule is clear draws nothing.
+/// a soft bloom sits around it, and it fades in from both ends, after Aphelion's neon rail. On top of that it plays the
+/// effects in <see cref="WGNeonEffect"/>: three come at random, a pulse answers the pointer coming onto the title, and
+/// a charge answers Join Round. The SSymphony panel sets how it behaves and can set any effect off. It holds still,
+/// and plays nothing, under reduced motion. A skin whose rule is clear draws nothing.
 /// </summary>
 public sealed class WGNeonRule : PanelContainer
 {
     [Dependency] private IConfigurationManager _cfg = default!;
-
-    /// <summary>Seconds for the colours to travel the whole rule once.</summary>
-    public float CycleSeconds { get; set; } = 30f;
+    [Dependency] private IEntitySystemManager _systems = default!;
+    [Dependency] private IRobustRandom _random = default!;
 
     /// <summary>Share of the width over which each end fades in.</summary>
-    public float EndFade { get; set; } = 0.08f;
+    private const float EndFade = 0.08f;
+
+    /// <summary>Vertical slices the rule is drawn in, so the end fades, highlights and the wrap stay smooth.</summary>
+    private const int Slices = 64;
+
+    /// <summary>The drift runs this many times faster at the height of a charge.</summary>
+    private const float ChargeSpeedUp = 11f;
 
     /// <summary>Bloom layers: how far each reaches past the tube, in UI units, and how strongly it shows.</summary>
     private static readonly (float Reach, float Alpha)[] Bloom = { (2f, 0.28f), (5f, 0.12f), (9f, 0.05f) };
 
-    /// <summary>Vertical slices the rule is drawn in, so the end fades and the wrap stay smooth.</summary>
-    private const int Slices = 64;
+    private static readonly Color Highlight = Color.FromHex("#fff6e2");
+    private static readonly WGNeonSettings Defaults = new();
 
+    private WGTitleScreenSystem? _system;
     private float _phase;
+    private float _pulseAt = 0.5f;
+    private bool _pointerOver;
+
+    /// <summary>Effects playing now, with the seconds each has run.</summary>
+    private readonly Dictionary<WGNeonEffect, float> _playing = new();
+
+    /// <summary>Seconds until each random effect next plays.</summary>
+    private readonly Dictionary<WGNeonEffect, float> _waits = new();
 
     public WGNeonRule()
     {
@@ -36,12 +55,136 @@ public sealed class WGNeonRule : PanelContainer
         MouseFilter = MouseFilterMode.Ignore;
     }
 
+    private WGNeonSettings Settings => _system?.NeonSettings ?? Defaults;
+
+    private bool ReducedMotion => _cfg.GetCVar(CCVars.ReducedMotion);
+
+    /// <summary>Plays an effect now, enabled or not, unless the player has reduced motion on.</summary>
+    public void Play(WGNeonEffect effect)
+    {
+        if (!ReducedMotion)
+            _playing[effect] = 0f;
+    }
+
+    /// <summary>Plays an effect now if the panel has it enabled.</summary>
+    public void PlayIfEnabled(WGNeonEffect effect)
+    {
+        if (Settings.Enabled.Contains(effect))
+            Play(effect);
+    }
+
+    protected override void EnteredTree()
+    {
+        base.EnteredTree();
+        _system = _systems.GetEntitySystem<WGTitleScreenSystem>();
+        _system.NeonTriggered += Play;
+        _waits.Clear();
+        // The tube catches as the lobby opens.
+        PlayIfEnabled(WGNeonEffect.Stutter);
+    }
+
+    protected override void ExitedTree()
+    {
+        base.ExitedTree();
+        if (_system != null)
+            _system.NeonTriggered -= Play;
+        _playing.Clear();
+    }
+
     protected override void FrameUpdate(FrameEventArgs args)
     {
         base.FrameUpdate(args);
-        if (_cfg.GetCVar(CCVars.ReducedMotion) || CycleSeconds <= 0)
+        if (!VisibleInTree)
             return;
-        _phase = (_phase + args.DeltaSeconds / CycleSeconds) % 1f;
+
+        var settings = Settings;
+        var dt = args.DeltaSeconds;
+        var reduced = ReducedMotion;
+
+        if (settings.Drift && !reduced && settings.DriftSeconds > 0)
+        {
+            var speed = 1f + ChargeSpeedUp * WGNeonTimings.ChargeStrength(Progress(WGNeonEffect.Charge));
+            _phase = (_phase + dt * speed / settings.DriftSeconds) % 1f;
+        }
+
+        foreach (var effect in WGNeonTimings.All)
+        {
+            if (!_playing.TryGetValue(effect, out var ran))
+                continue;
+            ran += dt;
+            if (ran >= WGNeonTimings.Duration(effect))
+                _playing.Remove(effect);
+            else
+                _playing[effect] = ran;
+        }
+
+        if (reduced)
+        {
+            _playing.Clear();
+            return;
+        }
+
+        foreach (var effect in WGNeonTimings.All)
+        {
+            if (!settings.Enabled.Contains(effect)
+                || WGNeonTimings.NextWait(effect, settings.RandomRate, _random.NextFloat()) is not { } wait)
+            {
+                _waits.Remove(effect);
+                continue;
+            }
+
+            if (!_waits.TryGetValue(effect, out var left))
+            {
+                _waits[effect] = wait;
+                continue;
+            }
+
+            left -= dt;
+            if (left > 0)
+            {
+                _waits[effect] = left;
+                continue;
+            }
+
+            Play(effect);
+            _waits[effect] = wait;
+        }
+
+        WatchPointer();
+    }
+
+    /// <summary>A pulse from under the pointer when it comes onto the title block, unless a window is in the way.</summary>
+    private void WatchPointer()
+    {
+        if (Parent is not { } area || Width <= 0)
+            return;
+
+        var mouse = UserInterfaceManager.MousePositionScaled.Position;
+        var over = UIBox2.FromDimensions(area.GlobalPosition, area.Size).Contains(mouse) && !UnderWindow();
+        if (over && !_pointerOver)
+        {
+            _pulseAt = Math.Clamp((mouse.X - GlobalPosition.X) / Width, 0f, 1f);
+            PlayIfEnabled(WGNeonEffect.Pulse);
+        }
+
+        _pointerOver = over;
+    }
+
+    private bool UnderWindow()
+    {
+        for (var control = UserInterfaceManager.CurrentlyHovered; control != null; control = control.Parent)
+        {
+            if (control is BaseWindow)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>How far through an effect is, from 0 to 1, or -1 when it isn't playing.</summary>
+    private float Progress(WGNeonEffect effect)
+    {
+        return _playing.TryGetValue(effect, out var ran) ? ran / WGNeonTimings.Duration(effect) : -1f;
     }
 
     protected override void Draw(DrawingHandleScreen handle)
@@ -52,14 +195,35 @@ public sealed class WGNeonRule : PanelContainer
             return;
         }
 
+        var settings = Settings;
         var box = PixelSizeBox;
-        foreach (var (reach, alpha) in Bloom)
+        var stutter = Progress(WGNeonEffect.Stutter);
+        var brightness = stutter >= 0 ? WGNeonTimings.StutterBrightness(stutter) : 1f;
+        var charge = WGNeonTimings.ChargeStrength(Progress(WGNeonEffect.Charge));
+
+        if (settings.Glow)
         {
-            var grow = reach * UIScale;
-            DrawTube(handle, texture, new UIBox2(box.Left, box.Top - grow, box.Right, box.Bottom + grow), alpha);
+            foreach (var (reach, alpha) in Bloom)
+            {
+                var grow = reach * UIScale;
+                DrawTube(handle, texture, new UIBox2(box.Left, box.Top - grow, box.Right, box.Bottom + grow),
+                    MathF.Min(1f, alpha * brightness * (1f + 1.5f * charge)));
+            }
         }
 
-        DrawTube(handle, texture, box, 1f);
+        DrawTube(handle, texture, box, brightness);
+
+        var sweep = Progress(WGNeonEffect.Sweep);
+        if (sweep >= 0)
+            DrawSweep(handle, box, WGNeonTimings.SweepCentre(sweep), brightness);
+
+        var pulse = Progress(WGNeonEffect.Pulse);
+        if (pulse >= 0)
+            DrawPulse(handle, box, pulse, brightness);
+
+        var ticks = Progress(WGNeonEffect.Ticks);
+        if (ticks >= 0)
+            DrawTicks(handle, box, WGNeonTimings.TicksStrength(ticks) * brightness);
     }
 
     /// <summary>The texture's colours across <paramref name="rect"/>, shifted by the phase and faded at both ends.</summary>
@@ -97,10 +261,65 @@ public sealed class WGNeonRule : PanelContainer
         }
     }
 
-    private float Fade(float x)
+    /// <summary>A cream highlight centred at <paramref name="centre"/>, a share of the width.</summary>
+    private void DrawSweep(DrawingHandleScreen handle, UIBox2 box, float centre, float brightness)
     {
-        if (EndFade <= 0)
-            return 1f;
+        const float halfWidth = 0.08f;
+        DrawGlint(handle, box, x =>
+        {
+            var d = MathF.Abs(x - centre) / halfWidth;
+            return d >= 1f ? 0f : (1f - d) * (1f - d) * 0.9f * brightness;
+        });
+    }
+
+    /// <summary>Two bright fronts running out both ways from where the pointer came on.</summary>
+    private void DrawPulse(DrawingHandleScreen handle, UIBox2 box, float t, float brightness)
+    {
+        const float halfWidth = 0.05f;
+        var reach = MathF.Max(_pulseAt, 1f - _pulseAt) * t;
+        var strength = (1f - t) * 0.9f * brightness;
+        DrawGlint(handle, box, x =>
+        {
+            var d = MathF.Min(MathF.Abs(x - (_pulseAt - reach)), MathF.Abs(x - (_pulseAt + reach))) / halfWidth;
+            return d >= 1f ? 0f : (1f - d) * strength;
+        });
+    }
+
+    /// <summary>A highlight over the tube, its strength at each point along it given by <paramref name="strength"/>.</summary>
+    private void DrawGlint(DrawingHandleScreen handle, UIBox2 box, Func<float, float> strength)
+    {
+        var spill = 2f * UIScale;
+        for (var i = 0; i < Slices; i++)
+        {
+            var from = (float) i / Slices;
+            var to = (float) (i + 1) / Slices;
+            var alpha = strength((from + to) / 2f) * Fade((from + to) / 2f);
+            if (alpha <= 0.001f)
+                continue;
+            handle.DrawRect(new UIBox2(box.Left + box.Width * from, box.Top - spill, box.Left + box.Width * to, box.Bottom + spill),
+                Highlight.WithAlpha(alpha));
+        }
+    }
+
+    /// <summary>Fine registration ticks above and below the tube, clear of both ends.</summary>
+    private void DrawTicks(DrawingHandleScreen handle, UIBox2 box, float strength)
+    {
+        if (strength <= 0.001f)
+            return;
+        var step = 22f * UIScale;
+        var width = MathF.Max(1f, UIScale);
+        var gap = 2f * UIScale;
+        var length = 5f * UIScale;
+        var colour = Highlight.WithAlpha(0.8f * strength);
+        for (var x = box.Left + box.Width * EndFade; x <= box.Right - box.Width * EndFade; x += step)
+        {
+            handle.DrawRect(new UIBox2(x, box.Top - gap - length, x + width, box.Top - gap), colour);
+            handle.DrawRect(new UIBox2(x, box.Bottom + gap, x + width, box.Bottom + gap + length), colour);
+        }
+    }
+
+    private static float Fade(float x)
+    {
         return Math.Clamp(MathF.Min(x, 1f - x) / EndFade, 0f, 1f);
     }
 }

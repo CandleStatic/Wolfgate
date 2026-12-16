@@ -25,6 +25,7 @@ public sealed partial class StyleWolfgate
     public const string StyleClassLobbyBarText = "LobbyBarText";
     public const string StyleClassLobbyScanlines = "LobbyScanlines";
     public const string StyleClassLobbyTitleRule = "LobbyTitleRule";
+    public const string StyleClassLobbyHousing = "LobbyHousing";
 
     /// <summary>Rules for the game-menu lobby: title block, menu entries, link row, hero frame, chat dock and info strip.</summary>
     private StyleRule[] LobbyRules()
@@ -48,6 +49,11 @@ public sealed partial class StyleWolfgate
 
         var chatPanel = Box("window_panel.png", 9);
         chatPanel.Modulate = Color.White.WithAlpha(0.72f);
+        // The menu's housing: the skin's own panel, near opaque so the menu reads over any background (TitleScreen).
+        var housing = Box("window_panel.png", 9);
+        housing.Modulate = Color.White.WithAlpha(0.95f);
+        housing.SetContentMarginOverride(StyleBox.Margin.Horizontal, 16);
+        housing.SetContentMarginOverride(StyleBox.Margin.Vertical, 14);
         var heroPanel = Box("window_panel.png", 9);
         heroPanel.Modulate = Color.White.WithAlpha(0.65f);
         var bar = new StyleBoxFlat
@@ -108,6 +114,8 @@ public sealed partial class StyleWolfgate
 
             Element<PanelContainer>().Class(StyleClassLobbyChatPanel)
                 .Prop(PanelContainer.StylePropertyPanel, chatPanel),
+            Element<PanelContainer>().Class(StyleClassLobbyHousing)
+                .Prop(PanelContainer.StylePropertyPanel, housing),
             Element<PanelContainer>().Class(StyleClassLobbyHero)
                 .Prop(PanelContainer.StylePropertyPanel, heroPanel),
             Element<Label>().Class(StyleClassLobbyHeroName)

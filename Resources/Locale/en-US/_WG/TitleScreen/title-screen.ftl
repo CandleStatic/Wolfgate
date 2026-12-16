@@ -24,3 +24,16 @@ wg-title-screen-test-merge-description-tooltip = Read pull request #{ $number }'
 wg-title-screen-test-merge-open = Open on GitHub
 wg-title-screen-test-merge-no-description = This build doesn't include the pull request's description.
 wg-title-screen-test-merge-no-test-notes = The description has no testing notes.
+
+## The neon rule's effects, as the SSymphony panel lists them.
+
+wg-title-screen-neon-sweep = Calibration Sweep
+wg-title-screen-neon-sweep-description = A cream highlight runs the length of the rule once. Comes at random, every 45 to 90 seconds.
+wg-title-screen-neon-stutter = Tube Stutter
+wg-title-screen-neon-stutter-description = The rule dips twice and settles, like neon catching. Comes at random every few minutes, and once as the lobby opens.
+wg-title-screen-neon-ticks = Registration Ticks
+wg-title-screen-neon-ticks-description = Fine ticks fade in above and below the rule, hold and fade out. Comes at random every few minutes.
+wg-title-screen-neon-pulse = Signal Pulse
+wg-title-screen-neon-pulse-description = A pulse runs out both ways from under the pointer when it comes onto the title.
+wg-title-screen-neon-charge = Ready Charge
+wg-title-screen-neon-charge-description = The colours race and the glow brightens when a player presses Join Round, then ease back.

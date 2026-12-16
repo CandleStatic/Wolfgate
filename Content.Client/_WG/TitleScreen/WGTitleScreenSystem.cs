@@ -23,6 +23,12 @@ public sealed class WGTitleScreenSystem : EntitySystem
     /// <summary>Raised when the test merge list arrives.</summary>
     public event Action? TestMergesChanged;
 
+    /// <summary>How the lobby title's neon rule behaves, as the server last said.</summary>
+    public WGNeonSettings NeonSettings { get; private set; } = new();
+
+    /// <summary>Raised when the panel sets an effect off for everyone.</summary>
+    public event Action<WGNeonEffect>? NeonTriggered;
+
     /// <summary>What the title was last built from, so it is only rebuilt when that changes.</summary>
     private (WGServerStatusEvent? Status, bool Started, long Minutes)? _shownFor;
 
@@ -31,6 +37,8 @@ public sealed class WGTitleScreenSystem : EntitySystem
         base.Initialize();
         SubscribeNetworkEvent<WGServerStatusEvent>(ev => Status = ev);
         SubscribeNetworkEvent<WGTestMergesEvent>(ev => SetTestMerges(ev.Merges));
+        SubscribeNetworkEvent<WGNeonSettingsEvent>(ev => NeonSettings = ev.Settings);
+        SubscribeNetworkEvent<WGNeonTriggerEvent>(ev => NeonTriggered?.Invoke(ev.Effect));
     }
 
     /// <summary>Replaces the test merge list and tells the lobby panel.</summary>
