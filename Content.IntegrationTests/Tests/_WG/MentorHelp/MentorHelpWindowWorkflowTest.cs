@@ -207,12 +207,48 @@ public sealed class MentorHelpWindowWorkflowTest
         });
         await client.WaitPost(() => Click(ButtonNamed(window, loc.GetString("wg-mhelp-ask-another"))));
         await pair.RunTicksSync(3);
+        await Step(pair, window, "Mentor: asking something else after a closed question", () =>
+        {
+            Check(ComposerWithPlaceholder(window, loc.GetString("wg-mhelp-question-placeholder"), required: false) != null,
+                "the new-question form shows");
+            Check(!LabelsWithText(window, "pick a port").Any(), "the last question's chat is hidden");
+            Check(!Find<Label>(window).Any(l => l.VisibleInTree && l.Text == loc.GetString("wg-mhelp-section-your-question")),
+                "the last question's side column is hidden");
+            Check(ButtonNamed(window, loc.GetString("wg-mhelp-rate-up"), required: false) == null, "the last question's rating is hidden");
+            Check(ButtonNamed(window, loc.GetString("wg-mhelp-ask-back"), required: false) != null, "Back leads to the last question");
+            Check(ButtonNamed(window, loc.GetString("wg-mhelp-send"), required: false) != null, "Ask is offered");
+        });
+
+        // Back shows the last question again; Ask Something Else hides it once more.
+        await client.WaitPost(() => Click(ButtonNamed(window, loc.GetString("wg-mhelp-ask-back"))));
+        await pair.RunTicksSync(3);
+        await client.WaitAssertion(() =>
+        {
+            Check(LabelsWithText(window, "pick a port").Any(), "Back shows the last question's chat again");
+            Check(ComposerWithPlaceholder(window, loc.GetString("wg-mhelp-question-placeholder"), required: false) == null,
+                "Back hides the new-question form");
+        });
+        await client.WaitPost(() => Click(ButtonNamed(window, loc.GetString("wg-mhelp-ask-another"))));
+        await pair.RunTicksSync(3);
         await client.WaitPost(() =>
         {
             ComposerWithPlaceholder(window, loc.GetString("wg-mhelp-question-placeholder"))!.Text = "How do refits work?";
             Click(ButtonNamed(window, loc.GetString("wg-mhelp-send")));
         });
         await pair.RunTicksSync(10);
+        await server.WaitAssertion(() =>
+        {
+            var asked = help.GetOpenTicket(me.UserId);
+            Assert.That(asked, Is.Not.Null, "Ask after Ask Something Else didn't open a ticket.");
+            Assert.That(asked!.Id, Is.Not.EqualTo(ticket.Id));
+        });
+        await Step(pair, window, "Mentor: their new question", () =>
+        {
+            Check(LabelsWithText(window, "How do refits work?").Any(), "the new question shows as its chat");
+            Check(!LabelsWithText(window, "pick a port").Any(), "nothing of the last question is left");
+            Check(ComposerWithPlaceholder(window, loc.GetString("wg-mhelp-reply-placeholder"), required: false) != null,
+                "the asker can reply to the new question");
+        });
         await client.WaitPost(() =>
         {
             SelectTab(window, loc.GetString("wg-mhelp-queue-title"));
@@ -326,10 +362,26 @@ public sealed class MentorHelpWindowWorkflowTest
             _problems.Add(text);
     }
 
-    /// <summary>Visible controls that stick out of the window, and buttons too narrow for their text.</summary>
+    /// <summary>Visible controls that stick out of the window, buttons too narrow for their text, and buttons drawn over each other.</summary>
     private static IEnumerable<string> Layout(MentorHelpWindow window)
     {
         var bounds = UIBox2.FromDimensions(window.GlobalPosition, window.Size);
+
+        // A column laid over the page covers its buttons, as the asker's side column once covered Ask.
+        var buttons = Find<Button>(window).Where(b => b.VisibleInTree && b.Width > 0).ToList();
+        for (var i = 0; i < buttons.Count; i++)
+        {
+            for (var j = i + 1; j < buttons.Count; j++)
+            {
+                var a = UIBox2.FromDimensions(buttons[i].GlobalPosition, buttons[i].Size);
+                var b = UIBox2.FromDimensions(buttons[j].GlobalPosition, buttons[j].Size);
+                var overlapX = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
+                var overlapY = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
+                if (overlapX > 1 && overlapY > 1)
+                    yield return $"{Describe(buttons[i])} and {Describe(buttons[j])} are drawn over each other";
+            }
+        }
+
         foreach (var control in Find<Control>(window).Where(c => c.VisibleInTree && c.Width > 0))
         {
             // Inside a scroll area, being past the bottom is scrolling, not overflow; past the sides still is.

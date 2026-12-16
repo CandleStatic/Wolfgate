@@ -95,6 +95,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     // The asker's tab: the form, then their question as a chat with its actions on the right.
     private readonly BoxContainer _form = Column();
     private readonly Button _newQuestion = new();
+    private readonly Button _askBack = new();
     private bool _askAnother;
     private readonly WGShipAdminDropdown _topic = new() { HorizontalExpand = true };
     private readonly CheckBox _secret = new();
@@ -213,7 +214,8 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _ownSide = SideColumn(_ownColumn);
         _side = SideColumn(_sideColumn);
 
-        // A long canned title, username or animal name mustn't widen its column past what the split gives it.
+        // A long canned title, username, animal or topic name mustn't widen its column past what the split gives it.
+        ClipPicked(_topic);
         ClipPicked(_cannedPick);
         ClipPicked(_handTo);
         ClipPicked(_critterPick);
@@ -363,6 +365,16 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _noneOnDuty.AddChild(none);
         _noneOnDuty.AddChild(Button("wg-mhelp-ask-staff", () => AskStaffPressed?.Invoke()));
         _form.AddChild(_noneOnDuty);
+
+        // While asking something else, the way back to the last question's rating and Reopen.
+        _askBack.Text = Loc.GetString("wg-mhelp-ask-back");
+        _askBack.HorizontalAlignment = HAlignment.Left;
+        _askBack.OnPressed += _ =>
+        {
+            _askAnother = false;
+            UpdateOwn();
+        };
+        _form.AddChild(_askBack);
         main.AddChild(_form);
 
         _newQuestion.Text = Loc.GetString("wg-mhelp-ask-another");
@@ -425,11 +437,14 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
         _ownColumn.AddChild(BuildVisitBox());
 
-        var page = Row();
-        page.Margin = new Thickness(4);
-        page.VerticalExpand = true;
-        page.AddChild(main);
-        page.AddChild(_ownSide);
+        // The side column keeps its width and the page takes the rest, as on the queue. In a plain row the intro's
+        // wrapping text asks for the whole width and pushes the side column over the form and off the window.
+        var page = new MentorColumns(new Control { Visible = false }, main, _ownSide)
+        {
+            Margin = new Thickness(4),
+            HorizontalExpand = true,
+            VerticalExpand = true,
+        };
         return Dark(page);
     }
 
@@ -646,11 +661,14 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         if (own == null || open)
             _askAnother = false;
 
+        // Asking something else shows the form alone: the last question's chat and column come back with Back, and give
+        // way to the new question once it is sent.
         _form.Visible = own == null || !open && _askAnother;
         _newQuestion.Visible = own != null && !open && !_askAnother;
+        _askBack.Visible = own != null && _askAnother;
         _noneOnDuty.Visible = _state.MentorsOnDuty == 0;
-        _ownBox.Visible = own != null;
-        _ownSide.Visible = own != null;
+        _ownBox.Visible = own != null && !_askAnother;
+        _ownSide.Visible = own != null && !_askAnother;
         if (own == null)
         {
             _ownChat.Clear();

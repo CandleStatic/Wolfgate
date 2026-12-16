@@ -196,3 +196,6 @@ wg-mhelp-escalate-tooltip = Pass this question to Staff as a gameplay ahelp.
 wg-mhelp-escalate-warning = Staff get it as a gameplay ahelp with the whole conversation, and it closes here.
 wg-mhelp-canned-delete-warning = The canned answer is deleted and can't be brought back.
 wg-mhelp-composer-hint = Enter sends. Shift+Enter starts a new line.
+
+# DRAFT: from the test server fixes, not on the strings page.
+wg-mhelp-ask-back = Back to My Last Question
