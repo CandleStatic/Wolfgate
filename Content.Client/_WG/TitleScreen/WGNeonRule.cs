@@ -106,7 +106,8 @@ public sealed class WGNeonRule : PanelContainer
         if (settings.Drift && !reduced && settings.DriftSeconds > 0)
         {
             var speed = 1f + ChargeSpeedUp * WGNeonTimings.ChargeStrength(Progress(WGNeonEffect.Charge));
-            _phase = (_phase + dt * speed / settings.DriftSeconds) % 1f;
+            // The colours run forward along the texture and back along its mirror, so the loop has no seam.
+            _phase = (_phase + dt * speed / settings.DriftSeconds) % 2f;
         }
 
         foreach (var effect in WGNeonTimings.All)
@@ -230,10 +231,12 @@ public sealed class WGNeonRule : PanelContainer
     }
 
     /// <summary>The texture's colours across <paramref name="rect"/>, shifted by the phase and faded at both ends.</summary>
+    /// <remarks>
+    /// The drift runs over two lengths of the texture: forward, then mirrored, so the colours turn back the way they came
+    /// instead of jumping from the last colour to the first.
+    /// </remarks>
     private void DrawTube(DrawingHandleScreen handle, Texture texture, UIBox2 rect, float alpha)
     {
-        var texWidth = (float) texture.Width;
-        var texHeight = (float) texture.Height;
         for (var i = 0; i < Slices; i++)
         {
             var from = (float) i / Slices;
@@ -244,24 +247,39 @@ public sealed class WGNeonRule : PanelContainer
 
             var left = rect.Left + rect.Width * from;
             var right = rect.Left + rect.Width * to;
-            var u0 = (from + _phase) % 1f;
-            var u1 = u0 + (to - from);
             var modulate = Color.White.WithAlpha(shown);
+            var start = (from + _phase) % 2f;
+            var end = start + (to - from);
+            var at = start;
+            var x = left;
 
-            if (u1 <= 1f)
+            // A slice can cross the turn at 1 or the wrap at 2: draw each part on its own.
+            while (end - at > 0.00001f)
             {
-                handle.DrawTextureRectRegion(texture, new UIBox2(left, rect.Top, right, rect.Bottom),
-                    new UIBox2(u0 * texWidth, 0, u1 * texWidth, texHeight), modulate);
-                continue;
+                var stop = MathF.Min(end, at < 1f ? 1f : 2f);
+                var xStop = left + (right - left) * ((stop - start) / (end - start));
+                DrawSpan(handle, texture, new UIBox2(x, rect.Top, xStop, rect.Bottom), at % 2f, stop - (at >= 2f ? 2f : 0f), modulate);
+                x = xStop;
+                at = stop;
+                if (at >= 2f)
+                {
+                    at -= 2f;
+                    end -= 2f;
+                    start -= 2f;
+                }
             }
-
-            // The slice crosses the texture's end: draw the tail, then wrap to the start.
-            var split = left + (right - left) * ((1f - u0) / (u1 - u0));
-            handle.DrawTextureRectRegion(texture, new UIBox2(left, rect.Top, split, rect.Bottom),
-                new UIBox2(u0 * texWidth, 0, texWidth, texHeight), modulate);
-            handle.DrawTextureRectRegion(texture, new UIBox2(split, rect.Top, right, rect.Bottom),
-                new UIBox2(0, 0, (u1 - 1f) * texWidth, texHeight), modulate);
         }
+    }
+
+    /// <summary>Draws the texture between positions <paramref name="from"/> and <paramref name="to"/>; past 1 it reads mirrored.</summary>
+    private static void DrawSpan(DrawingHandleScreen handle, Texture texture, UIBox2 rect, float from, float to, Color modulate)
+    {
+        var width = (float) texture.Width;
+        var height = (float) texture.Height;
+        var region = from < 1f
+            ? new UIBox2(from * width, 0, to * width, height)
+            : new UIBox2((2f - to) * width, 0, (2f - from) * width, height);
+        handle.DrawTextureRectRegion(texture, rect, region, modulate);
     }
 
     /// <summary>A cream highlight centred at <paramref name="centre"/>, a share of the width.</summary>

@@ -22,6 +22,8 @@ wg-title-screen-test-merge-author = by { $author }
 wg-title-screen-test-merge-description = Description
 wg-title-screen-test-merge-description-tooltip = Read pull request #{ $number }'s description.
 wg-title-screen-test-merge-open = Open on GitHub
+wg-title-screen-test-merge-open-pr = Open PR
+wg-title-screen-test-merge-open-pr-tooltip = Open pull request #{ $number } on GitHub.
 wg-title-screen-test-merge-no-description = This build doesn't include the pull request's description.
 wg-title-screen-test-merge-no-test-notes = The description has no testing notes.
 

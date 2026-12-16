@@ -103,14 +103,13 @@ public sealed class WGTestMergePanel : PanelContainer
 
     private Control Row(WGTestMergeEntry pr)
     {
-        var numbered = Loc.GetString("wg-title-screen-test-merge-title", ("number", pr.Number), ("title", pr.Title));
         var chevron = new WGChevron { Color = Accent, VerticalAlignment = VAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
-        // Folded, the title is cut to the row and scrolls on hover; open, it wraps in full. The number is in the tooltip.
-        var title = new WGMarqueeLabel { Text = pr.Title, ToolTip = numbered };
-        var fullTitle = new RichTextLabel { HorizontalExpand = true, Visible = false, ToolTip = numbered };
+        // Folded, the title is cut to the row and scrolls on hover; open, it wraps in full.
+        var title = new WGMarqueeLabel { Text = pr.Title };
+        var fullTitle = new RichTextLabel { HorizontalExpand = true, Visible = false };
         fullTitle.SetMessage(FormattedMessage.FromUnformatted(pr.Title));
 
-        // The whole line folds the row open; the Description button opens the full text instead.
+        // The whole line folds the row open.
         var fold = new ContainerButton { HorizontalExpand = true, ToggleMode = true };
         var line = new BoxContainer { Orientation = BoxContainer.LayoutOrientation.Horizontal, SeparationOverride = 6 };
         line.AddChild(chevron);
@@ -118,21 +117,36 @@ public sealed class WGTestMergePanel : PanelContainer
         line.AddChild(fullTitle);
         fold.AddChild(line);
 
+        var header = new BoxContainer { Orientation = BoxContainer.LayoutOrientation.Horizontal, SeparationOverride = 6 };
+        header.AddChild(fold);
+
+        // Folded, the row offers its pull request on GitHub; open, its description in the game instead.
+        Button? openPr = null;
+        if (pr.Url.StartsWith(WGTestMergeWindow.LinkPrefix, StringComparison.Ordinal))
+        {
+            openPr = new Button
+            {
+                Text = Loc.GetString("wg-title-screen-test-merge-open-pr"),
+                ToolTip = Loc.GetString("wg-title-screen-test-merge-open-pr-tooltip", ("number", pr.Number)),
+                StyleClasses = { "ButtonSmall" },
+                VerticalAlignment = VAlignment.Top,
+            };
+            var url = pr.Url;
+            openPr.OnPressed += _ => IoCManager.Resolve<IUriOpener>().OpenUri(url);
+            header.AddChild(openPr);
+        }
+
+        var notes = new RichTextLabel { HorizontalExpand = true };
+        notes.SetMessage(FormattedMessage.FromMarkupPermissive(Notes(pr)), tagsAllowed: null);
         var description = new Button
         {
             Text = Loc.GetString("wg-title-screen-test-merge-description"),
             ToolTip = Loc.GetString("wg-title-screen-test-merge-description-tooltip", ("number", pr.Number)),
             StyleClasses = { "ButtonSmall" },
-            VerticalAlignment = VAlignment.Top,
+            HorizontalAlignment = HAlignment.Right,
         };
         description.OnPressed += _ => OpenWindow(pr);
 
-        var header = new BoxContainer { Orientation = BoxContainer.LayoutOrientation.Horizontal, SeparationOverride = 6 };
-        header.AddChild(fold);
-        header.AddChild(description);
-
-        var notes = new RichTextLabel { HorizontalExpand = true };
-        notes.SetMessage(FormattedMessage.FromMarkupPermissive(Notes(pr)), tagsAllowed: null);
         var details = new BoxContainer
         {
             Orientation = BoxContainer.LayoutOrientation.Vertical,
@@ -141,6 +155,7 @@ public sealed class WGTestMergePanel : PanelContainer
             Margin = new Thickness(20, 2, 0, 6),
         };
         details.AddChild(notes);
+        details.AddChild(description);
 
         fold.OnToggled += args =>
         {
@@ -148,10 +163,8 @@ public sealed class WGTestMergePanel : PanelContainer
             title.Visible = !args.Pressed;
             fullTitle.Visible = args.Pressed;
             details.Visible = args.Pressed;
-            // Open, the title takes the whole line and the button sits under the notes instead.
-            description.Orphan();
-            description.HorizontalAlignment = args.Pressed ? HAlignment.Right : HAlignment.Stretch;
-            (args.Pressed ? details : header).AddChild(description);
+            if (openPr != null)
+                openPr.Visible = !args.Pressed;
         };
 
         var row = new BoxContainer { Orientation = BoxContainer.LayoutOrientation.Vertical };

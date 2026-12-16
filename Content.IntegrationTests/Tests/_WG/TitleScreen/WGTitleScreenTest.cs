@@ -72,11 +72,18 @@ public sealed class WGTitleScreenTest
             var panel = screen.TestMerges;
             Assert.That(panel.VisibleInTree, Is.True);
             var labels = Descendants(panel).OfType<Label>().Select(label => label.Text).ToList();
-            // The row shows the title alone; the number is in its tooltip and the description window.
+            // The row shows the title alone, with no tooltip; the number is in the description window.
             Assert.That(labels, Has.Some.StartsWith("The Pocket Worlds"));
             Assert.That(labels, Does.Contain("No description"));
             Assert.That(labels, Has.None.StartsWith("#"));
-            Assert.That(Descendants(panel).OfType<Button>().Count(), Is.EqualTo(2), "one Description button a row");
+            Assert.That(Descendants(panel).OfType<WGMarqueeLabel>().All(m => m.ToolTip == null), Is.True);
+            // Folded rows offer Open PR (only for a GitHub link) and keep Description for when they are opened.
+            var openPr = Loc.GetString("wg-title-screen-test-merge-open-pr");
+            var describe = Loc.GetString("wg-title-screen-test-merge-description");
+            var buttons = Descendants(panel).OfType<Button>().ToList();
+            Assert.That(buttons.Count(b => b.Text == openPr && b.VisibleInTree), Is.EqualTo(1));
+            Assert.That(buttons.Count(b => b.Text == describe), Is.EqualTo(2));
+            Assert.That(buttons.Any(b => b.Text == describe && b.VisibleInTree), Is.False, "Description shows only when a row is open");
             Assert.That(Descendants(panel).OfType<WGChevron>().Count(), Is.EqualTo(2));
 
             // A long title is cut to the row, not allowed to widen the panel.
@@ -84,7 +91,7 @@ public sealed class WGTitleScreenTest
             Assert.That(marquee.Width, Is.LessThan(panel.Width));
             var button = Descendants(panel).OfType<Button>().First();
             Assert.That(marquee.GlobalPosition.X + marquee.Width, Is.LessThanOrEqualTo(button.GlobalPosition.X + 1),
-                "the title stops short of its Description button");
+                "the title stops short of its Open PR button");
             Assert.That(button.GlobalPosition.X + button.Width, Is.LessThanOrEqualTo(panel.GlobalPosition.X + panel.Width + 1));
 
             var page = Descendants(screen).Single(control => control.Name == "LobbyMenuPage");
