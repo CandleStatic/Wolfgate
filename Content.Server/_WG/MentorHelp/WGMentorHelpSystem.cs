@@ -1101,6 +1101,8 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
             Id = ticket.Id,
             Status = ticket.Status,
             CloseReason = ticket.CloseReason,
+            Topic = ticket.Topic,
+            ClosedAt = ticket.ClosedAt,
             Answered = ticket.Answered,
             Rated = ticket.Rating != null && !ticket.MayRateAgain,
             Reported = ticket.Reported,

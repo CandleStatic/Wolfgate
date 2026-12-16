@@ -283,6 +283,7 @@ public sealed class MentorHelpUIController : UIController,
         _window.SetState(new MentorHelpWindowState
         {
             Own = _help.Own,
+            History = _help.History,
             Responder = _help.Responder,
             Staff = _help.Staff,
             IsMentor = _mentors?.IsMentor ?? false,

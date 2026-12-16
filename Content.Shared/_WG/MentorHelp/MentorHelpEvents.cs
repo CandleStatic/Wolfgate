@@ -89,6 +89,12 @@ public sealed class MentorHelpPlayerTicket
     public MentorCloseReason? CloseReason;
     public List<MentorHelpLine> Lines = new();
 
+    /// <summary>The topic picked when asking, or null for none.</summary>
+    public string? Topic;
+
+    /// <summary>When it closed, by the server's clock; null while open.</summary>
+    public DateTime? ClosedAt;
+
     /// <summary>Until when a closed ticket may be reopened, or null.</summary>
     public DateTime? ReopenUntil;
 

@@ -24,6 +24,10 @@ namespace Content.Client._WG.MentorHelp;
 public sealed class MentorHelpWindowState
 {
     public MentorHelpPlayerTicket? Own;
+
+    /// <summary>The asker's other questions this round, all closed, newest first.</summary>
+    public IReadOnlyList<MentorHelpPlayerTicket> History = Array.Empty<MentorHelpPlayerTicket>();
+
     public bool Responder;
     public bool Staff;
     public bool IsMentor;
@@ -318,6 +322,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _staffMode.Visible = state.Staff;
 
         UpdateOwn();
+        UpdateEarlier();
 
         var showQueue = state.Responder || state.IsMentor;
         _tabs.SetTabVisible(QueueTab, showQueue);
@@ -404,6 +409,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _ownReplyRow.AddChild(_ownReply);
         _ownBox.AddChild(_ownReplyRow);
         main.AddChild(_ownBox);
+        main.AddChild(BuildEarlier());
 
         // The column on the right: where the question stands and what the asker can do.
         _ownColumn.AddChild(Heading("wg-mhelp-section-your-question", top: false));

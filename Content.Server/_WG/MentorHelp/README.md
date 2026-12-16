@@ -34,7 +34,8 @@ On the client, `WGClientMentorHelpSystem` holds what the server sends, and `Ment
 own question (ask with a topic and the secret-role box, reply, end, rate, reopen); for responders, the queue; for
 mentors and staff, History (below) and Settings (duty, starting off duty, the crown, the sound). Beside a closed
 question, Ask Something Else shows the new-question form alone, with Back to return to the last question until the new
-one is sent. In the queue, mentors claim, unclaim,
+one is sent. Under the question or the form, Earlier Questions lists the player's other questions this round, each a
+row that opens to its conversation (`MentorHelpWindow.Earlier.cs`). In the queue, mentors claim, unclaim,
 take over with a note, hand a question to another responder picked from those who can answer it (Staff in stealth are listed to Staff only), mark it answered,
 send it to staff, reply, and reopen once a question they marked answered. The asker reopens a question closed in the
 last 10 minutes (answered, ended or idle) with Reopen or just by replying to it, unless Mentor Help is off or they are
@@ -180,6 +181,7 @@ by `Tools/_WG/MentorHelp/gen_mentor_icon.py` from the package's `fa-solid-900.tt
 - [`Content.Client/_WG/MentorHelp/MentorHelpAHelpHeader.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpAHelpHeader.cs)
 - [`Content.Client/_WG/MentorHelp/MentorHelpUIController.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpUIController.cs)
 - [`Content.Client/_WG/MentorHelp/MentorHelpWindow.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpWindow.cs)
+- [`Content.Client/_WG/MentorHelp/MentorHelpWindow.Earlier.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpWindow.Earlier.cs)
 - [`Content.Client/_WG/MentorHelp/MentorHistoryControl.cs`](../../../Content.Client/_WG/MentorHelp/MentorHistoryControl.cs)
 - [`Content.Client/_WG/MentorHelp/WGClientMentorHelpHistorySystem.cs`](../../../Content.Client/_WG/MentorHelp/WGClientMentorHelpHistorySystem.cs)
 - [`Content.Client/_WG/MentorHelp/WGClientMentorHelpSystem.cs`](../../../Content.Client/_WG/MentorHelp/WGClientMentorHelpSystem.cs)

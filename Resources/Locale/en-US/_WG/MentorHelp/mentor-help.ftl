@@ -220,3 +220,7 @@ wg-mhelp-history-unhelpful = Rated not helpful
 wg-mhelp-history-unrated = Not rated
 wg-mhelp-history-topic = Topic: { $topic }
 wg-mhelp-history-cleared = (text deleted after the retention period)
+
+# DRAFT: the asker's earlier questions on the Ask tab, not on the strings page.
+wg-mhelp-earlier = Earlier Questions
+wg-mhelp-earlier-row = #{ $id } · { $state } · { $topic } · { $time }
