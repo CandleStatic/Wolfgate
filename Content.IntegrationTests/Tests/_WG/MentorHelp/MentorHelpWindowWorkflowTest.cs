@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Content.Client._WG.MentorHelp;
+using Content.Client._WG.UserInterface.Controls;
 using Content.Client.UserInterface.Controls;
 using Content.IntegrationTests.Pair;
 using Content.IntegrationTests.Tests._WG.CombatConsole;
@@ -112,7 +113,7 @@ public sealed class MentorHelpWindowWorkflowTest
         await server.WaitAssertion(() => Assert.That(ticket.Closed, Is.False, "One press of I'm done must not end it."));
         await Step(pair, window, "Player: I'm done, waiting for the second press", () => { });
         await pair.RunTicksSync(60);
-        await client.WaitPost(() => Click(ButtonNamed(window, loc.GetString("wg-mhelp-end-confirm"))));
+        await client.WaitPost(() => ConfirmWarning(ButtonNamed(window, loc.GetString("wg-mhelp-end"))));
         await pair.RunTicksSync(10);
         await server.WaitAssertion(() => Assert.That(ticket.Closed, "The second press didn't end it."));
 
@@ -184,7 +185,7 @@ public sealed class MentorHelpWindowWorkflowTest
         await server.WaitPost(() => help.SetTyping(asker, null, true));
         await pair.RunTicksSync(60);
         await server.WaitAssertion(() => Assert.That(theirs.Closed, Is.False, "One press of Mark answered must not close it."));
-        await client.WaitPost(() => Click(ButtonNamed(window, loc.GetString("wg-mhelp-resolve-confirm"))));
+        await client.WaitPost(() => ConfirmWarning(ButtonNamed(window, loc.GetString("wg-mhelp-resolve"))));
         await pair.RunTicksSync(10);
         await server.WaitAssertion(() => Assert.That(theirs.CloseReason, Is.EqualTo(MentorCloseReason.Resolved), "The confirm didn't resolve it."));
 
@@ -381,6 +382,16 @@ public sealed class MentorHelpWindowWorkflowTest
     }
 
     /// <summary>Clicks a button <see cref="ButtonNamed"/> found; it has already failed the test when the button is missing.</summary>
+    /// <summary>The second press of a warning button: it must be waiting for it. The double-click guard is skipped, as test frames run faster than real time.</summary>
+    private static void ConfirmWarning(Button? button)
+    {
+        Assert.That(button, Is.InstanceOf<WGWarnButton>());
+        var warn = (WGWarnButton) button!;
+        Assert.That(warn.IsArmed, "The first press didn't arm {warn.Text}.");
+        warn.CooldownTime = TimeSpan.Zero;
+        WGButtonTestInput.Click(warn);
+    }
+
     private static void Click(BaseButton? button)
     {
         Assert.That(button, Is.Not.Null);

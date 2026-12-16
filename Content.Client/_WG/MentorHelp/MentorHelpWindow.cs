@@ -5,6 +5,7 @@ using Content.Client.UserInterface.Systems.Guidebook;
 using Content.Client._WG.AHelpTickets;
 using Content.Client._WG.Mentors;
 using Content.Client._WG.ShipAdmin;
+using Content.Client._WG.UserInterface.Controls;
 using Content.Shared._WG.MentorHelp;
 using Content.Shared._WG.MentorObserve;
 using Content.Shared._WG.Mentors;
@@ -108,10 +109,10 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     private readonly Label _ownTitle = Line();
     private readonly RichTextLabel _ownStatus = new();
     private readonly GridContainer _ownActions = Grid(1);
-    private readonly ConfirmButton _end = new() { ClipText = true, HorizontalExpand = true, StyleClasses = { "OpenBoth" } };
+    private readonly WGWarnButton _end = new() { ClipText = true, HorizontalExpand = true, StyleClasses = { "OpenBoth" } };
     private readonly Button _ownStaff = new() { ClipText = true, HorizontalExpand = true, StyleClasses = { "OpenBoth" } };
     private readonly Button _ownReopen = new() { ClipText = true, HorizontalExpand = true, StyleClasses = { "OpenBoth" } };
-    private readonly ConfirmButton _report = new() { ClipText = true, HorizontalExpand = true, StyleClasses = { "OpenBoth" } };
+    private readonly WGWarnButton _report = new() { ClipText = true, HorizontalExpand = true, StyleClasses = { "OpenBoth" } };
     private readonly Label _reopenHint = Line(sub: true);
     private readonly BoxContainer _rateBox = Column();
     private readonly LineEdit _rateComment = new() { HorizontalExpand = true };
@@ -188,8 +189,8 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     private readonly GridContainer _actionGrid = Grid(2);
     private readonly Button _claim = GridButton("wg-mhelp-claim", "wg-mhelp-claim-tooltip");
     private readonly Button _unclaim = GridButton("wg-mhelp-unclaim", "wg-mhelp-unclaim-tooltip");
-    private readonly ConfirmButton _resolve = GridConfirm("wg-mhelp-resolve", "wg-mhelp-resolve-confirm", "wg-mhelp-resolve-tooltip");
-    private readonly ConfirmButton _escalate = GridConfirm("wg-mhelp-escalate", "wg-mhelp-escalate-confirm-short", "wg-mhelp-escalate-confirm");
+    private readonly WGWarnButton _resolve = GridConfirm("wg-mhelp-resolve", "wg-mhelp-resolve-warning", "wg-mhelp-resolve-tooltip");
+    private readonly WGWarnButton _escalate = GridConfirm("wg-mhelp-escalate", "wg-mhelp-escalate-warning", "wg-mhelp-escalate-tooltip");
     private readonly Button _reopen = GridButton("wg-mhelp-reopen", "wg-mhelp-reopen-tooltip");
     private readonly BoxContainer _handSection = Column();
     private readonly WGShipAdminDropdown _handTo = new() { HorizontalExpand = true, StyleClasses = { "OpenRight" } };
@@ -216,7 +217,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         ClipPicked(_handTo);
         ClipPicked(_critterPick);
         Title = Loc.GetString("wg-mhelp-window-title");
-        MinSize = new Vector2(820, 540);
+        MinSize = new Vector2(880, 540);
         SetSize = new Vector2(980, 680);
 
         var header = Row();
@@ -393,9 +394,9 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _ownColumn.AddChild(_ownStatus);
 
         _end.Text = Loc.GetString("wg-mhelp-end");
-        _end.ConfirmationText = Loc.GetString("wg-mhelp-end-confirm");
+        _end.Warning = Loc.GetString("wg-mhelp-end-warning");
         _end.ResetTime = ConfirmTime;
-        _end.OnPressed += _ => PlayerActionPressed?.Invoke(MentorHelpPlayerAction.End, false, null);
+        _end.OnConfirmed += _ => PlayerActionPressed?.Invoke(MentorHelpPlayerAction.End, false, null);
         _ownActions.AddChild(_end);
 
         _ownStaff.Text = Loc.GetString("wg-mhelp-ask-staff");
@@ -407,10 +408,9 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _ownActions.AddChild(_ownReopen);
 
         _report.Text = Loc.GetString("wg-mhelp-report");
-        _report.ConfirmationText = Loc.GetString("wg-mhelp-report-confirm-short");
-        _report.ToolTip = Loc.GetString("wg-mhelp-report-confirm");
+        _report.Warning = Loc.GetString("wg-mhelp-report-warning");
         _report.ResetTime = ConfirmTime;
-        _report.OnPressed += _ => PlayerActionPressed?.Invoke(MentorHelpPlayerAction.Report, false, null);
+        _report.OnConfirmed += _ => PlayerActionPressed?.Invoke(MentorHelpPlayerAction.Report, false, null);
         _ownActions.AddChild(_report);
         _ownColumn.AddChild(_ownActions);
         _ownColumn.AddChild(_reopenHint);
@@ -460,7 +460,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     {
         // The list on the left: search, filters, then the questions grouped by who has them.
         var left = Column();
-        left.MinWidth = 170;
+        left.MinWidth = 240;
         left.SizeFlagsStretchRatio = 1;
         _search.PlaceHolder = Loc.GetString("wg-mhelp-queue-search");
         _search.OnTextChanged += _ => RefreshQueue();
@@ -512,9 +512,8 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
         _claim.OnPressed += _ => ActOnSelected(MentorHelpAction.Claim);
         _unclaim.OnPressed += _ => ActOnSelected(MentorHelpAction.Unclaim);
-        // ConfirmButton.OnPressed hides Button.OnPressed: subscribing through this type waits for the confirm.
-        _resolve.OnPressed += _ => ActOnSelected(MentorHelpAction.Resolve);
-        _escalate.OnPressed += _ => ActOnSelected(MentorHelpAction.Escalate);
+        _resolve.OnConfirmed += _ => ActOnSelected(MentorHelpAction.Resolve);
+        _escalate.OnConfirmed += _ => ActOnSelected(MentorHelpAction.Escalate);
         _reopen.OnPressed += _ => ActOnSelected(MentorHelpAction.Reopen);
         _actionGrid.Margin = new Thickness(0, 4, 0, 0);
         _actionGrid.AddChild(_claim);
@@ -614,14 +613,14 @@ public sealed partial class MentorHelpWindow : DefaultWindow
             _cannedGuide.Text = string.Empty;
         }, "OpenRight"));
         editRow.AddChild(Button("wg-mhelp-canned-save", SaveCanned, "OpenBoth"));
-        var delete = new ConfirmButton
+        var delete = new WGWarnButton
         {
             Text = Loc.GetString("wg-mhelp-canned-delete"),
-            ConfirmationText = Loc.GetString("wg-mhelp-canned-delete-confirm"),
+            Warning = Loc.GetString("wg-mhelp-canned-delete-warning"),
             ResetTime = ConfirmTime,
             StyleClasses = { "OpenLeft" },
         };
-        delete.OnPressed += _ =>
+        delete.OnConfirmed += _ =>
         {
             if (_cannedEditing != 0)
                 CannedDeleted?.Invoke(_cannedEditing);
@@ -1378,6 +1377,8 @@ public sealed partial class MentorHelpWindow : DefaultWindow
             Text = Loc.GetString(text),
             ToolTip = Loc.GetString(tooltip),
             ToggleMode = true,
+            ClipText = true,
+            HorizontalExpand = true,
             StyleClasses = { style },
         };
     }
@@ -1398,13 +1399,13 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         return button;
     }
 
-    /// <summary>A grid button that asks for a second press before it acts.</summary>
-    private static ConfirmButton GridConfirm(string text, string confirmation, string tooltip)
+    /// <summary>A grid button that shows a warning and asks for a second press before it acts.</summary>
+    private static WGWarnButton GridConfirm(string text, string warning, string tooltip)
     {
-        return new ConfirmButton
+        return new WGWarnButton
         {
             Text = Loc.GetString(text),
-            ConfirmationText = Loc.GetString(confirmation),
+            Warning = Loc.GetString(warning),
             ToolTip = Loc.GetString(tooltip),
             ResetTime = ConfirmTime,
             ClipText = true,
@@ -1442,7 +1443,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     /// <summary>Enables or disables a button; a confirm button half-way through its two presses is left alone.</summary>
     private static void SetEnabled(Button button, bool enabled)
     {
-        if (button is ConfirmButton { IsConfirming: true } confirm)
+        if (button is WGWarnButton { IsArmed: true } confirm)
         {
             if (enabled)
                 return;
@@ -1454,17 +1455,9 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     }
 
     /// <summary>Forgets a first press, so the next question doesn't inherit it.</summary>
-    private static void ResetConfirm(ConfirmButton button)
+    private static void ResetConfirm(WGWarnButton button)
     {
-        if (!button.IsConfirming)
-            return;
-
-        button.IsConfirming = false;
-        button.Text = button.Text;
-        // Toggling redraws the button out of its confirm look.
-        var disabled = button.Disabled;
-        button.Disabled = !disabled;
-        button.Disabled = disabled;
+        button.Disarm();
     }
 
     #endregion
