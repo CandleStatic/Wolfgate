@@ -5,10 +5,7 @@ using Robust.Shared.Timing;
 
 namespace Content.Client._WG.TitleScreen;
 
-/// <summary>
-/// One line of text cut to the width it is given. While the pointer is over it, text too long to fit scrolls across
-/// and back, pausing at each end; it slides home when the pointer leaves.
-/// </summary>
+/// <summary>One line of text cut to its width that scrolls across while hovered when it is too long to fit.</summary>
 public sealed class WGMarqueeLabel : Control
 {
     /// <summary>Scroll speed while hovered, in UI units per second.</summary>
@@ -26,6 +23,7 @@ public sealed class WGMarqueeLabel : Control
     private float _held;
     private int _direction = 1;
 
+    /// <summary>The text shown; setting it scrolls back to the start.</summary>
     public string? Text
     {
         get => _label.Text;
@@ -37,12 +35,14 @@ public sealed class WGMarqueeLabel : Control
         }
     }
 
+    /// <summary>The text's colour, when not the style's.</summary>
     public Color? FontColorOverride
     {
         get => _label.FontColorOverride;
         set => _label.FontColorOverride = value;
     }
 
+    /// <summary>A clipped label that sees the pointer but lets clicks through to its row.</summary>
     public WGMarqueeLabel()
     {
         RectClipContent = true;
@@ -56,12 +56,14 @@ public sealed class WGMarqueeLabel : Control
     /// <summary>How far the text runs past the visible width, in UI units.</summary>
     private float Overflow => MathF.Max(0, _label.DesiredSize.X - Size.X);
 
+    /// <summary>Asks for the text's full width, but no more than is offered.</summary>
     protected override Vector2 MeasureOverride(Vector2 availableSize)
     {
         _label.Measure(new Vector2(float.PositiveInfinity, availableSize.Y));
         return new Vector2(MathF.Min(_label.DesiredSize.X, availableSize.X), _label.DesiredSize.Y);
     }
 
+    /// <summary>Places the text at its full width, shifted left by the scroll.</summary>
     protected override Vector2 ArrangeOverride(Vector2 finalSize)
     {
         _label.Arrange(UIBox2.FromDimensions(new Vector2(-_offset, 0), new Vector2(_label.DesiredSize.X, finalSize.Y)));
@@ -82,6 +84,7 @@ public sealed class WGMarqueeLabel : Control
         _hovered = false;
     }
 
+    /// <summary>Scrolls while hovered, holding at each end, and slides home once the pointer leaves.</summary>
     protected override void FrameUpdate(FrameEventArgs args)
     {
         base.FrameUpdate(args);

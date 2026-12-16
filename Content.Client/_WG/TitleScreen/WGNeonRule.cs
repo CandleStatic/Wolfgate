@@ -10,13 +10,13 @@ using Robust.Shared.Timing;
 
 namespace Content.Client._WG.TitleScreen;
 
-/// <summary>
-/// The spectrum rule under the lobby title, drawn from the skin's rule texture: its colours drift slowly along the tube,
-/// a soft bloom sits around it, and it fades in from both ends, after Aphelion's neon rail. On top of that it plays the
-/// effects in <see cref="WGNeonEffect"/>: three come at random, a pulse answers the pointer coming onto the title, and
-/// a charge answers Join Round. The SSymphony panel sets how it behaves and can set any effect off. It holds still,
-/// and plays nothing, under reduced motion. A skin whose rule is clear draws nothing.
-/// </summary>
+/// <summary>The lobby title's spectrum rule: drifting colours, a soft bloom and the effects in <see cref="WGNeonEffect"/>.</summary>
+/// <remarks>
+/// Drawn from the skin's rule texture and faded in from both ends, after Aphelion's neon rail. Three effects come at
+/// random, a pulse answers the pointer coming onto the title and a charge answers Join Round. The SSymphony panel sets how
+/// it behaves and can set any effect off. It holds still, and plays nothing, under reduced motion. A skin whose rule is
+/// clear draws nothing.
+/// </remarks>
 public sealed class WGNeonRule : PanelContainer
 {
     [Dependency] private IConfigurationManager _cfg = default!;
@@ -49,6 +49,7 @@ public sealed class WGNeonRule : PanelContainer
     /// <summary>Seconds until each random effect next plays.</summary>
     private readonly Dictionary<WGNeonEffect, float> _waits = new();
 
+    /// <summary>A rule that lets the pointer through to what is under it.</summary>
     public WGNeonRule()
     {
         IoCManager.InjectDependencies(this);
@@ -91,6 +92,7 @@ public sealed class WGNeonRule : PanelContainer
         _playing.Clear();
     }
 
+    /// <summary>Moves the drift, runs the effects playing, starts random ones when due and watches the pointer.</summary>
     protected override void FrameUpdate(FrameEventArgs args)
     {
         base.FrameUpdate(args);
@@ -187,6 +189,7 @@ public sealed class WGNeonRule : PanelContainer
         return _playing.TryGetValue(effect, out var ran) ? ran / WGNeonTimings.Duration(effect) : -1f;
     }
 
+    /// <summary>Draws the bloom, the tube and whichever effects are playing.</summary>
     protected override void Draw(DrawingHandleScreen handle)
     {
         if (GetStyleBox() is not StyleBoxTexture { Texture: { } texture })

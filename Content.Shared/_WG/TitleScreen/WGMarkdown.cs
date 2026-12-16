@@ -4,16 +4,17 @@ using Robust.Shared.Utility;
 
 namespace Content.Shared._WG.TitleScreen;
 
-/// <summary>
-/// Turns GitHub-flavoured Markdown, as pull request descriptions are written, into the game's rich text markup.
+/// <summary>Turns a pull request's GitHub-flavoured Markdown into the game's rich text markup.</summary>
+/// <remarks>
 /// Covers headings, emphasis, inline and fenced code, links, lists, task boxes, quotes, rules and simple tables;
 /// HTML comments and tags are dropped. Anything else shows as plain text.
-/// </summary>
+/// </remarks>
 public static class WGMarkdown
 {
     /// <summary>Colours the markup uses, so the caller can match its skin.</summary>
     public sealed record Palette(string Link, string Code, string Muted);
 
+    /// <summary>Aphelion's cyan links, gold code and grey asides.</summary>
     public static readonly Palette Default = new("#56d4dc", "#e5c25b", "#9aa3ad");
 
     /// <summary>The whole description as markup.</summary>
@@ -21,18 +22,15 @@ public static class WGMarkdown
     {
         palette ??= Default;
         var output = new StringBuilder();
-        var fenced = false;
+        var fences = new Fences();
         var blank = true;
         foreach (var raw in Lines(markdown))
         {
             var line = raw.TrimEnd();
-            if (line.TrimStart().StartsWith("```"))
-            {
-                fenced = !fenced;
+            if (fences.Step(line))
                 continue;
-            }
 
-            if (fenced)
+            if (fences.Open)
             {
                 Append(output, $"[mono][color={palette.Code}]{FormattedMessage.EscapeText(line)}[/color][/mono]");
                 blank = false;
@@ -55,23 +53,24 @@ public static class WGMarkdown
         return output.ToString().TrimEnd('\n');
     }
 
-    /// <summary>
-    /// The text under the heading named <paramref name="heading"/> (any level, case and a trailing colon ignored), up to
-    /// the next heading of the same or a higher level; null when there is no such section or it is empty.
-    /// A bold line on its own ("**How to test**") counts as a heading too.
-    /// </summary>
+    /// <summary>The text under the named heading, up to the next heading at its level or above; null when empty or absent.</summary>
+    /// <remarks>
+    /// Any heading level matches, ignoring case and a trailing colon, and a bold line on its own ("**How to test**")
+    /// counts as a heading. Lines inside fenced code are never headings, so a "# build" comment in a shell block stays.
+    /// </remarks>
     public static string? Section(string markdown, string heading)
     {
         var lines = Lines(markdown).ToList();
+        var code = CodeLines(lines);
         for (var i = 0; i < lines.Count; i++)
         {
-            if (HeadingOf(lines[i]) is not { } found || !SameName(found.Text, heading))
+            if (code[i] || HeadingOf(lines[i]) is not { } found || !SameName(found.Text, heading))
                 continue;
 
             var body = new List<string>();
             for (var j = i + 1; j < lines.Count; j++)
             {
-                if (HeadingOf(lines[j]) is { } next && next.Level <= found.Level)
+                if (!code[j] && HeadingOf(lines[j]) is { } next && next.Level <= found.Level)
                     break;
                 body.Add(lines[j]);
             }
@@ -81,6 +80,53 @@ public static class WGMarkdown
         }
 
         return null;
+    }
+
+    /// <summary>Which lines are fences or inside fenced code.</summary>
+    private static bool[] CodeLines(IReadOnlyList<string> lines)
+    {
+        var code = new bool[lines.Count];
+        var fences = new Fences();
+        for (var i = 0; i < lines.Count; i++)
+            code[i] = fences.Step(lines[i]) || fences.Open;
+        return code;
+    }
+
+    /// <summary>Follows fenced code blocks line by line: a block closes only on its own fence, as long or longer.</summary>
+    private sealed class Fences
+    {
+        private char _mark;
+        private int _length;
+
+        /// <summary>Whether the lines being read are inside a block.</summary>
+        public bool Open => _length > 0;
+
+        /// <summary>Whether the line is a fence, opening or closing the block as it does.</summary>
+        public bool Step(string line)
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length < 3 || trimmed[0] is not ('`' or '~'))
+                return false;
+            var mark = trimmed[0];
+            var run = trimmed.TakeWhile(c => c == mark).Count();
+            if (run < 3)
+                return false;
+
+            if (!Open)
+            {
+                // A backtick fence's info string can't hold a backtick, or it is inline code instead.
+                if (mark == '`' && trimmed[run..].Contains('`'))
+                    return false;
+                _mark = mark;
+                _length = run;
+                return true;
+            }
+
+            if (mark != _mark || run < _length || trimmed.Length > run)
+                return false;
+            _length = 0;
+            return true;
+        }
     }
 
     /// <summary>The lines of the text with HTML comments removed, however many lines they span.</summary>
@@ -106,6 +152,7 @@ public static class WGMarkdown
         return clean.ToString().Split('\n');
     }
 
+    /// <summary>Adds a line, starting it on a new line unless the output is empty.</summary>
     private static void Append(StringBuilder output, string line)
     {
         if (output.Length > 0 && output[^1] != '\n')
@@ -113,6 +160,7 @@ public static class WGMarkdown
         output.Append(line);
     }
 
+    /// <summary>One line outside code as markup: a heading, rule, quote, table row, list item or paragraph.</summary>
     private static string Block(string line, Palette palette)
     {
         if (HeadingOf(line) is { } heading)
@@ -150,6 +198,7 @@ public static class WGMarkdown
         return Inline(trimmed, palette);
     }
 
+    /// <summary>A table row with its cells split by grey bars, or a rule for the row that only sets alignment.</summary>
     private static string Table(string row, Palette palette)
     {
         var cells = row.Trim('|').Split('|').Select(cell => cell.Trim()).ToList();
@@ -159,14 +208,17 @@ public static class WGMarkdown
         return string.Join($" [color={palette.Muted}]|[/color] ", cells.Select(cell => Inline(cell, palette)));
     }
 
+    /// <summary>Whether the line is a horizontal rule: three or more of one of -, * or _.</summary>
     private static bool IsRule(string trimmed)
     {
         var marks = trimmed.Replace(" ", "");
         return marks.Length >= 3 && (marks.All(c => c == '-') || marks.All(c => c == '*') || marks.All(c => c == '_'));
     }
 
+    /// <summary>A heading's level, 1 to 6, and its text.</summary>
     private readonly record struct Heading(int Level, string Text);
 
+    /// <summary>The heading the line is, or null when it is not one.</summary>
     private static Heading? HeadingOf(string line)
     {
         var trimmed = line.Trim();
@@ -181,42 +233,62 @@ public static class WGMarkdown
         return null;
     }
 
+    /// <summary>Whether two heading names match, ignoring case and a trailing colon.</summary>
     private static bool SameName(string a, string b)
     {
         static string Norm(string s) => s.Trim().TrimEnd(':').Trim();
         return string.Equals(Norm(a), Norm(b), StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The line without HTML tags; a line break tag becomes a space.</summary>
+    /// <summary>The line without HTML tags, keeping code spans whole and autolinks as their address.</summary>
     private static string StripTags(string line)
     {
         var output = new StringBuilder(line.Length);
         var at = 0;
         while (at < line.Length)
         {
-            var open = line.IndexOf('<', at);
-            if (open < 0)
+            var c = line[at];
+            if (c == '`')
             {
-                output.Append(line, at, line.Length - at);
-                break;
+                // A code span is copied as it is, angle brackets and all; Inline escapes it later.
+                var end = line.IndexOf('`', at + 1);
+                if (end > at)
+                {
+                    output.Append(line, at, end + 1 - at);
+                    at = end + 1;
+                    continue;
+                }
             }
 
-            var close = line.IndexOf('>', open + 1);
+            var close = c == '<' ? line.IndexOf('>', at + 1) : -1;
             // Only a tag-shaped run is dropped: "<" then a letter or "/", so "a < b" survives.
-            if (close < 0 || open + 1 >= line.Length || !(char.IsLetter(line[open + 1]) || line[open + 1] == '/'))
+            if (close < 0 || !(char.IsLetter(line[at + 1]) || line[at + 1] == '/'))
             {
-                output.Append(line, at, open + 1 - at);
-                at = open + 1;
+                output.Append(c);
+                at++;
                 continue;
             }
 
-            output.Append(line, at, open - at);
-            if (line.AsSpan(open, close - open).ToString().StartsWith("<br", StringComparison.OrdinalIgnoreCase))
+            var inner = line[(at + 1)..close];
+            if (IsAutolink(inner))
+                output.Append(inner);
+            else if (inner.StartsWith("br", StringComparison.OrdinalIgnoreCase) && (inner.Length == 2 || !char.IsLetter(inner[2])))
                 output.Append(' ');
             at = close + 1;
         }
 
         return output.ToString();
+    }
+
+    /// <summary>Whether the text between angle brackets is a link or e-mail address to show rather than an HTML tag.</summary>
+    private static bool IsAutolink(string inner)
+    {
+        if (inner.Length == 0 || inner.Contains(' '))
+            return false;
+        return inner.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || inner.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || inner.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)
+            || inner.Contains('@');
     }
 
     /// <summary>Emphasis, code spans and links in one line, with everything else escaped.</summary>
@@ -225,6 +297,7 @@ public static class WGMarkdown
         var output = new StringBuilder(text.Length + 16);
         var open = new List<string>();
 
+        // Opens the tag, or closes it if it is open, keeping the markup nested.
         void Toggle(string tag)
         {
             var index = open.LastIndexOf(tag);
@@ -323,6 +396,7 @@ public static class WGMarkdown
         return before || after;
     }
 
+    /// <summary>A link's label and the index just past its closing bracket.</summary>
     private readonly record struct LinkMatch(string Label, int End);
 
     /// <summary>"[label](target)" starting at <paramref name="start"/>; the target itself isn't shown.</summary>

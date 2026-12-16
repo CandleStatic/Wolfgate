@@ -5,10 +5,7 @@ using Robust.Shared.Timing;
 
 namespace Content.Client._WG.TitleScreen;
 
-/// <summary>
-/// A pointed chevron that shows whether a row is folded: it points right when closed and turns to point down when
-/// open, over about 80 ms.
-/// </summary>
+/// <summary>A pointed chevron showing whether a row is folded: right when closed, turning down when open.</summary>
 public sealed class WGChevron : Control
 {
     /// <summary>Degrees per second the chevron turns at; a quarter turn takes about 80 ms.</summary>
@@ -25,8 +22,10 @@ public sealed class WGChevron : Control
         set => _open = value;
     }
 
+    /// <summary>The chevron's colour.</summary>
     public Color Color { get; set; } = Color.FromHex("#e8dcc4");
 
+    /// <summary>A closed chevron at its smallest useful size, letting clicks through to its row.</summary>
     public WGChevron()
     {
         MinSize = new Vector2(14, 14);
@@ -34,6 +33,7 @@ public sealed class WGChevron : Control
         MouseFilter = MouseFilterMode.Ignore;
     }
 
+    /// <summary>Turns toward the state's angle, a quarter turn in about 80 ms.</summary>
     protected override void FrameUpdate(FrameEventArgs args)
     {
         base.FrameUpdate(args);
@@ -44,6 +44,7 @@ public sealed class WGChevron : Control
         _angle = _angle < target ? MathF.Min(target, _angle + step) : MathF.Max(target, _angle - step);
     }
 
+    /// <summary>Draws the two arms meeting at the tip, turned about the centre.</summary>
     protected override void Draw(DrawingHandleScreen handle)
     {
         base.Draw(handle);
@@ -65,6 +66,7 @@ public sealed class WGChevron : Control
         Stroke(handle, lower, tip, stroke);
     }
 
+    /// <summary>A straight stroke of the given width, run past its end so two strokes meet in a point.</summary>
     private void Stroke(DrawingHandleScreen handle, Vector2 from, Vector2 to, float width)
     {
         var along = Vector2.Normalize(to - from);

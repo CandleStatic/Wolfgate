@@ -102,6 +102,41 @@ public sealed class WGMarkdownTest
     }
 
     [Test]
+    public void FencesCloseOnlyOnTheirOwnFence()
+    {
+        var markup = WGMarkdown.ToMarkup("````md\n```\n# not a heading\n```\n````\n~~~\n**not bold**\n~~~ trailing\n~~~\nafter");
+        Assert.Multiple(() =>
+        {
+            Assert.That(markup, Does.Not.Contain("[head="), "a shorter fence inside a longer one doesn't close it");
+            Assert.That(markup, Does.Contain("[mono][color=#e5c25b]```[/color][/mono]"));
+            Assert.That(markup, Does.Not.Contain("[bold]"), "tilde fences hold code too");
+            Assert.That(markup, Does.Contain("~~~ trailing"), "a fence with text after it doesn't close the block");
+            Assert.That(markup, Does.EndWith("after"));
+        });
+    }
+
+    [Test]
+    public void SectionKeepsFencedHashes()
+    {
+        var section = WGMarkdown.Section("## How to test\n```sh\n# build\necho ok\n```\n## Next\nx", "How to test");
+        Assert.That(section, Is.EqualTo("```sh\n# build\necho ok\n```"));
+    }
+
+    [Test]
+    public void CodeSpansAndAutolinksSurviveTagStripping()
+    {
+        var markup = WGMarkdown.ToMarkup("Uses `List<T>` and <https://example.com/a>, not <b>tags</b>.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(markup, Does.Contain("[mono][color=#e5c25b]List<T>[/color][/mono]"));
+            Assert.That(markup, Does.Contain("https://example.com/a"));
+            Assert.That(markup, Does.Contain("not tags."));
+        });
+        Assert.That(WGMarkdown.Section("## How to test\n`<Enter>`\n", "How to test"), Is.EqualTo("`<Enter>`"),
+            "a section of only a code span isn't empty");
+    }
+
+    [Test]
     public void MissingOrEmptySection()
     {
         Assert.Multiple(() =>
