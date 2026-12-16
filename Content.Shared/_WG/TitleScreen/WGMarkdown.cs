@@ -141,9 +141,16 @@ public static class WGMarkdown
         var fences = new Fences();
         var inComment = false;
         var clean = new StringBuilder();
-        foreach (var line in lines)
+        // The backticks of a code span still open from an earlier line of the paragraph, or 0.
+        var openSpan = 0;
+        for (var index = 0; index < lines.Length; index++)
         {
-            if (!inComment && (fences.Step(line) || fences.Open))
+            var line = lines[index];
+            // A blank line ends the paragraph, and any code span left open in it.
+            if (line.Trim().Length == 0)
+                openSpan = 0;
+
+            if (!inComment && openSpan == 0 && (fences.Step(line) || fences.Open))
             {
                 result.Add(line);
                 continue;
@@ -163,10 +170,26 @@ public static class WGMarkdown
                     continue;
                 }
 
+                if (openSpan > 0)
+                {
+                    // Still inside a code span from an earlier line: copy up to its closing run, or the whole line.
+                    var closing = FindRun(line, at, openSpan);
+                    var stop = closing < 0 ? line.Length : closing + openSpan;
+                    clean.Append(line, at, stop - at);
+                    at = stop;
+                    if (closing >= 0)
+                        openSpan = 0;
+                    continue;
+                }
+
                 if (line[at] == '`')
                 {
                     // A code span, or an unclosed run of backticks, is copied whole and never read for comments.
-                    var skip = CodeSpan(line, at) is { } span ? span.End : at + BacktickRun(line, at);
+                    // One that closes on a later line of the paragraph stays open until it does.
+                    var run = BacktickRun(line, at);
+                    var skip = CodeSpan(line, at) is { } span ? span.End : at + run;
+                    if (skip == at + run && ClosesLater(lines, index + 1, run))
+                        openSpan = run;
                     clean.Append(line, at, skip - at);
                     at = skip;
                     continue;
@@ -338,19 +361,38 @@ public static class WGMarkdown
     private static (int ContentStart, int ContentEnd, int End)? CodeSpan(string text, int at)
     {
         var run = BacktickRun(text, at);
-        var search = at + run;
+        var close = FindRun(text, at + run, run);
+        return close < 0 ? null : (at + run, close, close + run);
+    }
+
+    /// <summary>Where a run of exactly <paramref name="run"/> backticks starts at or after <paramref name="from"/>, or -1.</summary>
+    private static int FindRun(string text, int from, int run)
+    {
+        var search = from;
         while (search < text.Length)
         {
             var next = text.IndexOf('`', search);
             if (next < 0)
-                return null;
+                return -1;
             var length = BacktickRun(text, next);
             if (length == run)
-                return (at + run, next, next + length);
+                return next;
             search = next + length;
         }
 
-        return null;
+        return -1;
+    }
+
+    /// <summary>Whether a run of <paramref name="run"/> backticks appears before the paragraph ends, from line <paramref name="start"/>.</summary>
+    private static bool ClosesLater(string[] lines, int start, int run)
+    {
+        for (var i = start; i < lines.Length && lines[i].Trim().Length > 0; i++)
+        {
+            if (FindRun(lines[i], 0, run) >= 0)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Emphasis, code spans and links in one line, with everything else escaped.</summary>

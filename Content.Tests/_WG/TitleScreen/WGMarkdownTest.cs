@@ -154,6 +154,12 @@ public sealed class WGMarkdownTest
         Assert.That(WGMarkdown.ToMarkup(doubled), Does.Contain("[mono][color=#e5c25b]<!--[/color][/mono]"));
         Assert.That(WGMarkdown.ToMarkup("Run `` a`b `` now"), Does.Contain("[mono][color=#e5c25b]a`b[/color][/mono]"));
 
+        // A code span can run onto the next line of its paragraph; a marker on that line is still code.
+        var wrapped = "Use `example\n<!--`.\n## How to test\nDo it.";
+        Assert.That(WGMarkdown.Section(wrapped, "How to test"), Is.EqualTo("Do it."));
+        // A lone backtick with no closer in its paragraph is just a backtick, and a comment after it still goes.
+        Assert.That(WGMarkdown.ToMarkup("It's 5` long <!-- note -->\n\nNext `one`"), Does.Not.Contain("note"));
+
         // A real comment outside code still goes, across lines too.
         Assert.That(WGMarkdown.ToMarkup("Keep <!-- drop\nthis --> me"), Is.EqualTo("Keep\nme").Or.EqualTo("Keep \n me"));
     }
