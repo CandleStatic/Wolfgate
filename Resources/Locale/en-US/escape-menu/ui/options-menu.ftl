@@ -108,7 +108,7 @@ ui-options-vp-vertical-fit-tooltip = When enabled, the main viewport will ignore
 ui-options-vp-low-res = Low-Resolution Viewport
 ui-options-parallax-low-quality = Low-Quality Parallax (Background)
 ui-options-ambient-occlusion = Show Ambient Occlusion
-ui-options-fps-counter = Show FPS counter
+ui-options-fps-counter = Show FPS Counter
 ui-options-vp-width = Viewport Width:
 ui-options-hud-layout = HUD Layout:
 
@@ -201,7 +201,7 @@ ui-options-function-open-character-menu = Open Character Menu
 ui-options-function-open-context-menu = Open Context Menu
 ui-options-function-open-crafting-menu = Open Crafting Menu
 ui-options-function-open-inventory-menu = Open Inventory
-ui-options-function-open-a-help = Open admin help
+ui-options-function-open-a-help = Open Admin Help
 ui-options-function-open-abilities-menu = Open Action Menu
 ui-options-function-open-emotes-menu = Open Emotes Menu
 ui-options-function-toggle-round-end-summary-window = Toggle Round End Summary Window

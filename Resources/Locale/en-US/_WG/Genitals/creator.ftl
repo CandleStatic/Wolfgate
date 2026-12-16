@@ -98,7 +98,7 @@ wg-genitals-warning-LengthClamped = The length was out of range and has been adj
 wg-genitals-warning-InvalidValue = Some stored values were invalid and have been reset.
 wg-genitals-warning-PregnancyMarkingWithoutWomb = A pregnancy marking is selected, but no womb is configured.
 
-wg-genitals-nsfw-text = Adult description
+wg-genitals-nsfw-text = Adult Description
 wg-genitals-nsfw-text-hint = Shown from the heart on your examine card, only to adult characters whose players have adult content on, and only while you have it on too.
 wg-genitals-nsfw-text-placeholder = What others notice that the normal description leaves out.
 wg-genitals-nsfw-text-counter = {$count} / {$max}

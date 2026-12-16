@@ -24,7 +24,7 @@ trait-condition-department-not = You must not be in the [color={$color}]{$depart
 trait-editor-sort-name = Sort: Name
 trait-editor-sort-cost-high = Sort: Most Points First
 trait-editor-sort-cost-low = Sort: Fewest Points First
-trait-editor-hide-unavailable = Hide unavailable
+trait-editor-hide-unavailable = Hide Unavailable
 trait-editor-group-other = Other
 trait-editor-cost-spend = {$points} pts
 trait-editor-cost-gain = +{$points} pts
