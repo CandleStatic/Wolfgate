@@ -927,6 +927,7 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Content.Shared/StationRecords/StationRecordKey.cs`](../../../Content.Shared/StationRecords/StationRecordKey.cs): Engine v282 requires data definitions for [DataField] types.
 - [`Content.Shared/StatusIcon/StatusIconPrototype.cs`](../../../Content.Shared/StatusIcon/StatusIconPrototype.cs): Engine v282 requires data definitions for [DataField] types.
 - [`Content.Shared/Storage/EntitySpawnEntry.cs`](../../../Content.Shared/Storage/EntitySpawnEntry.cs): Engine v289 removed the PrototypeId serializers; uses the EngineCompat copies.
+- [`Content.Shared/Storage/EntitySystems/SharedItemMapperSystem.cs`](../../../Content.Shared/Storage/EntitySystems/SharedItemMapperSystem.cs): engine v299 starts components alphabetically, so the containers may not exist yet
 - [`Content.Shared/Storage/EntitySystems/SharedStorageSystem.cs`](../../../Content.Shared/Storage/EntitySystems/SharedStorageSystem.cs)
   - engine v292 made the event by-ref
   - Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields.
@@ -944,6 +945,7 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Content.Shared/Tools/Systems/SharedToolSystem.Tile.cs`](../../../Content.Shared/Tools/Systems/SharedToolSystem.Tile.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Shared/Tools/ToolQualityPrototype.cs`](../../../Content.Shared/Tools/ToolQualityPrototype.cs): Engine v289 removed the PrototypeId serializers; uses the EngineCompat copies.
 - [`Content.Shared/Traits/Assorted/LegsParalyzedSystem.cs`](../../../Content.Shared/Traits/Assorted/LegsParalyzedSystem.cs): engine v297 raises ComponentShutdown by-ref
+- [`Content.Shared/Traits/Assorted/PainNumbnessSystem.cs`](../../../Content.Shared/Traits/Assorted/PainNumbnessSystem.cs): engine v299 removes components alphabetically, so a deleting mob's thresholds are half gone
 - [`Content.Shared/Vehicle/Components/VehicleComponent.cs`](../../../Content.Shared/Vehicle/Components/VehicleComponent.cs): Engine v289 removed the PrototypeId serializers; uses the EngineCompat copies.
 - [`Content.Shared/Vehicle/SharedVehicleSystem.cs`](../../../Content.Shared/Vehicle/SharedVehicleSystem.cs): engine v297 raises ComponentShutdown by-ref
 - [`Content.Shared/VendingMachines/SharedVendingMachineSystem.cs`](../../../Content.Shared/VendingMachines/SharedVendingMachineSystem.cs): Engine v291 serialization generation cannot use a namespace named Component.
