@@ -53,6 +53,10 @@ internal sealed partial class ChatManager
 
         foreach (var client in _netManager.Channels)
         {
+            // As ServerSendToAll does: a client still joining drops its connection at a chat message.
+            if (!client.IsHandshakeComplete)
+                continue;
+
             _netManager.ServerSendMessage(new MsgChatMessage { Message = mentions.ForRecipient(msg, client.UserId) }, client);
         }
     }

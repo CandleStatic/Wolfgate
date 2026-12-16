@@ -43,19 +43,20 @@ public sealed class WGStaffMentionSystem : EntitySystem
     /// <summary>
     /// Opens the pings of a message <paramref name="sender"/> is about to send, until the scope is disposed. When
     /// <paramref name="hide"/>, <paramref name="sent"/> is the text without them; it is empty when nothing else was
-    /// written, and the sender is told why nothing went out.
+    /// written, and the sender is told why nothing went out. A message no player sent, such as a radio speaker
+    /// relaying one, carries on the scope it is sent inside; a player's own message without pings hides it.
     /// </summary>
     public WGStaffMentionScope Begin(ICommonSession? sender, string message, bool hide, out string sent)
     {
         sent = message;
         var depth = _scopes.Count;
-        _scopes.Add(Open(sender, message, hide, ref sent));
+        _scopes.Add(sender == null ? (depth > 0 ? _scopes[^1] : null) : Open(sender, message, hide, ref sent));
         return new WGStaffMentionScope(this, depth);
     }
 
-    private Scope? Open(ICommonSession? sender, string message, bool hide, ref string sent)
+    private Scope? Open(ICommonSession sender, string message, bool hide, ref string sent)
     {
-        if (sender == null || !message.Contains(WGStaffMentionText.Sign) || !IsStaff(sender))
+        if (!message.Contains(WGStaffMentionText.Sign) || !IsStaff(sender))
             return null;
 
         var mentions = WGStaffMentionText.Find(message, _players.Sessions.Select(s => s.Name));
@@ -76,7 +77,7 @@ public sealed class WGStaffMentionSystem : EntitySystem
         if (hide)
         {
             sent = WGStaffMentionText.Strip(message, mentions);
-            if (string.IsNullOrWhiteSpace(sent))
+            if (string.IsNullOrWhiteSpace(Body(sent)))
             {
                 sent = string.Empty;
                 _chat.DispatchServerMessage(sender, Loc.GetString("wg-staff-mention-empty"), suppressLog: true);
@@ -86,6 +87,25 @@ public sealed class WGStaffMentionSystem : EntitySystem
 
         _adminLog.Add(LogType.Chat, LogImpact.Low, $"{sender:Player} pinged {pinged}: {message}");
         return new Scope(sender.UserId, targets, pinged, hide);
+    }
+
+    /// <summary>
+    /// What is left to say once the routing prefix is off: ";", ":k" or ".k" for a radio channel, or ">" for local
+    /// speech. ";@ada" leaves nothing, though ";" is still there.
+    /// </summary>
+    private static string Body(string text)
+    {
+        text = text.TrimStart();
+        if (text.Length == 0)
+            return text;
+
+        if (text[0] is SharedChatSystem.RadioCommonPrefix or SharedChatSystem.LocalPrefix)
+            return text[1..];
+
+        if (text[0] is SharedChatSystem.RadioChannelPrefix or SharedChatSystem.RadioChannelAltPrefix)
+            return text.Length > 2 ? text[2..] : string.Empty;
+
+        return text;
     }
 
     /// <summary>Closes the scopes opened at and after <paramref name="depth"/>.</summary>

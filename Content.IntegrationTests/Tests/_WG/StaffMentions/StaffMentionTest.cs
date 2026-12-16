@@ -109,12 +109,40 @@ public sealed class StaffMentionTest
             Assert.That(said.WrappedMessage, Does.Contain(WGStaffMentions.Attribute), "The pinged player's line isn't marked.");
         });
 
-        // Someone else nearby gets the line exactly as spoken.
+        // While a ping is sent, only the pinged player gets a copy of their own; anyone else gets the line as spoken.
         await server.WaitAssertion(() =>
         {
             var msg = new ChatMessage(ChatChannel.Local, "x", "x", NetEntity.Invalid, null);
-            Assert.That(mentions.ForRecipient(msg, new NetUserId(Guid.NewGuid())), Is.SameAs(msg),
+            var other = new NetUserId(Guid.NewGuid());
+            using (mentions.Begin(session, $"@{name} hold", true, out var sent))
+            {
+                Assert.That(sent, Is.EqualTo("hold"));
+                Assert.That(mentions.ForRecipient(msg, session.UserId).AudioPath, Is.EqualTo(WGStaffMentions.PingSound),
+                    "The pinged player has no copy of their own.");
+                Assert.That(mentions.ForRecipient(msg, other), Is.SameAs(msg), "Someone else got a copy meant for the pinged player.");
+
+                // A radio speaker relays the line with no player behind it: the pinged player still gets the ping.
+                using (mentions.Begin(null, "hold", true, out _))
+                {
+                    Assert.That(mentions.ForRecipient(msg, session.UserId).AudioPath, Is.EqualTo(WGStaffMentions.PingSound),
+                        "A relayed line lost the ping.");
+                }
+
+                // A player's own message sent meanwhile carries no ping.
+                using (mentions.Begin(session, "no pings here", true, out _))
+                {
+                    Assert.That(mentions.ForRecipient(msg, session.UserId), Is.SameAs(msg), "An unrelated message pinged.");
+                }
+            }
+
+            Assert.That(mentions.ForRecipient(msg, session.UserId), Is.SameAs(msg),
                 "Outside a message's sending, nobody gets a copy of their own.");
+
+            // A radio prefix with only pings after it leaves nothing to say.
+            using (mentions.Begin(session, $";@{name}", true, out var radio))
+            {
+                Assert.That(radio, Is.Empty, "A radio prefix alone was left to send.");
+            }
         });
 
         // A message that is nothing but pings isn't spoken at all.
@@ -134,9 +162,10 @@ public sealed class StaffMentionTest
             Assert.That(edit.Text, Is.EqualTo($"hey @{name} "));
             Assert.That(edit.CursorPosition, Is.EqualTo(edit.Text.Length));
 
-            Assert.That(chat.SplitInputContents($"@{name} hello").chatChannel, Is.EqualTo(ChatSelectChannel.None),
+            Assert.That(pings.OpensWithPing($"@{name} hello"), Is.True,
                 "A staff ping opening a message was taken for the emote prefix.");
-            Assert.That(chat.SplitInputContents("@waves").chatChannel, Is.EqualTo(ChatSelectChannel.Emotes));
+            Assert.That(pings.OpensWithPing("@waves hello"), Is.False, "An emote was taken for a ping.");
+            Assert.That(chat.SplitInputContents($"@{name} hello").chatChannel, Is.Not.EqualTo(ChatSelectChannel.Emotes));
         });
 
         await server.WaitPost(() => entMan.DeleteEntity(body));

@@ -29,8 +29,11 @@ usernames, so the pings stay in the text and the pinged player's own name is hig
 and in-game OOC entry points, and `ChatManager.TrySendOOCMessage`. The scope finds the pings, strips them where the
 channel hides usernames and stays open while the message is sent. Each place a message goes out to a client
 (`ChatManager.ChatMessageToOne`, `ChatMessageToMany`, `ChatMessageToAll`, and the radio's `RadioSystem` and
-`HeadsetSystem`) asks `ForRecipient` for that client's copy. Scopes nest: a message sent from inside another (an NPC
-answering, say) opens its own, so it never carries the outer message's pings. Every ping is in the admin log.
+`HeadsetSystem`, and a borer's copy of its host's headset) asks `ForRecipient` for that client's copy. Scopes nest. A
+player's message sent from inside another opens its own, so it never carries the outer message's pings. A line no
+player sent, such as a radio speaker relaying the message, stays in the outer scope, so a pinged player hears the ping
+through a speaker too. A radio or local prefix with only pings after it counts as nothing written. Every ping is in the
+admin log.
 
 A copy is a ping when its sound is the ping sound (`WGStaffMentions.PingSound`). Only the server sets a message's sound,
 so typed markup can't fake one. `WGStaffMentionUIController.Apply` swaps the server's colour for the player's own and
@@ -76,6 +79,7 @@ Mentor chat, once it is in, needs one line where its messages come in, as `TrySe
 - [`Content.Client/UserInterface/Systems/Chat/ChatUIController.cs`](../../../Content.Client/UserInterface/Systems/Chat/ChatUIController.cs)
   - a staff ping opening a message isn't the emote prefix
   - a staff ping is coloured, tinted and heard
+- [`Content.Server/_Mono/CorticalBorer/CorticalBorerInfestedSystem.cs`](../../_Mono/CorticalBorer/CorticalBorerInfestedSystem.cs): a pinged borer gets its own copy of a staff ping
 - [`Content.Server/Chat/Managers/ChatManager.cs`](../../Chat/Managers/ChatManager.cs)
   - staff pings in OOC, admin and event chat
   - a pinged player gets their own copy
@@ -83,7 +87,7 @@ Mentor chat, once it is in, needs one line where its messages come in, as `TrySe
 - [`Content.Server/Chat/Systems/ChatSystem.cs`](../../Chat/Systems/ChatSystem.cs)
   - staff pings; the username stays out of in-character text
   - staff pings; the username stays out of LOOC and dead chat
-- [`Content.Server/Radio/EntitySystems/HeadsetSystem.cs`](../../Radio/EntitySystems/HeadsetSystem.cs): a pinged listener gets their own copy
+- [`Content.Server/Radio/EntitySystems/HeadsetSystem.cs`](../../Radio/EntitySystems/HeadsetSystem.cs): a pinged wearer gets their own copy; the event below keeps the plain one
 - [`Content.Server/Radio/EntitySystems/RadioSystem.cs`](../../Radio/EntitySystems/RadioSystem.cs): a pinged listener gets their own copy
 
 <!-- WOLFGATE-GENERATED END -->
