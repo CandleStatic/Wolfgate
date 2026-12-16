@@ -177,7 +177,7 @@
     <ui:MenuButton
         Name="MentorHelpButton"
         Access="Internal"
-        Icon="{xe:Tex '/Textures/Interface/Nano/help.png'}"
+        Icon="{xe:Tex '/Textures/_WG/MentorHelp/Icons/user-graduate.png'}"
         ToolTip="{Loc 'wg-mhelp-button-tooltip'}"
         MinSize="42 64"
         HorizontalExpand="True"
