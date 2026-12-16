@@ -404,6 +404,9 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Content.Server/CartridgeLoader/Cartridges/CrewManifestCartridgeSystem.cs`](../../CartridgeLoader/Cartridges/CrewManifestCartridgeSystem.cs): Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields.
 - [`Content.Server/Chat/AutoEmoteComponent.cs`](../../Chat/AutoEmoteComponent.cs): Engine v289 removed the PrototypeId serializers; uses the EngineCompat copies.
 - [`Content.Server/Chat/EmoteOnDamageComponent.cs`](../../Chat/EmoteOnDamageComponent.cs): Engine v289 removed the PrototypeId serializers; uses the EngineCompat copies.
+- [`Content.Server/Chat/SuicideSystem.cs`](../../Chat/SuicideSystem.cs)
+  - engine v299 orders components alphabetically, so the default ran before the held weapon
+  - upstream's single suicide handler, so the held weapon is tried before the default
 - [`Content.Server/Chat/Systems/ChatSystem.cs`](../../Chat/Systems/ChatSystem.cs): Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields.
 - [`Content.Server/Chemistry/Components/RandomFillSolutionComponent.cs`](../../Chemistry/Components/RandomFillSolutionComponent.cs): Engine v289 removed the PrototypeId serializers; uses the EngineCompat copies.
 - [`Content.Server/Chemistry/Components/ReagentDispenserComponent.cs`](../../Chemistry/Components/ReagentDispenserComponent.cs): Engine v289 removed the PrototypeId serializers; uses the EngineCompat copies.
