@@ -110,6 +110,10 @@ public sealed class WGTitleScreenTest
             Assert.That(housed, Does.Not.Contain(panel));
             Assert.That(housed.Any(control => control.Name == "ActiveCrews"), Is.False);
             Assert.That(panel.Width, Is.GreaterThan(housing.Width), "the test merges sit a little wider than the menu");
+            var titleCentre = screen.ServerName.GlobalPosition.X + screen.ServerName.Width / 2;
+            var ruleCentre = screen.TitleRule.GlobalPosition.X + screen.TitleRule.Width / 2;
+            Assert.That(titleCentre, Is.EqualTo(ruleCentre).Within(2f), "the title is centred over its rule");
+            Assert.That(screen.ServerName.Width, Is.LessThan(screen.TitleRule.Width), "the title takes its own width, not the rule's");
             Assert.That(screen.TitleRule.GlobalPosition.Y,
                 Is.GreaterThanOrEqualTo(screen.ServerName.GlobalPosition.Y + screen.ServerName.Height - 1));
 

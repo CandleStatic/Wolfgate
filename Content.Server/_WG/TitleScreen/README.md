@@ -90,6 +90,7 @@ the Character Creator. Their strings follow the rules in
   - titleScreen namespace for the neon rule and the test merge panel
   - the title and main actions join the menu entries in the page, so one housing holds all three
   - the housing round the title and menu, after Aphelion's lobby panel; the test merges below sit a little wider
+  - the title sits centred over its neon rule
   - the spectrum rule under the title drifts, glows and plays its effects
   - closes the housing
   - the crews line up with the menu text inside the housing
