@@ -113,10 +113,9 @@ public sealed class WGStaffMentionSystem : EntitySystem
         if (scope.Targets.TryGetValue(recipient, out var name))
         {
             var wrapped = msg.WrappedMessage;
+            var found = false;
             if (!scope.Hidden)
-                wrapped = WGStaffMentionText.Mark(wrapped, name, WGStaffMentions.Open(WGStaffMentions.ServerColor), WGStaffMentions.Close, out var found);
-            else
-                found = false;
+                wrapped = WGStaffMentionText.Mark(wrapped, name, WGStaffMentions.Open(WGStaffMentions.ServerColor), WGStaffMentions.Close, out found);
 
             if (!found)
                 wrapped = string.Concat(WGStaffMentions.Open(WGStaffMentions.ServerColor), "@", name, WGStaffMentions.Close, " ", wrapped);
