@@ -144,13 +144,11 @@ public sealed class MentorApplicationsControl : BoxContainer
         return application.Concerns.Count + (application.NotesHidden ? 1 : 0);
     }
 
+    /// <summary>A filter toggle as wide as its label; the search box beside it is what gives way.</summary>
     private static Button Filter(string key, string style)
     {
         var button = MentorUi.Toggle(Loc.GetString(key), style);
         button.HorizontalExpand = false;
-        button.ClipText = true;
-        button.MinWidth = 110;
-        button.ToolTip = button.Text;
         return button;
     }
 

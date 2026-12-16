@@ -6,7 +6,11 @@ unclaimed ticket falls back to staff as a Gameplay ahelp. Players reach it from 
 `mhelp` and the how-to topic in Admin Help; staff can send an ahelp over to it.
 
 `WGMentorHelpSystem` holds the round's tickets in memory and writes each message and state change to the database in
-the background (`MentorTicket.Writes`). Responders are on-duty mentors (from `WGMentorSystem` in the `Mentors`
+the background (`MentorTicket.Writes`). Closed tickets stay until the round ends (the latest 100). A player may reopen
+or rate a closed one for 10 minutes; after that it is archived: it leaves the queue of responders who neither held nor
+wrote in it (staff keep it), and the asker's window goes back to the question form, with it among their earlier
+questions (`WGMentorHelpPlayerStateEvent.History`, the latest 20). A reconnect, or Mentor status lost and regained,
+sends the player all of this again. Responders are on-duty mentors (from `WGMentorSystem` in the `Mentors`
 module) and staff with Adminhelp or Event. A ticket marked as about a secret role reaches only mentors out of the
 round (no body, or a ghost whose character is dead), and staff; mentors see it under "Someone (secret role)", never
 the character's name. Names follow decision D6: the asker sees responders only as "Mentor" (staff too), responders see
@@ -108,7 +112,9 @@ With the Admin Help:
   into the player's open ahelp ticket, keeping its category and claim, or opens one that waits for staff; it is
   stored and copied to the ticket's Discord thread like any line, and the player gets a line saying staff will answer
   there (`BwoinkSystem.RelayMentorTicket`, `AHelpTicketSystem.WGMentorHelpLine`). The fallback's question joins or
-  opens a ticket the same way.
+  opens a ticket the same way. After any of the three the asker's ahelp window opens, and a staff member who pressed
+  Send to Staff gets the ticket panel open on the player's ticket (`WGMentorHelpOpenAHelpEvent`,
+  `WGMentorHelpAHelpOpenSystem` on the client).
 
 Ticket lines are copied to the mentors' Discord channel through `wg.mentor.discord_webhook`
 (`WGMentorHelpDiscordSystem`), what people wrote as inline code (no markdown, links or invites), at most 50 waiting;
@@ -177,6 +183,7 @@ by `Tools/_WG/MentorHelp/gen_mentor_icon.py` from the package's `fa-solid-900.tt
 - [`Content.Client/_WG/MentorHelp/MentorHistoryControl.cs`](../../../Content.Client/_WG/MentorHelp/MentorHistoryControl.cs)
 - [`Content.Client/_WG/MentorHelp/WGClientMentorHelpHistorySystem.cs`](../../../Content.Client/_WG/MentorHelp/WGClientMentorHelpHistorySystem.cs)
 - [`Content.Client/_WG/MentorHelp/WGClientMentorHelpSystem.cs`](../../../Content.Client/_WG/MentorHelp/WGClientMentorHelpSystem.cs)
+- [`Content.Client/_WG/MentorHelp/WGMentorHelpAHelpOpenSystem.cs`](../../../Content.Client/_WG/MentorHelp/WGMentorHelpAHelpOpenSystem.cs)
 
 ### Integration tests
 
@@ -184,6 +191,7 @@ by `Tools/_WG/MentorHelp/gen_mentor_icon.py` from the package's `fa-solid-900.tt
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpClaimTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpClaimTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpDbTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpDbTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpExtrasTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpExtrasTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpHistorySearchTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpHistorySearchTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpHistoryTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpHistoryTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpReopenRulesTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpReopenRulesTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpRequestTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpRequestTest.cs)

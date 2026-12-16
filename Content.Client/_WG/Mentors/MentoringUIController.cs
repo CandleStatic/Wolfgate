@@ -121,8 +121,9 @@ public sealed class MentoringUIController : UIController, IOnSystemChanged<WGCli
         }
     }
 
+    /// <summary>Whether the form can't be sent now; Staff may send it past the requirements to test.</summary>
     private static bool Blocked(WGMentorPageStateEvent state)
     {
-        return state.Status != MentorPageStatus.Apply || state.Blocks.Count > 0;
+        return state.Status != MentorPageStatus.Apply || state.Blocks.Count > 0 && !state.StaffBypass;
     }
 }

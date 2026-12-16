@@ -373,8 +373,10 @@ public sealed class WGMentorApplicationSystem : EntitySystem
             if (record.HasPending)
                 return Loc.GetString("wg-mentor-page-pending");
 
+            // A Moderator may apply past the requirements to test the flow; the flag is read here, never from the client.
             var result = MentorEligibility.Check(record, _cfg.GetCVar(MentorCVars.MinHours), DateTime.UtcNow);
-            if (!result.CanApply)
+            var skipped = !result.CanApply && session != null && _admin.HasAdminFlag(session, AdminFlags.Moderator);
+            if (!result.CanApply && !skipped)
                 return BlockText(result.Blocks[0], record);
 
             var clean = new Dictionary<string, string>();
@@ -390,8 +392,10 @@ public sealed class WGMentorApplicationSystem : EntitySystem
             if (MentorForm.Required.Any(id => !clean.ContainsKey(id)))
                 return Loc.GetString("wg-mentor-page-answers-needed");
 
+            // Past the requirements, a Staff tester is judged as a player who met them: on their concerns alone.
             var mode = Mode();
-            var auto = mode == "auto" || mode == "hybrid" && result.Spotless;
+            var spotless = skipped ? result.Concerns.Count == 0 : result.Spotless;
+            var auto = mode == "auto" || mode == "hybrid" && spotless;
 
             var application = new WolfgateMentorApplication
             {
@@ -399,7 +403,7 @@ public sealed class WGMentorApplicationSystem : EntitySystem
                 CreatedAt = DateTime.UtcNow,
                 PlaytimeMinutes = (int) record.Playtime.TotalMinutes,
                 Answers = JsonSerializer.Serialize(clean),
-                RecordSummary = MentorEligibility.Summary(record, result),
+                RecordSummary = MentorEligibility.Summary(record, result, skipped),
                 State = auto ? StateAutoApproved : StatePending,
                 ReviewedAt = auto ? DateTime.UtcNow : null,
             };
@@ -407,6 +411,11 @@ public sealed class WGMentorApplicationSystem : EntitySystem
             var applicationId = await _db.AddMentorApplicationAsync(application);
             _adminLog.Add(LogType.WGMentor, LogImpact.Low,
                 $"Mentor roster: {Who(user, session):player} applied to be a mentor (#{applicationId}, {(auto ? "approved at once" : "queued")})");
+            if (skipped)
+            {
+                _adminLog.Add(LogType.WGMentor, LogImpact.Medium,
+                    $"Mentor roster: {Who(user, session):player} skipped the mentor requirements ({string.Join(", ", result.Blocks.Select(b => MentorEligibility.Code(b)))}) on application #{applicationId} as a Staff tester");
+            }
 
             if (auto)
             {
@@ -490,11 +499,12 @@ public sealed class WGMentorApplicationSystem : EntitySystem
         string logged;
         if (approve)
         {
-            // The record shown is from when they applied; look again before granting.
+            // The record shown is from when they applied; look again before granting. A Staff tester's application
+            // went in past the requirements, so they don't stop it now either; a ban still stops the grant below.
             _players.TryGetSessionById(user, out var session);
             var record = await GatherAsync(user, session, row);
             var result = MentorEligibility.Check(record, _cfg.GetCVar(MentorCVars.MinHours), now);
-            if (!result.CanApply)
+            if (!result.CanApply && !StaffTested(application))
                 return Loc.GetString("wg-mentor-review-blocked", ("reason", BlockText(result.Blocks[0], record)));
 
             if (!staff && (result.Concerns.Count > 0 || StoredConcerns(application).Count > 0))
@@ -542,6 +552,19 @@ public sealed class WGMentorApplicationSystem : EntitySystem
         catch (JsonException)
         {
             return new List<MentorConcernLine>();
+        }
+    }
+
+    /// <summary>Whether a Staff tester made the application past the requirements.</summary>
+    public static bool StaffTested(WolfgateMentorApplication application)
+    {
+        try
+        {
+            return MentorEligibility.RequirementsSkipped(JsonNode.Parse(application.RecordSummary));
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 

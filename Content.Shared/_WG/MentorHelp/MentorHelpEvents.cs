@@ -157,6 +157,12 @@ public sealed class WGMentorHelpPlayerStateEvent : EntityEventArgs
 
     /// <summary>The server's clock when sent, so the client can measure its own against it.</summary>
     public DateTime ServerNow = DateTime.UtcNow;
+
+    /// <summary>
+    /// The asker's other questions this round, all closed, newest first; null when they haven't changed since the
+    /// last state.
+    /// </summary>
+    public List<MentorHelpPlayerTicket>? History;
 }
 
 /// <summary>Server to a responder: every ticket they may see, replacing what they had.</summary>
@@ -233,6 +239,17 @@ public sealed class WGMentorHelpNoticeEvent : EntityEventArgs
 
     /// <summary>Opens the window to show it (staff moved the player's ahelp there); others wait for the window.</summary>
     public bool Open;
+}
+
+/// <summary>
+/// Server to the asker, and to the staff member who sent it: a Mentor Help question went to staff, so the ahelp
+/// opens on the asker's ticket.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed class WGMentorHelpOpenAHelpEvent : EntityEventArgs
+{
+    /// <summary>The asker, whose ahelp ticket staff open.</summary>
+    public NetUserId Player;
 }
 
 /// <summary>Client to server: open a ticket.</summary>

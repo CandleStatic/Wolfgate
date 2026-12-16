@@ -45,9 +45,10 @@ public enum MentorHelpOpenResult : byte
 
 /// <summary>
 /// Mentor Help tickets: opened by players, answered by on-duty mentors and staff, closed by resolve, the player, idling,
-/// the staff fallback or the round's end. Tickets live in memory for the round; every message and state change is
-/// written to the database in the background. Names follow D6: the asker sees responders only as "Mentor", responders
-/// see the asker only by character name, staff see both.
+/// the staff fallback or the round's end. Tickets live in memory for the round, closed ones too (the latest
+/// <see cref="MaxKeptClosed"/>), so a reconnect or a regained Mentor status brings them back; every message and state
+/// change is written to the database in the background. Names follow D6: the asker sees responders only as "Mentor",
+/// responders see the asker only by character name, staff see both.
 /// </summary>
 public sealed partial class WGMentorHelpSystem : EntitySystem
 {
@@ -91,6 +92,12 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
 
     /// <summary>Lines a ticket takes; past this the conversation belongs with staff or in a new question.</summary>
     public const int MaxLines = 200;
+
+    /// <summary>Closed tickets kept for the round; past this the oldest closed one is forgotten.</summary>
+    public const int MaxKeptClosed = 100;
+
+    /// <summary>How many of an asker's earlier questions this round they are sent.</summary>
+    public const int MaxHistory = 20;
 
     /// <summary>Rate limit on everything a client asks Mentor Help to do.</summary>
     private const string RateLimitKey = "MentorHelp";
@@ -168,7 +175,7 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
     /// <summary>Raised after a ticket closes, for whatever followed it (a mentor watching, a critter).</summary>
     public event Action<MentorTicket>? TicketClosed;
 
-    /// <summary>Every ticket held this round, open and recently closed.</summary>
+    /// <summary>Every ticket held this round, open and closed.</summary>
     public IReadOnlyDictionary<int, MentorTicket> Tickets => _tickets;
 
     /// <summary>Whether a connected player has a Mentor Help mute (the <c>Mentor:Help</c> role ban) in force.</summary>
@@ -187,6 +194,15 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
     public MentorTicket? GetLatestTicket(NetUserId player)
     {
         return _tickets.Values.Where(t => t.Player == player).MaxBy(t => t.Id);
+    }
+
+    /// <summary>
+    /// The ticket the asker's window shows: their latest, unless it closed longer than the reopen window ago and is
+    /// only among their earlier questions now.
+    /// </summary>
+    public MentorTicket? GetCurrentTicket(NetUserId player)
+    {
+        return GetLatestTicket(player) is { Archived: false } ticket ? ticket : null;
     }
 
     /// <summary>Staff who see every ticket: the Adminhelp or Event flag.</summary>
@@ -215,6 +231,19 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
     }
 
     /// <summary>
+    /// Whether a ticket is in a responder's queue: one they may see, and once it is archived, only for staff and the
+    /// responders who held or wrote in it.
+    /// </summary>
+    public bool Listed(ICommonSession session, MentorTicket ticket)
+    {
+        if (!CanSee(session, ticket))
+            return false;
+
+        return !ticket.Archived || ticket.Claimer == session.UserId || ticket.Participants.Contains(session.UserId)
+               || IsStaff(session);
+    }
+
+    /// <summary>
     /// Whether a player's character this round is alive somewhere, even while they look on as a ghost: they may go
     /// back to it, so they count as playing for spoiler-safe tickets. A critter a ghost went into for good isn't one.
     /// </summary>
@@ -227,10 +256,13 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
                && !_mobState.IsDead(body);
     }
 
-    /// <summary>Whether a ticket goes in a player's queue: those they may answer, and a responder's own question.</summary>
+    /// <summary>
+    /// Whether a ticket goes in a player's queue: those listed for them to answer (see <see cref="Listed"/>), and a
+    /// responder's own question.
+    /// </summary>
     public bool CanList(ICommonSession session, MentorTicket ticket)
     {
-        return CanSee(session, ticket) || session.UserId == ticket.Player && IsResponder(session);
+        return Listed(session, ticket) || session.UserId == ticket.Player && IsResponder(session);
     }
 
     /// <summary>How the admin log names whoever acted in Mentor Help: their role, then the player.</summary>
@@ -281,7 +313,6 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
             return MentorHelpOpenResult.Cooldown;
 
         _lastOpened[player.UserId] = now;
-        DropClosed(player.UserId);
 
         var ticket = new MentorTicket
         {
@@ -307,7 +338,8 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
         _adminLog.Add(LogType.WGMentorHelp, LogImpact.Low,
             $"Mentor Help: {Role(player)} {player:player} opened ticket #{ticket.Id}{(secret ? " (secret role)" : "")}{(fromAhelp ? " (from the ahelp)" : "")}: {clean}");
 
-        Publish(ticket, alert: true, everyone: true);
+        // The question before this one moves to the asker's earlier questions.
+        Publish(ticket, alert: true, everyone: true, history: true);
         return MentorHelpOpenResult.Opened;
     }
 
@@ -355,7 +387,7 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
     public bool Reopen(ICommonSession player)
     {
         if (GetOpenTicket(player.UserId) != null
-            || GetLatestTicket(player.UserId) is not { Closed: true } ticket
+            || GetCurrentTicket(player.UserId) is not { Closed: true } ticket
             || !CanReopen(ticket)
             || !MayAsk(player))
         {
@@ -445,7 +477,7 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
     public bool Rate(ICommonSession player, bool up, string? comment)
     {
         // Once a ticket, and once again after each reopen, replacing the rating before.
-        if (GetLatestTicket(player.UserId) is not { Closed: true, Answered: true } ticket
+        if (GetCurrentTicket(player.UserId) is not { Closed: true, Answered: true } ticket
             || ticket.Rating != null && !ticket.MayRateAgain)
         {
             return false;
@@ -607,13 +639,14 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
         _bwoink.RelayMentorTicket(ticket.Player, AHelpCategory.Gameplay, Tag(ticket), $"{header}\n{Transcript(ticket)}",
             Loc.GetString("wg-mhelp-ahelp-escalated-player"));
         Close(ticket, MentorCloseReason.Escalated, responder);
+        OpenAHelp(ticket.Player, responder);
         return true;
     }
 
     /// <summary>The asker reports their latest ticket to staff as a Player-issue ahelp with the conversation. Once a ticket.</summary>
     public bool Report(ICommonSession player)
     {
-        if (GetLatestTicket(player.UserId) is not { Answered: true, Reported: false } ticket)
+        if (GetCurrentTicket(player.UserId) is not { Answered: true, Reported: false } ticket)
             return false;
 
         ticket.Reported = true;
@@ -622,6 +655,7 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
             Loc.GetString("wg-mhelp-ahelp-reported-player"));
         Notice(player.UserId, Loc.GetString("wg-mhelp-report-sent"));
         Publish(ticket);
+        OpenAHelp(ticket.Player, null);
 
         _adminLog.Add(LogType.WGMentorHelp, LogImpact.Medium,
             $"Mentor Help: asker {player:player} reported ticket #{ticket.Id} (answered by {ticket.ClaimerName ?? "nobody"}) to staff");
@@ -740,8 +774,8 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
         {
             if (ticket.Closed)
             {
-                if (now - ticket.ClosedTime >= ReopenWindow)
-                    Drop(ticket);
+                if (!ticket.Archived && now - ticket.ClosedTime >= ReopenWindow)
+                    Archive(ticket);
 
                 continue;
             }
@@ -826,6 +860,42 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
         _discord.Closed(ticket);
         Publish(ticket);
         TicketClosed?.Invoke(ticket);
+        TrimClosed();
+    }
+
+    /// <summary>Forgets the oldest closed tickets past <see cref="MaxKeptClosed"/>.</summary>
+    private void TrimClosed()
+    {
+        var closed = _tickets.Values.Where(t => t.Closed).ToList();
+        if (closed.Count <= MaxKeptClosed)
+            return;
+
+        foreach (var ticket in closed.OrderBy(t => t.ClosedTime).ThenBy(t => t.Id).Take(closed.Count - MaxKeptClosed))
+        {
+            Drop(ticket);
+        }
+    }
+
+    /// <summary>
+    /// A closed ticket passed the reopen window: it leaves the queues of responders who had no part in it, and the
+    /// asker's window shows the question form again, with it among their earlier questions.
+    /// </summary>
+    private void Archive(MentorTicket ticket)
+    {
+        ticket.Archived = true;
+        foreach (var user in ticket.SentTo.ToList())
+        {
+            var connected = _players.TryGetSessionById(user, out var session) && session.Status == SessionStatus.InGame;
+            if (connected && CanList(session!, ticket))
+                continue;
+
+            ticket.SentTo.Remove(user);
+            if (connected)
+                RaiseNetworkEvent(new WGMentorHelpTicketRemovedEvent { Id = ticket.Id }, session!);
+        }
+
+        if (GetLatestTicket(ticket.Player) == ticket)
+            SendPlayerState(ticket.Player, history: true);
     }
 
     /// <summary>Nobody claimed it in time: the question goes to staff as a Gameplay ahelp, tagged with the ticket.</summary>
@@ -838,6 +908,24 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
         _players.TryGetSessionById(ticket.Player, out var session);
         _bwoink.SendFromMentorHelp(ticket.Player, ticket.PlayerName, session?.Channel, $"{Tag(ticket)} {question}", AHelpCategory.Gameplay);
         Close(ticket, MentorCloseReason.Fallback, null);
+        OpenAHelp(ticket.Player, null);
+    }
+
+    /// <summary>
+    /// A question went to staff: the asker's ahelp opens on their ticket, and so does the panel of the staff member who
+    /// sent it, when they are staff who may answer it.
+    /// </summary>
+    private void OpenAHelp(NetUserId player, ICommonSession? sender)
+    {
+        var ev = new WGMentorHelpOpenAHelpEvent { Player = player };
+        if (_players.TryGetSessionById(player, out var asker) && asker.Status == SessionStatus.InGame)
+            RaiseNetworkEvent(ev, asker);
+
+        if (sender != null && sender.UserId != player && sender.Status == SessionStatus.InGame
+            && IsStaff(sender) && _bwoink.WGCanAnswer(sender, player))
+        {
+            RaiseNetworkEvent(ev, sender);
+        }
     }
 
     private void OnRoundRestart(RoundRestartCleanupEvent ev)
@@ -860,28 +948,17 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
     /// <summary>Forgets a closed ticket and takes it out of every window.</summary>
     private void Drop(MentorTicket ticket)
     {
-        _tickets.Remove(ticket.Id);
+        if (!_tickets.Remove(ticket.Id))
+            return;
+
         foreach (var user in ticket.SentTo)
         {
             if (_players.TryGetSessionById(user, out var session) && session.Status == SessionStatus.InGame)
                 RaiseNetworkEvent(new WGMentorHelpTicketRemovedEvent { Id = ticket.Id }, session);
         }
 
-        if (_players.TryGetSessionById(ticket.Player, out var asker)
-            && asker.Status == SessionStatus.InGame
-            && GetLatestTicket(ticket.Player) == null)
-        {
-            RaiseNetworkEvent(new WGMentorHelpPlayerStateEvent(), asker);
-        }
-    }
-
-    /// <summary>Forgets a player's closed tickets before they open a new one.</summary>
-    private void DropClosed(NetUserId player)
-    {
-        foreach (var ticket in _tickets.Values.Where(t => t.Player == player && t.Closed).ToList())
-        {
-            Drop(ticket);
-        }
+        ticket.SentTo.Clear();
+        SendPlayerState(ticket.Player, history: true);
     }
 
     #endregion
@@ -892,15 +969,17 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
     /// Sends a ticket to its asker and to every responder who may see it; takes it from those who no longer may. A
     /// responder who already has it and gets one new line gets that line alone. With <paramref name="alert"/> the
     /// claimer and the responders who wrote in it hear it; with <paramref name="everyone"/> (a new or released
-    /// question) every responder who sees it does.
+    /// question) every responder who sees it does. With <paramref name="history"/> the asker gets their earlier
+    /// questions again too.
     /// </summary>
-    private void Publish(MentorTicket ticket, bool alert = false, bool everyone = false)
+    private void Publish(MentorTicket ticket, bool alert = false, bool everyone = false, bool history = false)
     {
         var added = ticket.NewLines == 1 ? ticket.Lines[^1] : null;
         ticket.NewLines = 0;
 
-        if (_players.TryGetSessionById(ticket.Player, out var asker) && asker.Status == SessionStatus.InGame)
-            RaiseNetworkEvent(new WGMentorHelpPlayerStateEvent { Ticket = PlayerView(ticket) }, asker);
+        // The asker's window shows their latest question; an earlier one changes only their history.
+        if (history || GetLatestTicket(ticket.Player) == ticket)
+            SendPlayerState(ticket.Player, history);
 
         foreach (var session in _players.Sessions)
         {
@@ -955,14 +1034,16 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
         }
     }
 
-    /// <summary>Sends a player everything they may see: their own ticket and, as a responder, the queue.</summary>
+    /// <summary>
+    /// Sends a player everything they may see: their own question and earlier ones this round and, as a responder, the
+    /// queue with the closed tickets of the round they may still list.
+    /// </summary>
     public void SendState(ICommonSession session)
     {
         if (session.Status != SessionStatus.InGame)
             return;
 
-        var own = GetLatestTicket(session.UserId);
-        RaiseNetworkEvent(new WGMentorHelpPlayerStateEvent { Ticket = own == null ? null : PlayerView(own) }, session);
+        RaiseNetworkEvent(PlayerState(session.UserId, history: true), session);
 
         var snapshot = new WGMentorHelpSnapshotEvent
         {
@@ -984,6 +1065,32 @@ public sealed partial class WGMentorHelpSystem : EntitySystem
         }
 
         RaiseNetworkEvent(snapshot, session);
+    }
+
+    private void SendPlayerState(NetUserId player, bool history)
+    {
+        if (_players.TryGetSessionById(player, out var asker) && asker.Status == SessionStatus.InGame)
+            RaiseNetworkEvent(PlayerState(player, history), asker);
+    }
+
+    /// <summary>
+    /// The asker's state: the question their window shows and, with <paramref name="history"/>, their other questions
+    /// this round, newest first (at most <see cref="MaxHistory"/>).
+    /// </summary>
+    private WGMentorHelpPlayerStateEvent PlayerState(NetUserId player, bool history)
+    {
+        var current = GetCurrentTicket(player);
+        var state = new WGMentorHelpPlayerStateEvent { Ticket = current == null ? null : PlayerView(current) };
+        if (!history)
+            return state;
+
+        state.History = _tickets.Values
+            .Where(t => t.Player == player && t.Closed && t != current)
+            .OrderByDescending(t => t.Id)
+            .Take(MaxHistory)
+            .Select(PlayerView)
+            .ToList();
+        return state;
     }
 
     /// <summary>The asker's view: responders are only "Mentor", notes for responders are left out.</summary>
