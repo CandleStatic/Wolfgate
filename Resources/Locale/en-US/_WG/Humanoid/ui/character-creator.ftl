@@ -13,7 +13,7 @@ wg-marking-remove = Remove
 wg-marking-layer-colour = { $layer } Colour
 # Used instead when a marking has a single layer, so it does not read "Foo colour".
 wg-marking-colour = Colour
-wg-marking-points-category = { $category }: { $points } Left
+wg-marking-points-category = { $category }: { $points } left
 
 # Body part toggles in the markings picker, keyed by HumanoidVisualLayers
 wg-bodypart-Head = Head
