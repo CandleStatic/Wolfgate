@@ -45,6 +45,15 @@ public sealed class StaffMentionTest
         var chat = pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<ChatUIController>();
         var pings = pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<WGStaffMentionUIController>();
 
+        // A test client logs in from localhost as an admin; with its rights off it is a player like any other.
+        var clientAdmin = pair.Client.ResolveDependency<IClientAdminManager>();
+        await server.WaitPost(() =>
+        {
+            if (admins.GetAdminData(session) != null)
+                admins.DeAdmin(session);
+        });
+        await WaitFor(pair, () => admins.GetAdminData(session) == null && !clientAdmin.IsActive(), "the player's admin rights going off");
+
         // A player who isn't staff writes the name as plain text.
         await server.WaitPost(() => chatManager.TrySendOOCMessage(session, $"plain words @{name}", OOCChatType.OOC));
         var plain = await WaitForMessage(pair, chat, "plain words");
@@ -54,8 +63,13 @@ public sealed class StaffMentionTest
             Assert.That(plain.MessageColorOverride, Is.Null);
         });
 
-        await server.WaitPost(() => admins.PromoteHost(session));
-        var clientAdmin = pair.Client.ResolveDependency<IClientAdminManager>();
+        await server.WaitPost(() =>
+        {
+            if (admins.GetAdminData(session, includeDeAdmin: true) != null)
+                admins.ReAdmin(session);
+            else
+                admins.PromoteHost(session);
+        });
         await WaitFor(pair, () => admins.HasAdminFlag(session, AdminFlags.Admin) && clientAdmin.IsActive(),
             "the player becoming staff");
 
