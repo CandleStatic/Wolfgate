@@ -213,6 +213,17 @@ public sealed class WGMentorHelpNoticeEvent : EntityEventArgs
     public bool Open;
 }
 
+/// <summary>
+/// Server to the asker, and to the staff member who sent it: a Mentor Help question went to staff, so the ahelp
+/// opens on the asker's ticket.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed class WGMentorHelpOpenAHelpEvent : EntityEventArgs
+{
+    /// <summary>The asker, whose ahelp ticket staff open.</summary>
+    public NetUserId Player;
+}
+
 /// <summary>Client to server: open a ticket.</summary>
 [Serializable, NetSerializable]
 public sealed class WGMentorHelpOpenRequest : EntityEventArgs

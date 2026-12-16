@@ -66,7 +66,9 @@ With the Admin Help:
   into the player's open ahelp ticket, keeping its category and claim, or opens one that waits for staff; it is
   stored and copied to the ticket's Discord thread like any line, and the player gets a line saying staff will answer
   there (`BwoinkSystem.RelayMentorTicket`, `AHelpTicketSystem.WGMentorHelpLine`). The fallback's question joins or
-  opens a ticket the same way.
+  opens a ticket the same way. After any of the three the asker's ahelp window opens, and a staff member who pressed
+  Send to Staff gets the ticket panel open on the player's ticket (`WGMentorHelpOpenAHelpEvent`,
+  `WGMentorHelpAHelpOpenSystem` on the client).
 
 Ticket lines are copied to the mentors' Discord channel through `wg.mentor.discord_webhook`
 (`WGMentorHelpDiscordSystem`), what people wrote as inline code (no markdown, links or invites), at most 50 waiting;
@@ -128,6 +130,7 @@ by `Tools/_WG/MentorHelp/gen_mentor_icon.py` from the package's `fa-solid-900.tt
 - [`Content.Client/_WG/MentorHelp/MentorHelpUIController.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpUIController.cs)
 - [`Content.Client/_WG/MentorHelp/MentorHelpWindow.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpWindow.cs)
 - [`Content.Client/_WG/MentorHelp/WGClientMentorHelpSystem.cs`](../../../Content.Client/_WG/MentorHelp/WGClientMentorHelpSystem.cs)
+- [`Content.Client/_WG/MentorHelp/WGMentorHelpAHelpOpenSystem.cs`](../../../Content.Client/_WG/MentorHelp/WGMentorHelpAHelpOpenSystem.cs)
 
 ### Integration tests
 

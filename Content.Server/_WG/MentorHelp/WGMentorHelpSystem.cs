@@ -480,6 +480,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
         _bwoink.RelayMentorTicket(ticket.Player, AHelpCategory.Gameplay, Tag(ticket), $"{header}\n{Transcript(ticket)}",
             Loc.GetString("wg-mhelp-ahelp-escalated-player"));
         Close(ticket, MentorCloseReason.Escalated, responder.Name);
+        OpenAHelp(ticket.Player, responder);
         return true;
     }
 
@@ -495,6 +496,7 @@ public sealed class WGMentorHelpSystem : EntitySystem
             Loc.GetString("wg-mhelp-ahelp-reported-player"));
         Notice(player.UserId, Loc.GetString("wg-mhelp-report-sent"));
         Publish(ticket);
+        OpenAHelp(ticket.Player, null);
 
         _adminLog.Add(LogType.WGMentorHelp, LogImpact.Medium, $"{player.Name} reported mentor ticket #{ticket.Id} to staff");
         return true;
@@ -692,6 +694,24 @@ public sealed class WGMentorHelpSystem : EntitySystem
         _players.TryGetSessionById(ticket.Player, out var session);
         _bwoink.SendFromMentorHelp(ticket.Player, ticket.PlayerName, session?.Channel, $"{Tag(ticket)} {question}", AHelpCategory.Gameplay);
         Close(ticket, MentorCloseReason.Fallback, null);
+        OpenAHelp(ticket.Player, null);
+    }
+
+    /// <summary>
+    /// A question went to staff: the asker's ahelp opens on their ticket, and so does the panel of the staff member who
+    /// sent it, when they are staff who may answer it.
+    /// </summary>
+    private void OpenAHelp(NetUserId player, ICommonSession? sender)
+    {
+        var ev = new WGMentorHelpOpenAHelpEvent { Player = player };
+        if (_players.TryGetSessionById(player, out var asker) && asker.Status == SessionStatus.InGame)
+            RaiseNetworkEvent(ev, asker);
+
+        if (sender != null && sender.UserId != player && sender.Status == SessionStatus.InGame
+            && IsStaff(sender) && _bwoink.WGCanAnswer(sender, player))
+        {
+            RaiseNetworkEvent(ev, sender);
+        }
     }
 
     private void OnRoundRestart(RoundRestartCleanupEvent ev)
