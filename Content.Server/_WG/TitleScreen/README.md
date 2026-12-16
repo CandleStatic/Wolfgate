@@ -10,8 +10,9 @@ The lobby's title screen and the game window's title.
 - **Lobby title**: the same name without its hub tags (`WGServerName.Clean`).
 - **Test merges**: `WGTestMergePanel` sits at the foot of the lobby menu, a little wider than its housing, and lists the pull requests
   this build carries. A long title is cut to the row and scrolls across while the pointer is over it
-  (`WGMarqueeLabel`); its number is in the tooltip. Clicking a row turns its chevron (`WGChevron`), shows the whole
-  title and folds open the pull request's "How to test" section; its Description button opens `WGTestMergeWindow`, the whole description laid out from its Markdown
+  (`WGMarqueeLabel`). A folded row has an Open PR button to the pull request on GitHub. Clicking a row turns its
+  chevron (`WGChevron`), shows the whole title and folds open the pull request's "How to test" section, with a
+  Description button that opens `WGTestMergeWindow`, the whole description laid out from its Markdown
   (`WGMarkdown`), with a button to the pull request on GitHub. The list and descriptions come from the test merge stamp
   (`SymphonyTestMerges`), written by `Tools/_WG/Ci/test_merge.py` or by SSymphony's box build; a stamp without `body`
   shows a line saying the description isn't included. The panel is hidden on a build without test merges. This
