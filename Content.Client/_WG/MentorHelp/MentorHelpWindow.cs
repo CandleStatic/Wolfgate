@@ -73,9 +73,10 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
     private const int AskTab = 0;
     private const int QueueTab = 1;
-    private const int BoardTab = 2;
-    private const int ApplicationsTab = 3;
-    private const int SettingsTab = 4;
+    private const int HistoryTab = 2;
+    private const int BoardTab = 3;
+    private const int ApplicationsTab = 4;
+    private const int SettingsTab = 5;
 
     /// <summary>How long a confirm button waits for its second press.</summary>
     private static readonly TimeSpan ConfirmTime = TimeSpan.FromSeconds(4);
@@ -91,6 +92,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     private readonly Label _notice = new() { FontColorOverride = Color.Khaki, ClipText = true, HorizontalExpand = true, MouseFilter = MouseFilterMode.Stop };
     private readonly MentorBoardControl _board = new() { VerticalExpand = true };
     private readonly MentorApplicationsControl _applications = new() { VerticalExpand = true };
+    private readonly MentorHistoryControl _history = new();
 
     // The asker's tab: the form, then their question as a chat with its actions on the right.
     private readonly BoxContainer _form = Column();
@@ -239,18 +241,22 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
         _tabs.AddChild(BuildAsk());
         _tabs.AddChild(BuildQueue());
+        _tabs.AddChild(Dark(_history));
         _tabs.AddChild(_board);
         _tabs.AddChild(_applications);
         _tabs.AddChild(BuildSettings());
         _tabs.SetTabTitle(AskTab, Loc.GetString("wg-mhelp-window-title"));
         _tabs.SetTabTitle(QueueTab, Loc.GetString("wg-mhelp-queue-title"));
+        _tabs.SetTabTitle(HistoryTab, Loc.GetString("wg-mhelp-history-tab"));
         _tabs.SetTabTitle(BoardTab, Loc.GetString("wg-mentor-board-tab"));
         _tabs.SetTabTitle(ApplicationsTab, Loc.GetString("wg-mentor-tab-applications"));
         _tabs.SetTabTitle(SettingsTab, Loc.GetString("wg-mhelp-settings-tab"));
         OnClose += () => _guidePicker?.Close();
         _tabs.OnTabChanged += tab =>
         {
-            if (tab == BoardTab)
+            if (tab == HistoryTab)
+                _history.Request();
+            else if (tab == BoardTab)
                 _board.Request();
             else if (tab == ApplicationsTab)
                 _applications.Request();
@@ -315,6 +321,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
         var showQueue = state.Responder || state.IsMentor;
         _tabs.SetTabVisible(QueueTab, showQueue);
+        _tabs.SetTabVisible(HistoryTab, state.IsMentor || state.Staff);
         _tabs.SetTabVisible(BoardTab, state.IsMentor || state.Staff);
         _tabs.SetTabVisible(ApplicationsTab, state.IsMentor && state.Tier == MentorTier.Senior);
         _tabs.SetTabVisible(SettingsTab, state.IsMentor || state.Responder);

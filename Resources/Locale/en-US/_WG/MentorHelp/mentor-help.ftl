@@ -199,3 +199,24 @@ wg-mhelp-composer-hint = Enter sends. Shift+Enter starts a new line.
 
 # DRAFT: from the test server fixes, not on the strings page.
 wg-mhelp-ask-back = Back to My Last Question
+
+# DRAFT: the History tab, not on the strings page.
+wg-mhelp-history-tab = History
+wg-mhelp-history-search = Search by #number, name or words in the messages
+wg-mhelp-history-search-tooltip = A number finds that ticket. Words in the messages are searched from { $letters } letters on.
+wg-mhelp-history-search-button = Search
+wg-mhelp-history-load-more = Load More
+wg-mhelp-history-searching = Searching…
+wg-mhelp-history-empty = No tickets match.
+wg-mhelp-history-pick = Pick a ticket on the left to read it.
+wg-mhelp-history-title = #{ $id }, opened { $date }
+wg-mhelp-history-asker = Asked by { $asker }
+wg-mhelp-history-mentor = Mentor: { $mentor }
+wg-mhelp-history-nobody = Nobody answered
+wg-mhelp-history-open = Still open
+wg-mhelp-history-closed = Closed: { $reason }
+wg-mhelp-history-helpful = Rated helpful
+wg-mhelp-history-unhelpful = Rated not helpful
+wg-mhelp-history-unrated = Not rated
+wg-mhelp-history-topic = Topic: { $topic }
+wg-mhelp-history-cleared = (text deleted after the retention period)

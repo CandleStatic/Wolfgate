@@ -27,8 +27,10 @@ responder who already has a ticket gets a new line on its own (`WGMentorHelpTick
 
 On the client, `WGClientMentorHelpSystem` holds what the server sends, and `MentorHelpUIController` opens
 `MentorHelpWindow` from the menu bar button, the lobby menu and Shift+F1 (`WGMentorHelpKeys`). Its tabs: the player's
-own question (ask with a topic and the secret-role box, reply, end, rate, reopen); for responders, the queue; and for
-mentors and staff, Settings (duty, starting off duty, the crown, the sound). In the queue, mentors claim, unclaim,
+own question (ask with a topic and the secret-role box, reply, end, rate, reopen); for responders, the queue; for
+mentors and staff, History (below) and Settings (duty, starting off duty, the crown, the sound). Beside a closed
+question, Ask Something Else shows the new-question form alone, with Back to return to the last question until the new
+one is sent. In the queue, mentors claim, unclaim,
 take over with a note, hand a question to another responder picked from those who can answer it (Staff in stealth are listed to Staff only), mark it answered,
 send it to staff, reply, and reopen once a question they marked answered. The asker reopens a question closed in the
 last 10 minutes (answered, ended or idle) with Reopen or just by replying to it, unless Mentor Help is off or they are
@@ -52,6 +54,19 @@ with their actions, the rating and the visit prompt in a column on the right. Th
 their replies in the chat composer's editor (`WGComposer`, from ChatInput): Enter sends, Shift+Enter starts a new line,
 and a counter shows the letters left. Buttons that can't be undone (I'm Done, Report This Mentor, Mark Answered,
 Send to Staff, deleting a canned answer) are `WGWarnButton`s.
+
+History (`WGMentorHelpHistorySystem`, `MentorHistoryControl`) lists stored tickets newest first, 50 to a page with
+Load More, in the queue's layout: the list on the left, the picked ticket's conversation in the middle, its details on
+the right. Staff see every ticket. A Mentor sees the tickets they held last, wrote in or visited, and their own
+questions; spoiler-safe ones only while out of the round, as in the queue, and always under "Someone (secret
+role)". Names follow D6 as in the live conversation: Mentors get askers by character name only, and their own question
+shows responders as "Mentor". The search takes a ticket number ("#12" for the number alone), part of a character name,
+a responder's username (staff: anyone's), and from three letters, words in the messages. The numbers are the stored
+ones the staff Mentors tab shows, not the round's. The search runs in the database (`SearchMentorTicketsAsync`): the
+text part is a case-insensitive substring match (`lower(text) LIKE`), a scan of the message table, so its cost is
+bounded by the transcript retention (`wg.mentor.transcript_days`, after which the text is cleared) and the page size.
+Requests count against the Mentor Help rate limit, and each player has at most one search and one transcript being
+fetched at a time; more are dropped until it is done.
 
 Every Mentor Help admin log entry starts "Mentor Help:" and names whoever acted with their role (Staff, Trainee
 Mentor, Mentor, Senior Mentor, or the asker), and carries their session, so it shows when the logs are filtered by
@@ -136,13 +151,16 @@ by `Tools/_WG/MentorHelp/gen_mentor_icon.py` from the package's `fa-solid-900.tt
 - [`Content.Server/_WG/MentorHelp/ServerDbManager.MentorHelp.cs`](ServerDbManager.MentorHelp.cs)
 - [`Content.Server/_WG/MentorHelp/WGMentorHelpCannedSystem.cs`](WGMentorHelpCannedSystem.cs)
 - [`Content.Server/_WG/MentorHelp/WGMentorHelpDiscordSystem.cs`](WGMentorHelpDiscordSystem.cs)
+- [`Content.Server/_WG/MentorHelp/WGMentorHelpHistorySystem.cs`](WGMentorHelpHistorySystem.cs)
 - [`Content.Server/_WG/MentorHelp/WGMentorHelpRetentionSystem.cs`](WGMentorHelpRetentionSystem.cs)
 - [`Content.Server/_WG/MentorHelp/WGMentorHelpSystem.cs`](WGMentorHelpSystem.cs)
+- [`Content.Server/_WG/MentorHelp/WGMentorHelpSystem.History.cs`](WGMentorHelpSystem.History.cs)
 
 ### Shared
 
 - [`Content.Shared/_WG/MentorHelp/MentorHelpCVars.cs`](../../../Content.Shared/_WG/MentorHelp/MentorHelpCVars.cs)
 - [`Content.Shared/_WG/MentorHelp/MentorHelpEvents.cs`](../../../Content.Shared/_WG/MentorHelp/MentorHelpEvents.cs)
+- [`Content.Shared/_WG/MentorHelp/MentorHelpHistoryEvents.cs`](../../../Content.Shared/_WG/MentorHelp/MentorHelpHistoryEvents.cs)
 - [`Content.Shared/_WG/MentorHelp/WGMentorHelpKeys.cs`](../../../Content.Shared/_WG/MentorHelp/WGMentorHelpKeys.cs)
 
 ### Client
@@ -156,6 +174,8 @@ by `Tools/_WG/MentorHelp/gen_mentor_icon.py` from the package's `fa-solid-900.tt
 - [`Content.Client/_WG/MentorHelp/MentorHelpAHelpHeader.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpAHelpHeader.cs)
 - [`Content.Client/_WG/MentorHelp/MentorHelpUIController.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpUIController.cs)
 - [`Content.Client/_WG/MentorHelp/MentorHelpWindow.cs`](../../../Content.Client/_WG/MentorHelp/MentorHelpWindow.cs)
+- [`Content.Client/_WG/MentorHelp/MentorHistoryControl.cs`](../../../Content.Client/_WG/MentorHelp/MentorHistoryControl.cs)
+- [`Content.Client/_WG/MentorHelp/WGClientMentorHelpHistorySystem.cs`](../../../Content.Client/_WG/MentorHelp/WGClientMentorHelpHistorySystem.cs)
 - [`Content.Client/_WG/MentorHelp/WGClientMentorHelpSystem.cs`](../../../Content.Client/_WG/MentorHelp/WGClientMentorHelpSystem.cs)
 
 ### Integration tests
@@ -164,6 +184,7 @@ by `Tools/_WG/MentorHelp/gen_mentor_icon.py` from the package's `fa-solid-900.tt
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpClaimTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpClaimTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpDbTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpDbTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpExtrasTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpExtrasTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpHistoryTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpHistoryTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpReopenRulesTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpReopenRulesTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpRequestTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpRequestTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpRoutingTest.cs`](../../../Content.IntegrationTests/Tests/_WG/MentorHelp/MentorHelpRoutingTest.cs)
