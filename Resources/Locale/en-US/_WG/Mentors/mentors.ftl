@@ -1,7 +1,7 @@
 wg-mentor-duty-on = You're on duty as a Mentor.
 wg-mentor-duty-off = You're off duty. You won't get questions or show Mentor marks.
-wg-mentor-duty-toggle = On duty
-wg-mentor-duty-start-off = Start every connection off duty
+wg-mentor-duty-toggle = On Duty
+wg-mentor-duty-start-off = Start Every Connection Off Duty
 wg-mentor-who = { $count ->
     [one] 1 Mentor is on duty.
    *[other] { $count } Mentors are on duty.
@@ -34,7 +34,7 @@ hud-chatbox-channel-MentorChat = { wg-chat-channel-humanized-mentor }
 wg-mentor-examine = They are a Mentor.
 wg-examine-chip-mentor = Mentor
 wg-mentor-card-tooltip = This player is a Mentor. Ask them how the game works in Mentor Help (Shift+F1).
-wg-mentor-crown-option = Show my Mentor mark over my head
+wg-mentor-crown-option = Show My Mentor Crown
 wg-mentor-chat-tag = [M]
 
 guide-entry-wg-mentor-coc = Mentor Code of Conduct
@@ -330,3 +330,6 @@ wg-mentor-page-staff-leave-tooltip = Deletes your roster row and closes any appl
 wg-mentor-page-staff-banned = You can't join the roster while a ban or Mentor ban is in force.
 wg-mentor-page-staff-blocked = You're suspended or inactive on the roster, so you can't join at a tier. Press Leave first.
 wg-mentor-page-staff-nothing = You aren't on the roster and have no application waiting.
+wg-mentor-option-show-icons = Show Mentor Icons
+wg-mentor-option-show-icons-tooltip = Shows a crown over on-duty Mentors.
+wg-mentor-crown-option-tooltip = Players see it only if they turn on Show Mentor Icons in the options.
