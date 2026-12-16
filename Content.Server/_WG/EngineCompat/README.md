@@ -965,6 +965,7 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Content.Shared/Zombies/ZombieComponent.cs`](../../../Content.Shared/Zombies/ZombieComponent.cs): Engine v289 removed the PrototypeId serializers; uses the EngineCompat copies.
 - [`Resources/Locale/en-US/replays/replays.ftl`](../../../Resources/Locale/en-US/replays/replays.ftl): Engine v291 ships cmd-replay-toggleui-desc; duplicate removed.
 - [`Resources/Prototypes/_CE/Entities/Structures/Architecture/Ladders/base.yml`](../../../Resources/Prototypes/_CE/Entities/Structures/Architecture/Ladders/base.yml): Engine v286 Box2 rejects inverted bounds; fixture bounds normalized. Engine v287 occluders dropped boundingBox; the default polygon matches.
+- [`Resources/Prototypes/_Funkystation/Entities/Structures/Machines/Atmospherics/crystallizer.yml`](../../../Resources/Prototypes/_Funkystation/Entities/Structures/Machines/Atmospherics/crystallizer.yml): engine v298 fixtures need a shape; BaseStructure's
 - [`Resources/Prototypes/_Mono/Entities/Clothing/Head/modsuit.yml`](../../../Resources/Prototypes/_Mono/Entities/Clothing/Head/modsuit.yml): Engine v291 replaced PointLight mask paths with lightMask prototypes.
 - [`Resources/Prototypes/_Mono/Entities/Clothing/OuterClothing/Hardsuits/trauma.yml`](../../../Resources/Prototypes/_Mono/Entities/Clothing/OuterClothing/Hardsuits/trauma.yml): Engine v291 replaced PointLight mask paths with lightMask prototypes.
 - [`Resources/Prototypes/_Mono/Entities/Objects/Devices/nuke.yml`](../../../Resources/Prototypes/_Mono/Entities/Objects/Devices/nuke.yml): Engine v291 replaced PointLight mask paths with lightMask prototypes.
@@ -1011,6 +1012,9 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Resources/Prototypes/Entities/Objects/Tools/flashlights.yml`](../../../Resources/Prototypes/Entities/Objects/Tools/flashlights.yml): Engine v291 replaced PointLight mask paths with lightMask prototypes.
 - [`Resources/Prototypes/Entities/Objects/Vehicles/buckleable.yml`](../../../Resources/Prototypes/Entities/Objects/Vehicles/buckleable.yml): Engine v291 replaced PointLight mask paths with lightMask prototypes.
 - [`Resources/Prototypes/Entities/Structures/Decoration/decorated_fir_tree.yml`](../../../Resources/Prototypes/Entities/Structures/Decoration/decorated_fir_tree.yml): Engine v291 replaced PointLight mask paths with lightMask prototypes.
+- [`Resources/Prototypes/Entities/Structures/Doors/Airlocks/shuttle.yml`](../../../Resources/Prototypes/Entities/Structures/Doors/Airlocks/shuttle.yml)
+  - engine v298 fixtures need a shape; the glass airlock reuses this one
+  - engine v298 fixtures need a shape, as upstream's glass shuttle airlock gives it
 - [`Resources/Prototypes/Entities/Structures/Lighting/base_lighting.yml`](../../../Resources/Prototypes/Entities/Structures/Lighting/base_lighting.yml): Engine v291 replaced PointLight mask paths with lightMask prototypes. Engine v286 Box2 rejects inverted bounds; fixture bounds normalized.
 - [`Resources/Prototypes/Entities/Structures/Lighting/ground_lighting.yml`](../../../Resources/Prototypes/Entities/Structures/Lighting/ground_lighting.yml): Engine v286 Box2 rejects inverted bounds; fixture bounds normalized.
 - [`Resources/Prototypes/Entities/Structures/Lighting/strobe_lighting.yml`](../../../Resources/Prototypes/Entities/Structures/Lighting/strobe_lighting.yml): Engine v291 replaced PointLight mask paths with lightMask prototypes. Engine v286 Box2 rejects inverted bounds; fixture bounds normalized.
