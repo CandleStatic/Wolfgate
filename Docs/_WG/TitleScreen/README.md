@@ -10,7 +10,7 @@ strings follow the capitalization rules in [Wolfgate Guidelines](../../../Wolfga
 
 ### Localization
 
-- [`Resources/Locale/en-US/_WG/TitleScreen/title-screen.ftl`](../../../Resources/Locale/en-US/_WG/TitleScreen/title-screen.ftl)
+- [`Resources/Locale/en-US/_WG/TitleScreen/trait-buttons.ftl`](../../../Resources/Locale/en-US/_WG/TitleScreen/trait-buttons.ftl)
 
 ## Non-modular edits
 
