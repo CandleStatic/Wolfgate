@@ -138,7 +138,9 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Content.Client/Administration/UI/Tabs/AtmosTab/FillGasWindow.xaml.cs`](../../../Content.Client/Administration/UI/Tabs/AtmosTab/FillGasWindow.xaml.cs): engine v296 requires the base call
 - [`Content.Client/Administration/UI/Tabs/AtmosTab/SetTemperatureWindow.xaml.cs`](../../../Content.Client/Administration/UI/Tabs/AtmosTab/SetTemperatureWindow.xaml.cs): engine v296 requires the base call
 - [`Content.Client/Alerts/ClientAlertsSystem.cs`](../../../Content.Client/Alerts/ClientAlertsSystem.cs): engine v297 raises ComponentShutdown by-ref
-- [`Content.Client/Atmos/AlignAtmosPipeLayers.cs`](../../../Content.Client/Atmos/AlignAtmosPipeLayers.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
+- [`Content.Client/Atmos/AlignAtmosPipeLayers.cs`](../../../Content.Client/Atmos/AlignAtmosPipeLayers.cs)
+  - engine v299 replaced PlacementManager with PlacementSystem
+  - Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Client/Atmos/EntitySystems/FireVisualizerSystem.cs`](../../../Content.Client/Atmos/EntitySystems/FireVisualizerSystem.cs): engine v297 raises ComponentShutdown by-ref
 - [`Content.Client/Atmos/Overlays/AtmosDebugOverlay.cs`](../../../Content.Client/Atmos/Overlays/AtmosDebugOverlay.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Client/Atmos/Overlays/GasTileDangerousTemperatureOverlay.cs`](../../../Content.Client/Atmos/Overlays/GasTileDangerousTemperatureOverlay.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
@@ -146,7 +148,12 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Content.Client/Audio/AmbientSoundSystem.cs`](../../../Content.Client/Audio/AmbientSoundSystem.cs): engine v297 raises ComponentShutdown by-ref
 - [`Content.Client/Audio/AmbientSoundTreeSystem.cs`](../../../Content.Client/Audio/AmbientSoundTreeSystem.cs): engine v296 removed InitialCapacity
 - [`Content.Client/Chemistry/EntitySystems/ChemistryGuideDataSystem.cs`](../../../Content.Client/Chemistry/EntitySystems/ChemistryGuideDataSystem.cs): Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields.
+- [`Content.Client/Construction/ConstructionPlacementHijack.cs`](../../../Content.Client/Construction/ConstructionPlacementHijack.cs): engine v299 replaced PlacementManager with PlacementSystem
 - [`Content.Client/Construction/ConstructionSystem.cs`](../../../Content.Client/Construction/ConstructionSystem.cs): engine v297 raises ComponentShutdown by-ref
+- [`Content.Client/Construction/UI/ConstructionMenuPresenter.cs`](../../../Content.Client/Construction/UI/ConstructionMenuPresenter.cs)
+  - engine v299 replaced IPlacementManager with PlacementSystem
+  - engine v299's PlacementSystem may load after this presenter
+  - engine v299 made placement a system
 - [`Content.Client/Construction/UI/FlatpackCreatorMenu.xaml.cs`](../../../Content.Client/Construction/UI/FlatpackCreatorMenu.xaml.cs): Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields.
 - [`Content.Client/CriminalRecords/CriminalRecordsConsoleWindow.xaml.cs`](../../../Content.Client/CriminalRecords/CriminalRecordsConsoleWindow.xaml.cs): Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields.
 - [`Content.Client/Cuffs/CuffableSystem.cs`](../../../Content.Client/Cuffs/CuffableSystem.cs): engine v297 raises ComponentShutdown by-ref
@@ -178,7 +185,10 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Content.Client/Light/SunShadowOverlay.cs`](../../../Content.Client/Light/SunShadowOverlay.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Client/Light/TileEmissionOverlay.cs`](../../../Content.Client/Light/TileEmissionOverlay.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs`](../../../Content.Client/Lobby/UI/HumanoidProfileEditor.xaml.cs): Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields.
-- [`Content.Client/Mapping/MappingState.cs`](../../../Content.Client/Mapping/MappingState.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
+- [`Content.Client/Mapping/MappingState.cs`](../../../Content.Client/Mapping/MappingState.cs)
+  - engine v299 replaced IPlacementManager with PlacementSystem
+  - Engine v280 removed IMapManager; uses SharedMapSystem.
+- [`Content.Client/Mapping/MappingSystem.cs`](../../../Content.Client/Mapping/MappingSystem.cs): engine v299 replaced IPlacementManager with PlacementSystem
 - [`Content.Client/Maps/GridDraggingSystem.cs`](../../../Content.Client/Maps/GridDraggingSystem.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Client/MassMedia/Ui/NewsArticleCard.xaml`](../../../Content.Client/MassMedia/Ui/NewsArticleCard.xaml): Engine v285 XamlX dropped the StyleClasses element syntax; uses the attribute.
 - [`Content.Client/NetworkConfigurator/Systems/NetworkConfiguratorSystem.cs`](../../../Content.Client/NetworkConfigurator/Systems/NetworkConfiguratorSystem.cs): Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields.
@@ -195,12 +205,18 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Content.Client/Parallax/BiomeDebugOverlay.cs`](../../../Content.Client/Parallax/BiomeDebugOverlay.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Client/Parallax/ParallaxOverlay.cs`](../../../Content.Client/Parallax/ParallaxOverlay.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Client/Parallax/ParallaxSystem.cs`](../../../Content.Client/Parallax/ParallaxSystem.cs): Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields. Engine v280 removed IMapManager; uses SharedMapSystem.
+- [`Content.Client/Placement/Modes/WallmountLight.cs`](../../../Content.Client/Placement/Modes/WallmountLight.cs): engine v299 replaced PlacementManager with PlacementSystem
 - [`Content.Client/Polymorph/Systems/ChameleonProjectorSystem.cs`](../../../Content.Client/Polymorph/Systems/ChameleonProjectorSystem.cs): a sprite added and then filled in has no layers, so the disguise drew nothing
 - [`Content.Client/Power/Generation/Teg/TegSystem.cs`](../../../Content.Client/Power/Generation/Teg/TegSystem.cs): Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields.
-- [`Content.Client/RCD/AlignRCDConstruction.cs`](../../../Content.Client/RCD/AlignRCDConstruction.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
+- [`Content.Client/RCD/AlignRCDConstruction.cs`](../../../Content.Client/RCD/AlignRCDConstruction.cs)
+  - engine v299 replaced PlacementManager with PlacementSystem
+  - Engine v280 removed IMapManager; uses SharedMapSystem.
+- [`Content.Client/RCD/RCDConstructionGhostSystem.cs`](../../../Content.Client/RCD/RCDConstructionGhostSystem.cs): engine v299 replaced IPlacementManager with PlacementSystem
 - [`Content.Client/RCD/RCDMenu.xaml.cs`](../../../Content.Client/RCD/RCDMenu.xaml.cs): Engine v289 TryIndex no longer takes logError.
 - [`Content.Client/Revenant/RevenantOverloadedLightsSystem.cs`](../../../Content.Client/Revenant/RevenantOverloadedLightsSystem.cs): engine v297 raises ComponentShutdown by-ref
-- [`Content.Client/Sandbox/SandboxSystem.cs`](../../../Content.Client/Sandbox/SandboxSystem.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
+- [`Content.Client/Sandbox/SandboxSystem.cs`](../../../Content.Client/Sandbox/SandboxSystem.cs)
+  - engine v299 replaced IPlacementManager with PlacementSystem
+  - Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Client/Shuttles/Systems/ShuttleConsoleSystem.cs`](../../../Content.Client/Shuttles/Systems/ShuttleConsoleSystem.cs): engine v297 raises ComponentShutdown by-ref
 - [`Content.Client/Shuttles/UI/MapScreen.xaml.cs`](../../../Content.Client/Shuttles/UI/MapScreen.xaml.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Client/Shuttles/UI/ShuttleDockControl.xaml.cs`](../../../Content.Client/Shuttles/UI/ShuttleDockControl.xaml.cs)
@@ -524,6 +540,9 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Content.Server/Parallax/BiomeSystem.PlanetSetup.cs`](../../Parallax/BiomeSystem.PlanetSetup.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Server/Physics/Controllers/ConveyorController.cs`](../../Physics/Controllers/ConveyorController.cs): engine v297 raises ComponentShutdown by-ref
 - [`Content.Server/Pinpointer/NavMapSystem.cs`](../../Pinpointer/NavMapSystem.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
+- [`Content.Server/Placement/PlacementLoggerSystem.cs`](../../Placement/PlacementLoggerSystem.cs)
+  - engine v299 raises one placement event for every entity a request touches
+  - engine v299 raises one tile event per request, listing each grid's cells
 - [`Content.Server/Pointing/EntitySystems/PointingSystem.cs`](../../Pointing/EntitySystems/PointingSystem.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Server/Polymorph/Systems/PolymorphSystem.cs`](../../Polymorph/Systems/PolymorphSystem.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Server/Polymorph/Systems/PolymorphSystem.Map.cs`](../../Polymorph/Systems/PolymorphSystem.Map.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
@@ -566,6 +585,10 @@ listed under `unmarked` in `Tools/_WG/Ci/modules.yml` with the engine change it 
 - [`Content.Server/Salvage/SalvageSystem.Runner.cs`](../../Salvage/SalvageSystem.Runner.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Server/Salvage/SpawnSalvageMissionJob.cs`](../../Salvage/SpawnSalvageMissionJob.cs): Engine v280 removed IMapManager; uses SharedMapSystem.
 - [`Content.Server/Sandbox/Commands/ColorNetworkCommand.cs`](../../Sandbox/Commands/ColorNetworkCommand.cs): Engine Color.TryFromHex returns bool with an out color.
+- [`Content.Server/Sandbox/SandboxSystem.cs`](../../Sandbox/SandboxSystem.cs)
+  - engine v299 has no IPlacementManager
+  - engine v299 replaced AllowPlacementFunc with PlacementRequestAttemptEvent
+  - engine v299 has no AllowPlacementFunc
 - [`Content.Server/Shuttles/Commands/FTLDiskCommand.cs`](../../Shuttles/Commands/FTLDiskCommand.cs): Engine v289 removed [ValidatePrototypeId]; its constants became ProtoId fields.
 - [`Content.Server/Shuttles/Components/PriorityDockComponent.cs`](../../Shuttles/Components/PriorityDockComponent.cs): Engine v289 removed the PrototypeId serializers; uses the EngineCompat copies.
 - [`Content.Server/Shuttles/Components/ThrusterComponent.cs`](../../Shuttles/Components/ThrusterComponent.cs): Engine v289 removed the PrototypeId serializers; uses the EngineCompat copies.

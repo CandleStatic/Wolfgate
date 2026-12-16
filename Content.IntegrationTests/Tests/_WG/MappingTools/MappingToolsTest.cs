@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Content.Server._WG.MappingTools;
@@ -195,12 +196,15 @@ public sealed class MappingToolsTest
             var coords = new EntityCoordinates(grid, new Vector2(1.5f, 0.5f));
             var plating = tileDefs["Plating"].TileId;
             mapSys.SetTile(grid, grid, cell, new Tile(plating));
-            entMan.EventBus.RaiseEvent(EventSource.Local, new PlacementTileEvent(plating, coords, session.UserId));
+            entMan.EventBus.RaiseEvent(EventSource.Local, new PlacementTileEvent(new Tile(plating),
+                new List<PlacementGridTiles> { new(grid, false, new List<Vector2i> { cell }) }, session.UserId));
 
             // The engine raises the erase event, then deletes.
             var fixture = entMan.SpawnEntity("WGMappingToolsTestFixture", new EntityCoordinates(grid, new Vector2(0.5f, 0.5f)));
             entMan.EventBus.RaiseEvent(EventSource.Local,
-                new PlacementEntityEvent(fixture, entMan.GetComponent<TransformComponent>(fixture).Coordinates, PlacementEventAction.Erase, session.UserId));
+                new PlacementEntityEvent(
+                    new List<PlacementEntityChange> { new(fixture, entMan.GetComponent<TransformComponent>(fixture).Coordinates) },
+                    PlacementEventAction.Erase, session.UserId));
             entMan.DeleteEntity(fixture);
 
             // Both happened in one tick, so one undo reverts both.
@@ -279,7 +283,7 @@ public sealed class MappingToolsTest
         await pair.RunTicksSync(10);
 
         var tools = client.EntMan.System<Content.Client._WG.MappingTools.MappingToolsSystem>();
-        var placement = client.ResolveDependency<Robust.Client.Placement.IPlacementManager>();
+        var placement = client.EntMan.System<Robust.Client.Placement.PlacementSystem>();
         var clientWall = client.EntMan.GetEntity(server.EntMan.GetNetEntity(wall));
         var clientGrid = client.EntMan.GetEntity(server.EntMan.GetNetEntity(testMap.Grid.Owner));
 
