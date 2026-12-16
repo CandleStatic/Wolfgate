@@ -114,6 +114,18 @@ Porting also means checking the license. Code under MIT, MPL-2.0, AGPL, GPL-3.0 
 - Renaming an entity ID needs a `Resources/migration.yml` entry.
 - `Content.Server/_WG/SafetyDepositBox` is a good example to copy from.
 
+### Buttons that can't be undone
+
+Use `WGWarnButton` (`Content.Client/_WG/UserInterface/Controls`) for a button whose action can't be taken back, such
+as resigning, denying an application or deleting something. The first press shakes it, turns it red and opens a
+popup under it with the warning. The second press does it.
+
+- Keep the label short, the same words it would have without a warning: "Deny", "Stop Being a Mentor".
+- Put the consequence in `Warning`, as a sentence: "They'll see your reason and can't apply again for 30 days."
+  The popup adds "Press again to confirm." under it, so don't write that yourself.
+- Don't use `ConfirmButton` with a long `ConfirmationText`. It swaps the label for the warning, which then runs out
+  of the button.
+
 ## 6. Things that will bite you
 
 - Never edit `RobustToolbox`. Engine changes get talked about first.
