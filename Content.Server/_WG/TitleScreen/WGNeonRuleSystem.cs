@@ -31,7 +31,6 @@ public sealed class WGNeonRuleSystem : EntitySystem
 
     private static readonly ResPath SavedDir = new("/symphony/lobby");
     private static readonly ResPath SavedFile = new("/symphony/lobby/neon.json");
-    private static readonly ResPath SavedTemp = new("/symphony/lobby/neon.json.tmp");
 
     [Dependency] private IStatusHost _statusHost = default!;
     [Dependency] private ITaskManager _tasks = default!;
@@ -203,18 +202,13 @@ public sealed class WGNeonRuleSystem : EntitySystem
     {
         try
         {
-            var data = _resources.UserData;
-            data.CreateDir(SavedDir);
-            // Written aside first, so a write that fails leaves the last saved settings in place.
-            data.WriteAllText(SavedTemp, JsonSerializer.Serialize(ToBody(_settings)));
-            if (data.Exists(SavedFile))
-                data.Delete(SavedFile);
-            data.Rename(SavedTemp, SavedFile);
+            _resources.UserData.CreateDir(SavedDir);
+            WGSafeFile.Write(_resources.UserData, SavedFile, JsonSerializer.Serialize(ToBody(_settings)));
             return true;
         }
         catch (Exception e)
         {
-            Log.Error($"Could not write {SavedFile}, so the lobby rule goes back to its defaults at the next restart: {e.Message}");
+            Log.Error($"Could not write {SavedFile}, so the last saved settings come back at the next restart: {e.Message}");
             return false;
         }
     }
@@ -223,10 +217,8 @@ public sealed class WGNeonRuleSystem : EntitySystem
     {
         try
         {
-            // The file set aside is the newest settings when a restart came between replacing and renaming.
             var data = _resources.UserData;
-            var path = data.Exists(SavedFile) ? SavedFile : data.Exists(SavedTemp) ? SavedTemp : (ResPath?) null;
-            if (path is not { } file)
+            if (WGSafeFile.Pick(data, SavedFile) is not { } file)
                 return;
             if (JsonSerializer.Deserialize<SettingsBody>(data.ReadAllText(file)) is { } saved)
                 Apply(Merge(new WGNeonSettings(), saved), save: false);

@@ -179,13 +179,14 @@ public sealed class WGTestMergePanel : PanelContainer
     }
 
     /// <summary>The "How to test" section as markup, or a muted line saying there is none.</summary>
-    private static string Notes(WGTestMergeEntry pr)
+    public static string Notes(WGTestMergeEntry pr)
     {
         if (!string.IsNullOrWhiteSpace(pr.Body) && WGMarkdown.Section(pr.Body, HowToTestHeading) is { } section)
             return WGMarkdown.ToMarkup(section);
 
-        var key = string.IsNullOrWhiteSpace(pr.Body) ? "wg-title-screen-test-merge-no-description"
-            : pr.Truncated ? "wg-title-screen-test-merge-notes-cut"
+        // A cut description says so first: what the build kept may be blank while the notes came after it.
+        var key = pr.Truncated ? "wg-title-screen-test-merge-notes-cut"
+            : string.IsNullOrWhiteSpace(pr.Body) ? "wg-title-screen-test-merge-no-description"
             : "wg-title-screen-test-merge-no-test-notes";
         return $"[color={Muted.ToHex()}][italic]{FormattedMessage.EscapeText(Loc.GetString(key))}[/italic][/color]";
     }

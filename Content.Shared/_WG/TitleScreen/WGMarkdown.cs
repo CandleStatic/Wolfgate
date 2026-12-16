@@ -125,8 +125,10 @@ public static class WGMarkdown
                 return true;
             }
 
-            // A fence indented four or more past the opening one is a line of the code, not its end.
-            if (mark != _mark || run < _length || trimmed.Length > run || indent > _indent + 3)
+            // A closing fence sits at most three spaces in: past that it is a line of the code. A block opened deeper,
+            // inside a list item, may close up to three spaces past its own fence.
+            var limit = _indent <= 3 ? 3 : _indent + 3;
+            if (mark != _mark || run < _length || trimmed.Length > run || indent > limit)
                 return false;
             _length = 0;
             return true;

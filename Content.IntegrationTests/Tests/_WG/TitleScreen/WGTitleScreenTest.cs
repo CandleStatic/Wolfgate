@@ -83,6 +83,14 @@ public sealed class WGTitleScreenTest
             var buttons = Descendants(panel).OfType<Button>().ToList();
             Assert.That(buttons.Count(b => b.Text == openPr && b.VisibleInTree), Is.EqualTo(1));
             Assert.That(buttons.Count(b => b.Text == describe), Is.EqualTo(2));
+
+            // Notes cut off by the size limit say so, even when what the build kept is only blank space.
+            var cut = Loc.GetString("wg-title-screen-test-merge-notes-cut");
+            Assert.That(WGTestMergePanel.Notes(new WGTestMergeEntry(1, "t", "a", "u", "   ", Truncated: true)), Does.Contain(cut));
+            Assert.That(WGTestMergePanel.Notes(new WGTestMergeEntry(1, "t", "a", "u", "Intro only.", Truncated: true)),
+                Does.Contain(cut));
+            Assert.That(WGTestMergePanel.Notes(new WGTestMergeEntry(1, "t", "a", "u", "Intro only.")),
+                Does.Contain(Loc.GetString("wg-title-screen-test-merge-no-test-notes")));
             Assert.That(buttons.Any(b => b.Text == describe && b.VisibleInTree), Is.False, "Description shows only when a row is open");
             Assert.That(Descendants(panel).OfType<WGChevron>().Count(), Is.EqualTo(2));
 

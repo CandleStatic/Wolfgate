@@ -55,6 +55,7 @@ the Character Creator. Their strings follow the rules in
 ### Server
 
 - [`Content.Server/_WG/TitleScreen/WGNeonRuleSystem.cs`](WGNeonRuleSystem.cs)
+- [`Content.Server/_WG/TitleScreen/WGSafeFile.cs`](WGSafeFile.cs)
 - [`Content.Server/_WG/TitleScreen/WGTitleScreenSystem.cs`](WGTitleScreenSystem.cs)
 
 ### Shared
@@ -84,6 +85,7 @@ the Character Creator. Their strings follow the rules in
 
 - [`Content.Tests/_WG/TitleScreen/WGMarkdownTest.cs`](../../../Content.Tests/_WG/TitleScreen/WGMarkdownTest.cs)
 - [`Content.Tests/_WG/TitleScreen/WGNeonTimingsTest.cs`](../../../Content.Tests/_WG/TitleScreen/WGNeonTimingsTest.cs)
+- [`Content.Tests/_WG/TitleScreen/WGSafeFileTest.cs`](../../../Content.Tests/_WG/TitleScreen/WGSafeFileTest.cs)
 - [`Content.Tests/_WG/TitleScreen/WGServerNameTest.cs`](../../../Content.Tests/_WG/TitleScreen/WGServerNameTest.cs)
 
 ### Localization

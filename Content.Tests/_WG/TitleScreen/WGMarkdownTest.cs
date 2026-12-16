@@ -195,6 +195,10 @@ public sealed class WGMarkdownTest
     {
         var section = WGMarkdown.Section("## How to test\n```sh\n    ```\n# build\nmake\n```\nDone.\n## Next\nx", "How to test");
         Assert.That(section, Does.Contain("# build").And.EndWith("Done."));
+
+        // An opening fence one space in still leaves a four-space fence inside it as code.
+        var shifted = WGMarkdown.Section("## How to test\n ```sh\n    ```\n# build\n ```\nDone.\n## Next\nx", "How to test");
+        Assert.That(shifted, Does.Contain("# build").And.EndWith("Done."));
     }
 
     /// <summary>An escaped pipe stays inside its table cell, code spans included.</summary>
