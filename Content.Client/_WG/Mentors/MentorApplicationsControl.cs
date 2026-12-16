@@ -1,7 +1,6 @@
 using System.Linq;
-using Content.Client._WG.UserInterface.Controls;
-using Content.Client.UserInterface.Controls;
 using Content.Shared._WG.Mentors;
+using Robust.Client.Graphics;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Shared.Utility;
@@ -9,30 +8,41 @@ using Robust.Shared.Utility;
 namespace Content.Client._WG.Mentors;
 
 /// <summary>
-/// Pending mentor applications in the ticket panel's layout: the list on the left, the selected one's answers and
-/// record in the middle, Approve or Deny with a reason and a reapply wait on the right.
+/// Waiting mentor applications as a list of cards, with a search, two filters and a sort. Review opens one in a
+/// <see cref="MentorApplicationReviewWindow"/>, one window per application.
 /// In the staff Mentors tab and, for Senior Mentors, in the mentor window (D3).
 /// </summary>
 public sealed class MentorApplicationsControl : BoxContainer
 {
     [Dependency] private IEntitySystemManager _systems = default!;
 
-    private readonly ListContainer _list = new() { Toggle = true, Group = true, VerticalExpand = true };
+    private static readonly Color NeedsStaffColor = Color.FromHex("#7a2e2e");
+    private static readonly Color ConcernColor = Color.FromHex("#7a5a1e");
+    private static readonly Color CleanColor = Color.FromHex("#2e5e36");
+
+    private readonly LineEdit _search = new() { HorizontalExpand = true };
+    private readonly Button _needsStaff;
+    private readonly Button _hasConcerns;
+    private readonly OptionButton _sort = new();
+    private readonly Label _count;
+    private readonly RichTextLabel _result = new() { HorizontalExpand = true, Visible = false };
+    private readonly BoxContainer _cards = MentorUi.Column(4);
     private readonly Label _empty;
-    private readonly Label _placeholder;
-    private readonly PanelContainer _answersPanel;
-    private readonly BoxContainer _answers = MentorUi.Column(4);
-    private readonly Label _name = MentorUi.Line();
-    private readonly Label _summary = MentorUi.Line(sub: true);
-    private readonly LineEdit _days = new() { HorizontalExpand = true };
-    private readonly LineEdit _reason = new() { HorizontalExpand = true };
-    private readonly WGWarnButton _approve;
-    private readonly WGWarnButton _deny;
-    private readonly RichTextLabel _result = new() { HorizontalExpand = true, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly Dictionary<int, MentorApplicationReviewWindow> _windows = new();
 
     private List<MentorApplicationRow> _rows = new();
-    private int? _selected;
+
+    /// <summary>The application whose window sent the last review, to show the server's answer there.</summary>
+    private int? _reviewing;
+
     private WGClientMentorPageSystem? _system;
+
+    private enum SortOrder
+    {
+        Oldest,
+        Newest,
+        Hours,
+    }
 
     public MentorApplicationsControl()
     {
@@ -40,80 +50,46 @@ public sealed class MentorApplicationsControl : BoxContainer
         Orientation = LayoutOrientation.Vertical;
         HorizontalExpand = true;
 
-        // Left: the waiting applications.
-        _list.GenerateItem = GenerateRow;
-        _list.ItemPressed = (_, data) =>
+        _search.PlaceHolder = Loc.GetString("wg-mentor-review-search");
+        _search.OnTextChanged += _ => Populate();
+
+        _needsStaff = Filter("wg-mentor-review-needs-staff-label", "OpenRight");
+        _hasConcerns = Filter("wg-mentor-review-has-concerns", "OpenLeft");
+        var filters = new BoxContainer { Orientation = LayoutOrientation.Horizontal };
+        filters.AddChild(_needsStaff);
+        filters.AddChild(_hasConcerns);
+
+        _sort.AddItem(Loc.GetString("wg-mentor-review-sort-oldest"), (int) SortOrder.Oldest);
+        _sort.AddItem(Loc.GetString("wg-mentor-review-sort-newest"), (int) SortOrder.Newest);
+        _sort.AddItem(Loc.GetString("wg-mentor-review-sort-hours"), (int) SortOrder.Hours);
+        _sort.OnItemSelected += args =>
         {
-            if (data is MentorApplicationRowData row)
-                Select(row.Id);
+            _sort.SelectId(args.Id);
+            Populate();
         };
+
+        var top = MentorUi.Row();
+        top.SeparationOverride = 6;
+        top.AddChild(_search);
+        top.AddChild(filters);
+        top.AddChild(_sort);
+
+        _count = MentorUi.Note("");
         _empty = MentorUi.Note(Loc.GetString("wg-mentor-review-none"));
-        var left = MentorUi.Column(4);
-        left.MinWidth = 190;
-        left.SizeFlagsStretchRatio = 1;
-        left.VerticalExpand = true;
-        left.AddChild(_list);
-        left.AddChild(_empty);
+        var list = MentorUi.Column(4);
+        list.AddChild(_cards);
+        list.AddChild(_empty);
 
-        // Middle: the answers.
-        _placeholder = MentorUi.Note(Loc.GetString("wg-mentor-review-none-selected"), centered: true);
-        _answers.Margin = new Thickness(8, 6);
-        _answersPanel = MentorUi.ContentPanel(MentorUi.Scroll(_answers));
-        var middle = MentorUi.Column();
-        middle.MinWidth = 260;
-        middle.SizeFlagsStretchRatio = 2;
-        middle.VerticalExpand = true;
-        middle.Margin = new Thickness(4, 0);
-        middle.AddChild(_placeholder);
-        middle.AddChild(_answersPanel);
+        var root = MentorUi.Column(4);
+        root.VerticalExpand = true;
+        root.Margin = new Thickness(4);
+        root.AddChild(top);
+        root.AddChild(_count);
+        root.AddChild(_result);
+        root.AddChild(MentorUi.Scroll(list));
+        AddChild(MentorUi.Dark(root));
 
-        // Right: the review.
-        var side = MentorUi.Column();
-        side.Margin = new Thickness(4, 0, 4, 4);
-        side.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-review-section"), first: true));
-        side.AddChild(_name);
-        side.AddChild(_summary);
-
-        side.AddChild(new Label { Text = Loc.GetString("wg-mentor-review-days"), StyleClasses = { "LabelSubText" }, Margin = new Thickness(0, 6, 0, 0) });
-        _days.PlaceHolder = Loc.GetString("wg-mentor-review-days-default");
-        _days.IsValid = text => text.Length <= 3 && text.All(char.IsDigit);
-        _days.OnTextChanged += _ => UpdateActions();
-        side.AddChild(_days);
-
-        _reason.PlaceHolder = Loc.GetString("wg-mentor-tab-reason");
-        _reason.IsValid = text => text.Length <= MentorReviewRules.MaxReasonLength;
-        _reason.OnTextChanged += _ => UpdateActions();
-        side.AddChild(_reason);
-
-        _approve = MentorUi.Confirm(Loc.GetString("wg-mentor-tab-approve"), Loc.GetString("wg-mentor-review-approve-warning"));
-        _approve.OnConfirmed += _ =>
-        {
-            if (Selected() is { NeedsStaff: false } application)
-                _system?.Review(application.Id, true, "", 0);
-        };
-        _deny = MentorUi.Confirm(Loc.GetString("wg-mentor-tab-deny"), Loc.GetString("wg-mentor-review-deny-warning"));
-        _deny.OnConfirmed += _ =>
-        {
-            if (Selected() is not { } application || _reason.Text.Trim().Length == 0 || !DaysValid(out var wait))
-                return;
-
-            _system?.Review(application.Id, false, _reason.Text, wait);
-        };
-        var actions = MentorUi.Grid();
-        actions.AddChild(_approve);
-        actions.AddChild(_deny);
-        side.AddChild(actions);
-        side.AddChild(_result);
-
-        var right = MentorUi.Scroll(side);
-        right.MinWidth = 250;
-        right.SizeFlagsStretchRatio = 1;
-
-        var content = MentorUi.Split(middle, right);
-        content.SizeFlagsStretchRatio = 3;
-        AddChild(MentorUi.Dark(MentorUi.Split(left, content)));
-
-        ShowSelected();
+        Populate();
     }
 
     protected override void EnteredTree()
@@ -136,162 +112,248 @@ public sealed class MentorApplicationsControl : BoxContainer
         }
 
         _system = null;
+        foreach (var window in _windows.Values.ToList())
+        {
+            window.Close();
+        }
+
+        _windows.Clear();
     }
 
     public void Request()
     {
-        _result.SetMessage(FormattedMessage.Empty);
+        _result.Visible = false;
         _system?.RequestStaff(MentorStaffView.Applications);
+    }
+
+    /// <summary>
+    /// "N hours played · applied (date) · waiting (time)": for a card and the review window's header. The date is in
+    /// the player's time zone.
+    /// </summary>
+    public static string Summary(MentorApplicationRow application)
+    {
+        var applied = DateTime.SpecifyKind(application.CreatedAt, DateTimeKind.Utc);
+        var days = Math.Max(0, (int) (DateTime.UtcNow - applied).TotalDays);
+        return Loc.GetString("wg-mentor-review-summary",
+            ("hours", application.Hours), ("date", MentoringWindow.Local(application.CreatedAt)), ("days", days));
+    }
+
+    /// <summary>The concerns a card counts: each one listed, and admin notes the viewer can't read as one more.</summary>
+    private static int ConcernCount(MentorApplicationRow application)
+    {
+        return application.Concerns.Count + (application.NotesHidden ? 1 : 0);
+    }
+
+    private static Button Filter(string key, string style)
+    {
+        var button = MentorUi.Toggle(Loc.GetString(key), style);
+        button.HorizontalExpand = false;
+        button.ClipText = true;
+        button.MinWidth = 110;
+        button.ToolTip = button.Text;
+        return button;
     }
 
     private void OnResult(MentorStaffResultKind kind, string message)
     {
-        if (kind == MentorStaffResultKind.Review)
-            _result.SetMessage(FormattedMessage.FromUnformatted(message), Color.Khaki);
-    }
+        if (kind != MentorStaffResultKind.Review)
+            return;
 
-    /// <summary>The wait typed for a denial: empty for the server's default (0), else 1 to the most staff may set.</summary>
-    private bool DaysValid(out int days)
-    {
-        days = 0;
-        var text = _days.Text.Trim();
-        return text.Length == 0
-               || int.TryParse(text, out days) && days is >= 1 and <= MentorReviewRules.MaxReapplyDays;
+        _result.SetMessage(FormattedMessage.FromUnformatted(message), Color.Khaki);
+        _result.Visible = true;
+        if (_reviewing is { } id && _windows.TryGetValue(id, out var window))
+            window.SetResult(message);
     }
 
     private void OnApplications(WGMentorStaffApplicationsEvent ev)
     {
         _rows = ev.Rows;
-        if (_selected is { } id && _rows.All(r => r.Id != id))
-            _selected = null;
 
-        var data = new List<ListData>();
-        if (_rows.Count > 0)
+        // A window whose application was decided or withdrawn closes; the rest take the latest row.
+        foreach (var (id, window) in _windows.ToList())
         {
-            data.Add(new MentorListGroupData(Loc.GetString("wg-mentor-review-group"), _rows.Count));
-            data.AddRange(_rows.Select(r => new MentorApplicationRowData(r.Id)));
-        }
-
-        _list.PopulateList(data);
-        _empty.Visible = _rows.Count == 0;
-        ShowSelected();
-    }
-
-    private void GenerateRow(ListData data, ListContainerButton button)
-    {
-        var label = MentorUi.ListRow(data, button);
-        if (data is not MentorApplicationRowData row || _rows.FirstOrDefault(r => r.Id == row.Id) is not { } application)
-            return;
-
-        label.Text = Loc.GetString("wg-mentor-review-row",
-            ("id", application.Id), ("player", application.Name), ("hours", application.Hours));
-        if (application.Concerns.Count > 0 || application.NeedsStaff || application.NotesHidden)
-            label.FontColorOverride = MentorUi.Warm;
-
-        var tooltip = Header(application);
-        foreach (var concern in application.Concerns)
-        {
-            tooltip += "\n" + ConcernText(concern);
-        }
-
-        if (application.NeedsStaff)
-            tooltip += "\n" + Loc.GetString("wg-mentor-review-needs-staff-note");
-        button.ToolTip = tooltip;
-    }
-
-    /// <summary>A concern in words: the stored code with its count.</summary>
-    public static string ConcernText(MentorConcernLine concern)
-    {
-        return Loc.GetString(concern.Kind switch
-        {
-            MentorConcern.MinorNotes => "wg-mentor-concern-minor-notes",
-            MentorConcern.SecretNotes => "wg-mentor-concern-secret-notes",
-            MentorConcern.PardonedBans => "wg-mentor-concern-pardoned-bans",
-            MentorConcern.RevokedBefore => "wg-mentor-concern-revoked-before",
-            _ => "wg-mentor-concern-resigned-suspended",
-        }, ("count", concern.Count));
-    }
-
-    private void Select(int id)
-    {
-        if (_selected != id)
-        {
-            _reason.Clear();
-            _days.Clear();
-        }
-
-        _selected = id;
-        ShowSelected();
-    }
-
-    private MentorApplicationRow? Selected()
-    {
-        return _selected is { } id ? _rows.FirstOrDefault(r => r.Id == id) : null;
-    }
-
-    private void ShowSelected()
-    {
-        var application = Selected();
-        _placeholder.Visible = application == null;
-        _answersPanel.Visible = application != null;
-        MentorUi.SetLine(_name, application?.Name ?? Loc.GetString("wg-mentor-review-pick-first"));
-        MentorUi.SetLine(_summary, application != null ? Header(application) : "");
-        _answers.RemoveAllChildren();
-        UpdateActions();
-
-        if (application == null)
-            return;
-
-        _answers.AddChild(MentorUi.Heading(application.Name, first: true, clip: true));
-        foreach (var id in MentorForm.Questions)
-        {
-            _answers.AddChild(MentorUi.Text(Loc.GetString($"wg-mentor-form-{id}"), Color.Gray));
-            if (application.Answers.TryGetValue(id, out var answer) && answer.Trim().Length > 0)
-                _answers.AddChild(MentorUi.Text(answer));
+            if (_rows.FirstOrDefault(r => r.Id == id) is { } row)
+                window.SetApplication(row);
             else
-                _answers.AddChild(MentorUi.Note(Loc.GetString("wg-mentor-review-no-answer")));
+                window.Close();
         }
 
-        _answers.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-review-record")));
-        if (application.NeedsStaff)
-            _answers.AddChild(MentorUi.Text(Loc.GetString("wg-mentor-review-needs-staff-note"), MentorUi.Warm));
-        else if (application.Concerns.Count == 0 && !application.NotesHidden)
-            _answers.AddChild(MentorUi.Note(Loc.GetString("wg-mentor-review-record-none")));
+        Populate();
+    }
 
-        if (application.NotesHidden)
-            _answers.AddChild(MentorUi.Text(Loc.GetString("wg-mentor-review-notes-hidden"), MentorUi.Warm));
-
-        foreach (var concern in application.Concerns)
+    private void Populate()
+    {
+        var search = _search.Text.Trim();
+        var shown = _rows.Where(r => Matches(r, search) && PassesFilters(r));
+        shown = (SortOrder) _sort.SelectedId switch
         {
-            _answers.AddChild(MentorUi.Text(ConcernText(concern), MentorUi.Warm));
+            SortOrder.Newest => shown.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id),
+            SortOrder.Hours => shown.OrderByDescending(r => r.Hours).ThenBy(r => r.Id),
+            _ => shown.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id),
+        };
+
+        _cards.RemoveAllChildren();
+        foreach (var application in shown)
+        {
+            _cards.AddChild(Card(application));
         }
+
+        _count.Text = Loc.GetString("wg-mentor-review-count", ("count", _rows.Count));
+        _empty.Text = Loc.GetString(_rows.Count == 0 ? "wg-mentor-review-none" : "wg-mentor-review-filtered");
+        _empty.Visible = _cards.ChildCount == 0;
     }
 
-    private void UpdateActions()
+    /// <summary>A name containing the search, or a number: "#12" matches #12, #120 and so on, a bare "12" only #12.</summary>
+    private static bool Matches(MentorApplicationRow application, string search)
     {
-        var application = Selected();
-        var picked = application != null;
-        var needsStaff = application is { NeedsStaff: true };
-        var reason = _reason.Text.Trim().Length > 0;
-        var days = DaysValid(out _);
-        _approve.Disabled = !picked || needsStaff;
-        _approve.ToolTip = Loc.GetString(!picked ? "wg-mentor-review-pick-first"
-            : needsStaff ? "wg-mentor-review-needs-staff"
-            : "wg-mentor-review-approve-tooltip");
-        _deny.Disabled = !picked || !reason || !days;
-        _deny.ToolTip = Loc.GetString(!picked ? "wg-mentor-review-pick-first"
-            : !reason ? "wg-mentor-review-no-reason"
-            : !days ? "wg-mentor-review-days-invalid"
-            : "wg-mentor-review-deny-tooltip", ("max", MentorReviewRules.MaxReapplyDays));
+        if (search.Length == 0)
+            return true;
+
+        var number = Loc.GetString("wg-mentor-review-number", ("id", application.Id));
+        if (search.StartsWith('#'))
+            return number.StartsWith(search, StringComparison.Ordinal);
+
+        return application.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+               || application.Id.ToString() == search;
     }
 
-    private static string Header(MentorApplicationRow application)
+    /// <summary>With no filter on, every application; with one or both, those that match any of them.</summary>
+    private bool PassesFilters(MentorApplicationRow application)
     {
-        return Loc.GetString("wg-mentor-review-header",
-            ("id", application.Id), ("player", application.Name), ("hours", application.Hours),
-            ("date", application.CreatedAt.ToString("yyyy-MM-dd")));
+        if (!_needsStaff.Pressed && !_hasConcerns.Pressed)
+            return true;
+
+        return _needsStaff.Pressed && application.NeedsStaff
+               || _hasConcerns.Pressed && ConcernCount(application) > 0;
+    }
+
+    /// <summary>One application: name, number and badges, the summary line, the first answer's first line, Review.</summary>
+    private Control Card(MentorApplicationRow application)
+    {
+        var name = new Label
+        {
+            StyleClasses = { "LabelHeading" },
+            ClipText = true,
+            HorizontalExpand = true,
+            MouseFilter = MouseFilterMode.Stop,
+        };
+        MentorUi.SetLine(name, application.Name);
+
+        var title = MentorUi.Row();
+        title.SeparationOverride = 6;
+        title.AddChild(name);
+        title.AddChild(new Label
+        {
+            Text = Loc.GetString("wg-mentor-review-number", ("id", application.Id)),
+            StyleClasses = { "LabelSubText" },
+            VerticalAlignment = VAlignment.Center,
+        });
+
+        var concerns = ConcernCount(application);
+        if (application.NeedsStaff)
+            title.AddChild(Badge(Loc.GetString("wg-mentor-review-needs-staff-label"), NeedsStaffColor));
+        if (concerns > 0)
+            title.AddChild(Badge(Loc.GetString("wg-mentor-review-concerns", ("count", concerns)), ConcernColor));
+        if (!application.NeedsStaff && concerns == 0)
+            title.AddChild(Badge(Loc.GetString("wg-mentor-review-clean"), CleanColor));
+
+        var summary = MentorUi.Line(sub: true);
+        MentorUi.SetLine(summary, Summary(application));
+
+        var answer = MentorUi.Line();
+        answer.FontColorOverride = Color.Gray;
+        MentorUi.SetLine(answer, FirstLine(application));
+
+        var info = MentorUi.Column();
+        info.AddChild(title);
+        info.AddChild(summary);
+        info.AddChild(answer);
+
+        var review = new Button
+        {
+            Text = Loc.GetString("wg-mentor-review-open"),
+            StyleClasses = { "OpenBoth" },
+            VerticalAlignment = VAlignment.Center,
+        };
+        var id = application.Id;
+        review.OnPressed += _ => OpenReview(id);
+
+        var row = MentorUi.Row();
+        row.SeparationOverride = 8;
+        row.AddChild(info);
+        row.AddChild(review);
+
+        return new PanelContainer
+        {
+            HorizontalExpand = true,
+            PanelOverride = new StyleBoxFlat
+            {
+                BackgroundColor = MentorUi.ChatBackground,
+                ContentMarginLeftOverride = 8,
+                ContentMarginRightOverride = 8,
+                ContentMarginTopOverride = 6,
+                ContentMarginBottomOverride = 6,
+            },
+            Children = { row },
+        };
+    }
+
+    /// <summary>A short coloured tag beside a card's name.</summary>
+    private static Control Badge(string text, Color color)
+    {
+        return new PanelContainer
+        {
+            VerticalAlignment = VAlignment.Center,
+            PanelOverride = new StyleBoxFlat
+            {
+                BackgroundColor = color,
+                ContentMarginLeftOverride = 6,
+                ContentMarginRightOverride = 6,
+                ContentMarginTopOverride = 1,
+                ContentMarginBottomOverride = 1,
+            },
+            Children =
+            {
+                new Label { Text = text, StyleClasses = { "LabelSubText" }, FontColorOverride = Color.White },
+            },
+        };
+    }
+
+    /// <summary>The first line of the answer to the first question, or "No answer.".</summary>
+    private static string FirstLine(MentorApplicationRow application)
+    {
+        if (!application.Answers.TryGetValue(MentorForm.Questions[0], out var answer) || answer.Trim().Length == 0)
+            return Loc.GetString("wg-mentor-review-no-answer");
+
+        var text = answer.Trim();
+        var end = text.IndexOfAny(new[] { '\r', '\n' });
+        return end >= 0 ? text[..end].Trim() : text;
+    }
+
+    /// <summary>Opens the application's review window, or brings it to the front if it's open already.</summary>
+    private void OpenReview(int id)
+    {
+        if (_windows.TryGetValue(id, out var open))
+        {
+            open.MoveToFront();
+            return;
+        }
+
+        if (_rows.FirstOrDefault(r => r.Id == id) is not { } application)
+            return;
+
+        var window = new MentorApplicationReviewWindow(application);
+        window.ReviewPressed += (approve, reason, days) =>
+        {
+            _reviewing = id;
+            _system?.Review(id, approve, reason, days);
+        };
+        window.OnClose += () =>
+        {
+            if (_windows.TryGetValue(id, out var current) && current == window)
+                _windows.Remove(id);
+        };
+        _windows[id] = window;
+        window.OpenCentered();
     }
 }
-
-/// <summary>A pending application's row in the list.</summary>
-public sealed record MentorApplicationRowData(int Id) : ListData;

@@ -121,7 +121,6 @@ wg-mentor-review-no-reason = Give a reason; the player will see it.
 wg-mentor-review-approved = Approved.
 wg-mentor-review-denied = Denied.
 wg-mentor-review-none = No applications are waiting.
-wg-mentor-review-header = #{ $id } { $player }: { $hours } hours played, applied on { $date }
 wg-mentor-tab-transcript-cleared = (text deleted after the retention period)
 wg-mentor-tab-done = { $action ->
     [grant] { $player } is now a { $tier }.
@@ -198,12 +197,6 @@ wg-mentor-tab-ticket-player-tickets = Player's Tickets
 wg-mentor-tab-ticket-player-tooltip = Searches for this player's tickets.
 wg-mentor-tab-ticket-mentor-tickets = Mentor's Tickets
 wg-mentor-tab-ticket-mentor-tooltip = Searches for this Mentor's tickets.
-wg-mentor-review-group = Waiting
-wg-mentor-review-row = #{ $id } { $player } · { $hours } h
-wg-mentor-review-none-selected = Pick an application to read it.
-wg-mentor-review-pick-first = Pick an application from the list first.
-wg-mentor-review-section = Review
-wg-mentor-review-days = Days before they can apply again
 wg-mentor-review-days-default = Days; leave empty for the server's default
 wg-mentor-review-no-answer = No answer.
 wg-mentor-review-record = Record
@@ -335,3 +328,36 @@ wg-mentor-page-staff-nothing = You aren't on the roster and have no application 
 wg-mentor-option-show-icons = Show Mentor Icons
 wg-mentor-option-show-icons-tooltip = Shows a crown over on-duty Mentors.
 wg-mentor-crown-option-tooltip = Players see it only if they turn on Show Mentor Icons in the options.
+
+# DRAFT: the Applications page as cards, and the review window; Moon to confirm or rewrite before the PR.
+wg-mentor-review-search = Search by name or #number
+wg-mentor-review-needs-staff-label = Needs Staff
+wg-mentor-review-has-concerns = Has Concerns
+wg-mentor-review-sort-oldest = Oldest First
+wg-mentor-review-sort-newest = Newest First
+wg-mentor-review-sort-hours = Most Hours
+wg-mentor-review-count = { $count ->
+    [one] 1 waiting
+   *[other] { $count } waiting
+    }
+wg-mentor-review-filtered = No applications match the search or filters.
+wg-mentor-review-number = #{ $id }
+wg-mentor-review-concerns = { $count ->
+    [one] 1 Concern
+   *[other] { $count } Concerns
+    }
+wg-mentor-review-clean = Clean Record
+-wg-mentor-review-waiting = { $days ->
+    [0] under a day
+    [one] 1 day
+   *[other] { $days } days
+    }
+wg-mentor-review-summary = { $hours ->
+    [one] 1 hour
+   *[other] { $hours } hours
+    } played · applied { $date } · waiting { -wg-mentor-review-waiting(days: $days) }
+wg-mentor-review-open = Review
+wg-mentor-review-title = Review Application #{ $id }
+wg-mentor-review-decision = Decision
+wg-mentor-review-days = Days Before They Can Apply Again
+wg-mentor-review-reason = Reason the Player Will See
