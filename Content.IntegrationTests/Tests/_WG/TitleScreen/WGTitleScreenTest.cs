@@ -7,6 +7,7 @@ using Content.Client.Lobby.UI;
 using Content.Shared._WG.TitleScreen;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
+using Robust.Shared.Localization;
 using Robust.Shared.Maths;
 using ServerTitleScreen = Content.Server._WG.TitleScreen.WGTitleScreenSystem;
 
@@ -43,8 +44,7 @@ public sealed class WGTitleScreenTest
     }
 
     /// <summary>
-    /// The panel lists each merge, links only GitHub URLs, and sits under the menu page across the left side, clear of
-    /// the chat.
+    /// The panel lists each merge with a Description button and sits under the menu page, inside the menu column.
     /// </summary>
     [Test]
     public async Task TestMergePanelListsMerges()
@@ -61,8 +61,9 @@ public sealed class WGTitleScreenTest
 
             system.SetTestMerges(new List<WGTestMergeEntry>
             {
-                new(1067, "The Pocket Worlds", "author", "https://github.com/VanguardControl/Wolfgate/pull/1067"),
-                new(9, "Not a GitHub link", "author", "https://example.com/pull/9"),
+                new(1067, "The Pocket Worlds, a very long title that cannot fit in the menu column at all",
+                    "author", "https://github.com/VanguardControl/Wolfgate/pull/1067", "## How to test\nJoin the lobby."),
+                new(9, "No description", "author", "https://example.com/pull/9"),
             });
             var viewport = new Vector2(1280, 720);
             screen.Measure(viewport);
@@ -71,22 +72,51 @@ public sealed class WGTitleScreenTest
             var panel = screen.TestMerges;
             Assert.That(panel.VisibleInTree, Is.True);
             var labels = Descendants(panel).OfType<Label>().Select(label => label.Text).ToList();
-            Assert.That(labels, Does.Contain("#1067 The Pocket Worlds"));
-            Assert.That(labels, Does.Contain("#9 Not a GitHub link"));
-            Assert.That(Descendants(panel).OfType<Button>().Count(), Is.EqualTo(1), "only the GitHub link gets a button");
+            Assert.That(labels, Has.Some.StartsWith("#1067 The Pocket Worlds"));
+            Assert.That(labels, Does.Contain("#9 No description"));
+            Assert.That(Descendants(panel).OfType<Button>().Count(), Is.EqualTo(2), "one Description button a row");
+            Assert.That(Descendants(panel).OfType<WGChevron>().Count(), Is.EqualTo(2));
+
+            // A long title is cut to the row, not allowed to widen the panel.
+            var marquee = Descendants(panel).OfType<WGMarqueeLabel>().First();
+            Assert.That(marquee.Width, Is.LessThan(panel.Width));
 
             var page = Descendants(screen).Single(control => control.Name == "LobbyMenuPage");
             var menu = Descendants(screen).Single(control => control.Name == "LobbyMenu");
             Assert.That(panel.GlobalPosition.Y, Is.GreaterThanOrEqualTo(page.GlobalPosition.Y + page.Height - 1));
             Assert.That(panel.GlobalPosition.Y + panel.Height, Is.LessThanOrEqualTo(viewport.Y + 1));
-            Assert.That(panel.GlobalPosition.X + panel.Width, Is.LessThanOrEqualTo(screen.Chat.GlobalPosition.X));
-            Assert.That(panel.Width, Is.GreaterThan(menu.Width), "the panel spans more than the menu column");
+            Assert.That(panel.GlobalPosition.X, Is.GreaterThanOrEqualTo(menu.GlobalPosition.X - 1));
+            Assert.That(panel.GlobalPosition.X + panel.Width, Is.LessThanOrEqualTo(menu.GlobalPosition.X + menu.Width + 1),
+                "the panel is as wide as the menu column, no wider");
 
             panel.Suppressed = true;
             Assert.That(panel.Visible, Is.False);
             panel.Suppressed = false;
             system.SetTestMerges(new List<WGTestMergeEntry>());
             Assert.That(panel.Visible, Is.False);
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    /// <summary>The description window links only to GitHub and says so when a build carries no description.</summary>
+    [Test]
+    public async Task DescriptionWindow()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var client = pair.Client;
+
+        await client.WaitAssertion(() =>
+        {
+            var github = new WGTestMergeWindow(new WGTestMergeEntry(1067, "Pocket Worlds", "author",
+                "https://github.com/VanguardControl/Wolfgate/pull/1067", "## About\n**Bold** and `code`."));
+            Assert.That(Descendants(github).OfType<Button>().Count(b => b.Text == Loc.GetString("wg-title-screen-test-merge-open")),
+                Is.EqualTo(1));
+            Assert.That(Descendants(github).OfType<RichTextLabel>().Count(), Is.EqualTo(1));
+
+            var elsewhere = new WGTestMergeWindow(new WGTestMergeEntry(9, "Elsewhere", "", "https://example.com/pull/9"));
+            Assert.That(Descendants(elsewhere).OfType<Button>().Any(b => b.Text == Loc.GetString("wg-title-screen-test-merge-open")),
+                Is.False);
         });
 
         await pair.CleanReturnAsync();

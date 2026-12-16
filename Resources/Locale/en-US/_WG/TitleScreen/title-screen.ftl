@@ -14,10 +14,13 @@ wg-title-screen-players = { $count } { $count ->
 }
 wg-title-screen-defcon = DEFCON { $level }
 
-## The lobby's test merge panel.
+## The lobby's test merge panel and the description window.
 
 wg-title-screen-test-merges = Test Merges
 wg-title-screen-test-merge-title = #{ $number } { $title }
 wg-title-screen-test-merge-author = by { $author }
-wg-title-screen-test-merge-open = View PR
-wg-title-screen-test-merge-open-tooltip = Open pull request #{ $number } on GitHub.
+wg-title-screen-test-merge-description = Description
+wg-title-screen-test-merge-description-tooltip = Read pull request #{ $number }'s description.
+wg-title-screen-test-merge-open = Open on GitHub
+wg-title-screen-test-merge-no-description = This build doesn't include the pull request's description.
+wg-title-screen-test-merge-no-test-notes = The description has no testing notes.

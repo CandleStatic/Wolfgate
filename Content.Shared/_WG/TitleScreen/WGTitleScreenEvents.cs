@@ -23,9 +23,9 @@ public sealed class WGServerStatusEvent : EntityEventArgs
     }
 }
 
-/// <summary>A pull request this build carries as a test merge.</summary>
+/// <summary>A pull request this build carries as a test merge, with its Markdown description (empty when unknown).</summary>
 [Serializable, NetSerializable]
-public sealed record WGTestMergeEntry(int Number, string Title, string Author, string Url);
+public sealed record WGTestMergeEntry(int Number, string Title, string Author, string Url, string Body = "");
 
 /// <summary>The test merges in this build, sent once to each player as they join.</summary>
 [Serializable, NetSerializable]

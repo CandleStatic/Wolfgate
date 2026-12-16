@@ -1,6 +1,6 @@
 <!-- WOLFGATE(RoundSetup): roundSetup namespace mounts the live player lobby browser -->
 <!-- WOLFGATE(LobbyShenanigans): shenanigans namespace for the layer the lobby fun plays on -->
-<!-- WOLFGATE(TitleScreen): wgcp and titleScreen namespaces for the menu shadows and the test merge panel -->
+<!-- WOLFGATE(TitleScreen): wgcp and titleScreen namespaces for the menu shadows, the neon rule and the test merge panel -->
 <lobbyUi:LobbyGui
     xmlns="https://spacestation14.io"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -167,7 +167,8 @@
                         <wgcp:WGSoftShadow Margin="16 0 0 0">
                         <BoxContainer Name="HeaderContainer" Access="Public" Orientation="Vertical" SeparationOverride="0">
                             <RichTextLabel Name="ServerName" Access="Public" StyleClasses="LobbyTitle" />
-                            <PanelContainer StyleClasses="LobbyTitleRule" MinHeight="4" Margin="0 2 0 4" />
+                            <!-- WOLFGATE(TitleScreen): the spectrum rule drifts slowly and glows -->
+                            <titleScreen:WGNeonRule StyleClasses="LobbyTitleRule" MinHeight="4" Margin="0 2 0 4" />
                             <Label Name="StartTime" Access="Public" StyleClasses="LobbyStatus" />
                         </BoxContainer>
                         <!-- WOLFGATE(TitleScreen): closes the title shadow -->
@@ -221,6 +222,8 @@
                                 </ScrollContainer>
                             </BoxContainer>
                         </roundSetup:WGFadingScrollContainer>
+                        <!-- WOLFGATE(TitleScreen): test merges, as wide as the menu, under it -->
+                        <titleScreen:WGTestMergePanel Name="TestMerges" Access="Public" Margin="16 8 0 0" />
                     </BoxContainer>
                     <BoxContainer Name="CharacterHero" Orientation="Vertical" HorizontalExpand="True" VerticalExpand="True" Margin="0 16" SeparationOverride="8">
                         <!-- WOLFGATE(Symphony): the notice staff set from the SSymphony panel; hidden when there is none -->
@@ -232,8 +235,6 @@
                     </BoxContainer>
                 </roundSetup:WGLobbyLayout>
                 <Control Name="CharacterSetupState" Access="Public" Visible="False" HorizontalExpand="True" VerticalExpand="True" />
-                <!-- WOLFGATE(TitleScreen): test merges with links to their pull requests, across the menu and hero -->
-                <titleScreen:WGTestMergePanel Name="TestMerges" Access="Public" Margin="16 8 0 0" />
             </BoxContainer>
             <PanelContainer Name="RightSide" Access="Public" StyleClasses="LobbyChatPanel" VerticalExpand="True" RectClipContent="True">
                 <BoxContainer Orientation="Vertical" SeparationOverride="8" Margin="4">

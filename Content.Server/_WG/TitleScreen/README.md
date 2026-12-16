@@ -8,10 +8,17 @@ The lobby's title screen and the game window's title.
   ID, player count (without the join queue) and DEFCON level to each player on joining and to everyone when they
   change. The client `WGTitleScreenSystem` passes the details to `TitleWindowManager.SetDetails`.
 - **Lobby title**: the same name without its hub tags (`WGServerName.Clean`).
-- **Test merges**: `WGTestMergePanel` sits under the lobby menu and character, and lists the pull requests this build
-  carries, each with a button that opens it on GitHub. The list comes from the Symphony test merge stamp
-  (`SymphonyTestMerges`, written by `Tools/_WG/Ci/test_merge.py`). The panel is hidden on a build without test merges.
-  This replaces the lobby's round info box. The game mode and its description still show in the in-game status tab.
+- **Test merges**: `WGTestMergePanel` sits at the foot of the lobby menu, as wide as it, and lists the pull requests
+  this build carries. A long title is cut to the row and scrolls across while the pointer is over it
+  (`WGMarqueeLabel`). Clicking a row turns its chevron (`WGChevron`) and folds open the pull request's "How to test"
+  section; its Description button opens `WGTestMergeWindow`, the whole description laid out from its Markdown
+  (`WGMarkdown`), with a button to the pull request on GitHub. The list and descriptions come from the test merge stamp
+  (`SymphonyTestMerges`), written by `Tools/_WG/Ci/test_merge.py` or by SSymphony's box build; a stamp without `body`
+  shows a line saying the description isn't included. The panel is hidden on a build without test merges. This
+  replaces the lobby's round info box. The game mode and its description still show in the in-game status tab.
+- **Neon rule**: `WGNeonRule` draws the skin's title rule texture under the lobby title. Its colours drift along it
+  once every 30 seconds, it has a soft bloom, and it fades in from both ends, after Aphelion's neon title rail. It holds
+  still under Reduced Motion. The Futurist skin's rule is clear, so it draws nothing there.
 - **Menu shadows**: the title, the main actions and the menu entries sit on `WGSoftShadow`, the soft shadow from
   `CharacterPreview` that sits behind the character's nameplate.
 
@@ -29,13 +36,18 @@ sentences.
 
 ### Shared
 
+- [`Content.Shared/_WG/TitleScreen/WGMarkdown.cs`](../../../Content.Shared/_WG/TitleScreen/WGMarkdown.cs)
 - [`Content.Shared/_WG/TitleScreen/WGServerName.cs`](../../../Content.Shared/_WG/TitleScreen/WGServerName.cs)
 - [`Content.Shared/_WG/TitleScreen/WGTitleScreenEvents.cs`](../../../Content.Shared/_WG/TitleScreen/WGTitleScreenEvents.cs)
 
 ### Client
 
 - [`Content.Client/_WG/TitleScreen/TitleWindowManager.Status.cs`](../../../Content.Client/_WG/TitleScreen/TitleWindowManager.Status.cs)
+- [`Content.Client/_WG/TitleScreen/WGChevron.cs`](../../../Content.Client/_WG/TitleScreen/WGChevron.cs)
+- [`Content.Client/_WG/TitleScreen/WGMarqueeLabel.cs`](../../../Content.Client/_WG/TitleScreen/WGMarqueeLabel.cs)
+- [`Content.Client/_WG/TitleScreen/WGNeonRule.cs`](../../../Content.Client/_WG/TitleScreen/WGNeonRule.cs)
 - [`Content.Client/_WG/TitleScreen/WGTestMergePanel.cs`](../../../Content.Client/_WG/TitleScreen/WGTestMergePanel.cs)
+- [`Content.Client/_WG/TitleScreen/WGTestMergeWindow.cs`](../../../Content.Client/_WG/TitleScreen/WGTestMergeWindow.cs)
 - [`Content.Client/_WG/TitleScreen/WGTitleScreenSystem.cs`](../../../Content.Client/_WG/TitleScreen/WGTitleScreenSystem.cs)
 
 ### Integration tests
@@ -44,6 +56,7 @@ sentences.
 
 ### Unit tests
 
+- [`Content.Tests/_WG/TitleScreen/WGMarkdownTest.cs`](../../../Content.Tests/_WG/TitleScreen/WGMarkdownTest.cs)
 - [`Content.Tests/_WG/TitleScreen/WGServerNameTest.cs`](../../../Content.Tests/_WG/TitleScreen/WGServerNameTest.cs)
 
 ### Localization
@@ -57,16 +70,16 @@ sentences.
   - hub tags left off the title
   - closes the tag cleanup
 - [`Content.Client/Lobby/UI/LobbyGui.xaml`](../../../Content.Client/Lobby/UI/LobbyGui.xaml)
-  - wgcp and titleScreen namespaces for the menu shadows and the test merge panel
+  - wgcp and titleScreen namespaces for the menu shadows, the neon rule and the test merge panel
   - the column's left margin moves onto each block, so the shadows inside the page scroll aren't clipped
   - soft shadow behind the title, as behind the nameplate
+  - the spectrum rule drifts slowly and glows
   - closes the title shadow
   - soft shadow behind the main actions
   - closes the actions shadow; the 12 px gap moved into the page so the menu shadow has room
   - soft shadow behind the menu entries, which take the widest entry's width
   - closes the menu shadow; the crews take the column's left margin
   - the round info gives way to the test merge panel; the shift details are in the window title
-  - test merges with links to their pull requests, across the menu and hero
-- [`Content.Client/Lobby/UI/LobbyGui.xaml.cs`](../../../Content.Client/Lobby/UI/LobbyGui.xaml.cs): the test merges show only on the main lobby page
+  - test merges, as wide as the menu, under it
 
 <!-- WOLFGATE-GENERATED END -->

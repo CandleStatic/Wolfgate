@@ -89,11 +89,22 @@ public sealed class WGTitleScreenSystem : EntitySystem
         return new WGServerStatusEvent(status.Round, status.Players, status.Defcon);
     }
 
+    /// <summary>Longest description sent to a client; the stamp writers cut to this already.</summary>
+    public const int BodyLimit = 20000;
+
     /// <summary>The build's merged pull requests, from the Symphony stamp.</summary>
     public static List<WGTestMergeEntry> TestMerges()
     {
         return SymphonyTestMerges.MergedPullRequests
-            .Select(pr => new WGTestMergeEntry(pr.Number, pr.Title, pr.Author, pr.Url))
+            .Select(pr => new WGTestMergeEntry(pr.Number, pr.Title, pr.Author, pr.Url, Cut(pr.Body ?? "")))
             .ToList();
+    }
+
+    private static string Cut(string body)
+    {
+        if (body.Length <= BodyLimit)
+            return body;
+        // Never between the two halves of an emoji.
+        return body[..(char.IsHighSurrogate(body[BodyLimit - 1]) ? BodyLimit - 1 : BodyLimit)];
     }
 }
