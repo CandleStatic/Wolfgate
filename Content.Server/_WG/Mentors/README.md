@@ -76,9 +76,11 @@ round restart), without the `Job:` prefix. Placed from the Ban Panel's Mentor gr
 
 Staff: the Mentors tab in the admin menu (`MentorStaffTab`, server side `WGMentorStaffSystem`) has the roster with
 notes, the selected row's history, and tier, revoke, restore, notes and add-a-Mentor (Moderator); pending applications
-(Moderator); stored tickets searchable by number or player or mentor name with transcripts (Adminhelp or Moderator);
-and the leaderboard with escalations and fallbacks. A part the viewer's flags don't allow says so. The panel's
-changes carry the panel user's name into the history and the admin log.
+(Moderator) as a list of cards, oldest first, with a name or number search, Needs Staff and Has Concerns filters and
+a sort, where Review opens one in its own window with the answers, the record and Approve or Deny; stored tickets
+searchable by number or player or mentor name with transcripts (Adminhelp or Moderator); and the leaderboard with
+escalations and fallbacks. A part the viewer's flags don't allow says so. The panel's changes carry the panel user's
+name into the history and the admin log.
 
 Leaderboard (`MentorBoard`, `WGMentorBoardSystem`): this week, this month and all time, cached five minutes, in the
 mentor window and the staff tab, of players on the roster now. The mentor holding the claim at close gets the resolve
@@ -145,6 +147,7 @@ Read and written through `ServerDbManager.Mentors.cs`.
 
 - [`Content.Client/_WG/Mentors/BanPanel.Mentors.cs`](../../../Content.Client/_WG/Mentors/BanPanel.Mentors.cs)
 - [`Content.Client/_WG/Mentors/ChatUIController.Mentors.cs`](../../../Content.Client/_WG/Mentors/ChatUIController.Mentors.cs)
+- [`Content.Client/_WG/Mentors/MentorApplicationReviewWindow.cs`](../../../Content.Client/_WG/Mentors/MentorApplicationReviewWindow.cs)
 - [`Content.Client/_WG/Mentors/MentorApplicationsControl.cs`](../../../Content.Client/_WG/Mentors/MentorApplicationsControl.cs)
 - [`Content.Client/_WG/Mentors/MentorApplicationWindow.cs`](../../../Content.Client/_WG/Mentors/MentorApplicationWindow.cs)
 - [`Content.Client/_WG/Mentors/MentorBoardControl.cs`](../../../Content.Client/_WG/Mentors/MentorBoardControl.cs)
