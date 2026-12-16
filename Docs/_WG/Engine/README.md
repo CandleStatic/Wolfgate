@@ -2,8 +2,8 @@
 
 Wolfgate runs its server on **Lupine**, a thin fork of RobustToolbox at
 [VanguardControl/Lupine](https://github.com/VanguardControl/Lupine). The `RobustToolbox` submodule points at it. Lupine
-is an upstream release tag plus a short stack of server-side patches, rebased onto each new tag; it is not a diverging
-engine.
+is an upstream release tag plus a short stack of server-side patches, rebased onto each new major tag (an upstream
+hotfix tag is merged in instead); it is not a diverging engine.
 
 ## Rule: the client stays stock
 
@@ -34,7 +34,7 @@ While `main` was on v295 it took the Toolshed fix (Lupine#8, #929); Lupine#9 car
 
 On CI, #924's v295 engine lost the `wg-npc` test shard's runner twice, probably to memory; v296 cut memory use (#6901).
 
-## Patch stack (branch `wolfgate/v297`, base `v297.0.0`)
+## Patch stack (branch `wolfgate/v297`, base `v297.0.2`)
 
 Rebased from `wolfgate/v295` (base `v295.0.3`, at `2e4515099`, Lupine#5 included) on 2026-11-30. Only the far-grid
 precision patch needed a hand fix: its physics shutdown handler takes v297's by-ref `ComponentShutdown`. Upstream's
@@ -97,7 +97,8 @@ Tests: `Robust.Server.IntegrationTests/GameStates/PvsEvictionTest.cs`, `PvsRange
 - The Wolfgate submodule gitlink must point at a commit on `wolfgate/v297`, and there is one line: a patch for the
   live server goes on that branch, not on a side branch the gitlink follows.
 - Engine bump: fetch upstream tags, `git switch -c wolfgate/vNEW wolfgate/v297`, then
-  `git rebase --onto vNEW v297.0.0`, so `wolfgate/v297` stays as it was. Fix conflicts, push `wolfgate/vNEW` and let
+  `git rebase --onto vNEW v297.0.2` (the newest upstream tag merged into the branch), so `wolfgate/v297` stays as it
+  was. Fix conflicts, push `wolfgate/vNEW` and let
   Lupine's Build & Test run on it (the PVS and physics namespaces are `Server.GameStates` and `Shared.Physics`). Then move the gitlink and `.gitmodules`' branch in a content PR and run
   `git submodule sync --recursive` in content checkouts.
 - Generic fixes (the performance items in the engine docket) go upstream as PRs to space-wizards and are picked up at
