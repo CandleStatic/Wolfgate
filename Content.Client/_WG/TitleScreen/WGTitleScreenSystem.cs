@@ -94,7 +94,8 @@ public sealed class WGTitleScreenSystem : EntitySystem
         }
 
         parts.Add(Loc.GetString("wg-title-screen-players", ("count", status.PlayerCount)));
-        if (status.Defcon is { } defcon)
+        // Only during a shift: after a restart the last status can still carry the old one until the next arrives.
+        if (_ticker.IsGameStarted && status.Defcon is { } defcon)
             parts.Add(Loc.GetString("wg-title-screen-defcon", ("level", defcon)));
 
         return string.Join(Loc.GetString("wg-title-screen-separator"), parts);

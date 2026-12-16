@@ -34,7 +34,8 @@ public sealed partial class StyleWolfgate
 
         // Full-window scanlines and the title rule: drawn by the retro skin, clear textures in the futurist one
         var scanlines = new StyleBoxTexture { Texture = Tex("scanlines.png"), Mode = StyleBoxTexture.StretchMode.Tile };
-        var titleRule = new StyleBoxTexture { Texture = Tex("title_rule.png") };
+        // A skin without a neon rule gets no box at all, so the rule draws neither its tube nor its effects (TitleScreen).
+        StyleBox titleRule = _skin.NeonTitleRule ? new StyleBoxTexture { Texture = Tex("title_rule.png") } : new StyleBoxEmpty();
 
         var navBox = new StyleBoxTexture { Texture = Tex("nav_button.png") };
         navBox.SetPatchMargin(StyleBox.Margin.All, 2);

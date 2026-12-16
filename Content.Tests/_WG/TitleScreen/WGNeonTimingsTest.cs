@@ -8,6 +8,7 @@ namespace Content.Tests._WG.TitleScreen;
 [TestOf(typeof(WGNeonTimings))]
 public sealed class WGNeonTimingsTest
 {
+    /// <summary>Each effect's panel name reads back as that effect, and an unknown name is refused.</summary>
     [Test]
     public void IdsRoundTrip()
     {
@@ -20,6 +21,7 @@ public sealed class WGNeonTimingsTest
         Assert.That(WGNeonTimings.TryParse("confetti", out _), Is.False);
     }
 
+    /// <summary>Only the random effects get waits, scaled by the rate, and a rate of zero stops them.</summary>
     [Test]
     public void OnlyRandomEffectsWait()
     {
@@ -35,6 +37,7 @@ public sealed class WGNeonTimingsTest
         });
     }
 
+    /// <summary>The stutter settles, the ticks fade in and out, the sweep crosses the whole rule and a charge fades.</summary>
     [Test]
     public void Shapes()
     {
@@ -52,6 +55,7 @@ public sealed class WGNeonTimingsTest
         });
     }
 
+    /// <summary>A charge carries the colours a whole spectrum, quickest at the press, whatever the frame sizes.</summary>
     [Test]
     public void ChargeRacesTheColours()
     {
@@ -70,6 +74,7 @@ public sealed class WGNeonTimingsTest
         });
     }
 
+    /// <summary>A copy of the settings can change without touching the original.</summary>
     [Test]
     public void SettingsCloneIsIndependent()
     {

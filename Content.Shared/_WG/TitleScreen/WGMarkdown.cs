@@ -129,27 +129,62 @@ public static class WGMarkdown
         }
     }
 
-    /// <summary>The lines of the text with HTML comments removed, however many lines they span.</summary>
-    private static IEnumerable<string> Lines(string markdown)
+    /// <summary>The lines of the text with HTML comments removed, however many lines they span, outside code only.</summary>
+    /// <remarks>
+    /// A comment marker inside fenced code or a code span is part of an example and stays; dropping everything after
+    /// it would lose the rest of the description, a "How to test" section included.
+    /// </remarks>
+    private static List<string> Lines(string markdown)
     {
-        var text = markdown.Replace("\r\n", "\n").Replace('\r', '\n');
-        var clean = new StringBuilder(text.Length);
-        var at = 0;
-        while (at < text.Length)
+        var lines = markdown.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var result = new List<string>(lines.Length);
+        var fences = new Fences();
+        var inComment = false;
+        var clean = new StringBuilder();
+        foreach (var line in lines)
         {
-            var open = text.IndexOf("<!--", at, StringComparison.Ordinal);
-            if (open < 0)
+            if (!inComment && (fences.Step(line) || fences.Open))
             {
-                clean.Append(text, at, text.Length - at);
-                break;
+                result.Add(line);
+                continue;
             }
 
-            clean.Append(text, at, open - at);
-            var close = text.IndexOf("-->", open + 4, StringComparison.Ordinal);
-            at = close < 0 ? text.Length : close + 3;
+            clean.Clear();
+            var at = 0;
+            while (at < line.Length)
+            {
+                if (inComment)
+                {
+                    var close = line.IndexOf("-->", at, StringComparison.Ordinal);
+                    if (close < 0)
+                        break;
+                    inComment = false;
+                    at = close + 3;
+                    continue;
+                }
+
+                if (line[at] == '`' && line.IndexOf('`', at + 1) is var end && end > at)
+                {
+                    clean.Append(line, at, end + 1 - at);
+                    at = end + 1;
+                    continue;
+                }
+
+                if (string.CompareOrdinal(line, at, "<!--", 0, 4) == 0)
+                {
+                    inComment = true;
+                    at += 4;
+                    continue;
+                }
+
+                clean.Append(line[at]);
+                at++;
+            }
+
+            result.Add(clean.ToString());
         }
 
-        return clean.ToString().Split('\n');
+        return result;
     }
 
     /// <summary>Adds a line, starting it on a new line unless the output is empty.</summary>

@@ -1,3 +1,4 @@
+using System.Numerics;
 using Content.Shared._WG.TitleScreen;
 using Content.Shared.CCVar;
 using Robust.Client.Graphics;
@@ -38,6 +39,9 @@ public sealed class WGNeonRule : PanelContainer
 
     private WGTitleScreenSystem? _system;
     private float _phase;
+
+    /// <summary>The quad a span is drawn with, reused: stackalloc fails the client sandbox.</summary>
+    private readonly DrawVertexUV2D[] _span = new DrawVertexUV2D[4];
     private float _pulseAt = 0.5f;
     private bool _pointerOver;
 
@@ -275,14 +279,20 @@ public sealed class WGNeonRule : PanelContainer
     }
 
     /// <summary>Draws the texture between positions <paramref name="from"/> and <paramref name="to"/>; past 1 it reads mirrored.</summary>
-    private static void DrawSpan(DrawingHandleScreen handle, Texture texture, UIBox2 rect, float from, float to, Color modulate)
+    /// <remarks>
+    /// Drawn as a textured quad with explicit coordinates, so a mirrored span samples right to left within itself too and
+    /// neighbouring slices meet without a step.
+    /// </remarks>
+    private void DrawSpan(DrawingHandleScreen handle, Texture texture, UIBox2 rect, float from, float to, Color modulate)
     {
-        var width = (float) texture.Width;
-        var height = (float) texture.Height;
-        var region = from < 1f
-            ? new UIBox2(from * width, 0, to * width, height)
-            : new UIBox2((2f - to) * width, 0, (2f - from) * width, height);
-        handle.DrawTextureRectRegion(texture, rect, region, modulate);
+        // Spans are split at 1, so a span starting below 1 ends at or below it.
+        var u0 = from < 1f ? from : 2f - from;
+        var u1 = from < 1f ? to : 2f - to;
+        _span[0] = new DrawVertexUV2D(rect.TopLeft, new Vector2(u0, 0f));
+        _span[1] = new DrawVertexUV2D(rect.BottomLeft, new Vector2(u0, 1f));
+        _span[2] = new DrawVertexUV2D(rect.TopRight, new Vector2(u1, 0f));
+        _span[3] = new DrawVertexUV2D(rect.BottomRight, new Vector2(u1, 1f));
+        handle.DrawPrimitives(DrawPrimitiveTopology.TriangleStrip, texture, _span, modulate);
     }
 
     /// <summary>A cream highlight centred at <paramref name="centre"/>, a share of the width.</summary>

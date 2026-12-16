@@ -70,14 +70,17 @@ public sealed class WGNeonRuleSystem : EntitySystem
         RaiseNetworkEvent(new WGNeonTriggerEvent(effect), Filter.Empty().AddPlayers(_players.NetworkedSessions));
     }
 
-    /// <summary>Takes new settings, clamped to their ranges, tells every client and saves them.</summary>
-    public void Apply(WGNeonSettings settings)
+    /// <summary>
+    /// Takes new settings, clamped to their ranges, tells every client and saves them. False when they couldn't be
+    /// saved: they still hold until the next restart.
+    /// </summary>
+    public bool Apply(WGNeonSettings settings, bool save = true)
     {
         settings.DriftSeconds = Math.Clamp(settings.DriftSeconds, WGNeonTimings.MinDriftSeconds, WGNeonTimings.MaxDriftSeconds);
         settings.RandomRate = Math.Clamp(settings.RandomRate, 0f, WGNeonTimings.MaxRandomRate);
         _settings = settings;
         RaiseNetworkEvent(new WGNeonSettingsEvent(_settings), Filter.Empty().AddPlayers(_players.NetworkedSessions));
-        Save();
+        return !save || Save();
     }
 
     // Runs on the status host's thread; the work itself hops to the main thread.
@@ -121,15 +124,19 @@ public sealed class WGNeonRuleSystem : EntitySystem
 
         var state = await _tasks.OnMainThread(() =>
         {
+            bool? saved = null;
             if (triggering)
                 Trigger(effect);
             else
-                Apply(Merge(_settings, body.Settings!));
-            return State();
+                saved = Apply(Merge(_settings, body.Settings!));
+            var current = State();
+            // The settings are live either way; "saved": false says they won't outlast a restart.
+            current.Saved = saved;
+            return current;
         });
         Log.Info(triggering
             ? $"{body.Actor ?? "The panel"} played the lobby rule's {body.Trigger} for everyone ({state.InLobby} in the lobby)"
-            : $"{body.Actor ?? "The panel"} changed the lobby rule's settings");
+            : $"{body.Actor ?? "The panel"} changed the lobby rule's settings{(state.Saved == false ? ", but they couldn't be saved and last only until the next restart" : "")}");
         await context.RespondJsonAsync(state);
         return true;
     }
@@ -190,16 +197,19 @@ public sealed class WGNeonRuleSystem : EntitySystem
         };
     }
 
-    private void Save()
+    /// <summary>Writes the settings out; false, with the error logged, when they couldn't be written.</summary>
+    private bool Save()
     {
         try
         {
             _resources.UserData.CreateDir(SavedDir);
             _resources.UserData.WriteAllText(SavedFile, JsonSerializer.Serialize(ToBody(_settings)));
+            return true;
         }
         catch (Exception e)
         {
             Log.Error($"Could not write {SavedFile}, so the lobby rule goes back to its defaults at the next restart: {e.Message}");
+            return false;
         }
     }
 
@@ -210,7 +220,7 @@ public sealed class WGNeonRuleSystem : EntitySystem
             if (!_resources.UserData.Exists(SavedFile))
                 return;
             if (JsonSerializer.Deserialize<SettingsBody>(_resources.UserData.ReadAllText(SavedFile)) is { } saved)
-                Apply(Merge(new WGNeonSettings(), saved));
+                Apply(Merge(new WGNeonSettings(), saved), save: false);
         }
         catch (Exception e)
         {
@@ -241,6 +251,11 @@ public sealed class WGNeonRuleSystem : EntitySystem
         [JsonPropertyName("in_lobby")] public int InLobby { get; set; }
         [JsonPropertyName("settings")] public SettingsBody Settings { get; set; } = new();
         [JsonPropertyName("effects")] public List<EffectChoice> Effects { get; set; } = new();
+
+        /// <summary>After a settings change: whether it was saved to outlast a restart. Absent otherwise.</summary>
+        [JsonPropertyName("saved")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? Saved { get; set; }
     }
 
     private sealed class EffectChoice

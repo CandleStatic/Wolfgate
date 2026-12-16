@@ -136,6 +136,22 @@ public sealed class WGMarkdownTest
             "a section of only a code span isn't empty");
     }
 
+    /// <summary>A comment marker shown as an example in code stays, and doesn't swallow the sections after it.</summary>
+    [Test]
+    public void CommentMarkersInCodeStay()
+    {
+        var fenced = "## About\n```html\n<!-- an example\n```\n## How to test\nDo it.";
+        Assert.That(WGMarkdown.Section(fenced, "How to test"), Is.EqualTo("Do it."));
+        Assert.That(WGMarkdown.ToMarkup(fenced), Does.Contain("<!-- an example"));
+
+        var inline = "Start with `<!--` to hide a line.\n## How to test\nDo it.";
+        Assert.That(WGMarkdown.Section(inline, "How to test"), Is.EqualTo("Do it."));
+        Assert.That(WGMarkdown.ToMarkup(inline), Does.Contain("<!--"));
+
+        // A real comment outside code still goes, across lines too.
+        Assert.That(WGMarkdown.ToMarkup("Keep <!-- drop\nthis --> me"), Is.EqualTo("Keep\nme").Or.EqualTo("Keep \n me"));
+    }
+
     [Test]
     public void MissingOrEmptySection()
     {
