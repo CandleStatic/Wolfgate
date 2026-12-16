@@ -82,6 +82,9 @@ public sealed class WGMentorPageStateEvent : EntityEventArgs
     public int CleanDays;
     public int ReapplyDays;
     public MentorDiscordState Discord;
+
+    /// <summary>Whether the player is staff with Moderator, who see the Staff Testing section.</summary>
+    public bool StaffBypass;
 }
 
 /// <summary>Client to server: apply with the form's answers, keyed by question id.</summary>
@@ -97,6 +100,9 @@ public sealed class WGMentorApplyEvent : EntityEventArgs
 public sealed class WGMentorPageActionEvent : EntityEventArgs
 {
     public MentorPageAction Action;
+
+    /// <summary>The tier for <see cref="MentorPageAction.StaffJoin"/>.</summary>
+    public MentorTier Tier;
 }
 
 public enum MentorPageAction : byte
@@ -107,6 +113,12 @@ public enum MentorPageAction : byte
 
     /// <summary>Takes back an application still waiting for review.</summary>
     Withdraw,
+
+    /// <summary>Staff testing: puts a Moderator on the roster at a tier, skipping the requirements.</summary>
+    StaffJoin,
+
+    /// <summary>Staff testing: takes a Moderator off the roster leaving no record, and closes their application.</summary>
+    StaffLeave,
 }
 
 /// <summary>Server to one client: the panel's one-time Discord link, to open in the browser.</summary>

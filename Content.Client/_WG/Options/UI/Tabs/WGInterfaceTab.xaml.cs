@@ -28,6 +28,7 @@ public sealed partial class WGInterfaceTab : Control
         Control.AddOptionCheckBox(WolfgateCVars.WindowPopout, WindowPopoutCheckBox);
         Control.AddOptionCheckBox(CCVars.DetailedExamine, DetailedExamineCheckBox);
         Control.AddOptionCheckBox(WGNewbieCVars.ShowTag, ShowNewbieTagCheckBox);
+        WgAddMentorOptions();
 
         WgAddScreentipOptions();
         Control.AddOptionCheckBox(CCVars.OutlineEnabled, OutlineCheckBox);

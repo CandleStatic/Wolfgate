@@ -57,4 +57,8 @@ public sealed class MentorCVars
     /// <summary>Whether this mentor starts every connection off duty.</summary>
     public static readonly CVarDef<bool> StartOffDuty =
         CVarDef.Create("wg.mentor.start_off_duty", false, CVar.CLIENT | CVar.REPLICATED | CVar.ARCHIVE);
+
+    /// <summary>Whether this player sees the crown plate over on-duty mentors' heads.</summary>
+    public static readonly CVarDef<bool> ShowIcons =
+        CVarDef.Create("wg.mentor.show_icons", false, CVar.CLIENTONLY | CVar.ARCHIVE);
 }

@@ -1,7 +1,6 @@
-using System.Linq;
 using System.Numerics;
+using Content.Client._WG.UserInterface.Controls;
 using Content.Client.Guidebook;
-using Content.Client.UserInterface.Controls;
 using Content.Client.UserInterface.Systems.Guidebook;
 using Content.Shared._WG.Mentors;
 using Content.Shared.Guidebook;
@@ -16,15 +15,22 @@ namespace Content.Client._WG.Mentors;
 
 /// <summary>
 /// The Mentoring page from the Esc menu, one scrolling page of headed sections: progress toward the hours, what stops
-/// an application, the Discord link, the Code of Conduct and the form; for mentors their status with Resign or
-/// Reactivate; for a waiting application, Withdraw.
+/// an application, the Discord link, the Code of Conduct and the button that opens the form; for mentors their status
+/// with Resign or Reactivate; for a waiting application, Withdraw; for staff with Moderator, Staff Testing.
 /// </summary>
 public sealed class MentoringWindow : DefaultWindow
 {
     public static readonly ProtoId<GuideEntryPrototype> CodeOfConduct = "WGMentorCodeOfConduct";
 
-    public event Action<Dictionary<string, string>, bool>? ApplyPressed;
+    private static readonly MentorTier[] Tiers = { MentorTier.Trainee, MentorTier.Mentor, MentorTier.Senior };
+
+    /// <summary>Apply for Mentor was pressed: open the form.</summary>
+    public event Action? ApplyFormPressed;
+
     public event Action<MentorPageAction>? ActionPressed;
+
+    /// <summary>Join or Leave in Staff Testing, with the tier picked.</summary>
+    public event Action<MentorPageAction, MentorTier>? StaffActionPressed;
 
     private readonly Label _loading;
     private readonly BoxContainer _page = MentorUi.Column(4);
@@ -34,9 +40,9 @@ public sealed class MentoringWindow : DefaultWindow
     private readonly ProgressBar _progress = new() { MinHeight = 14, HorizontalExpand = true, MinValue = 0 };
     private readonly Label _progressText = new() { StyleClasses = { "LabelSubText" } };
     private readonly BoxContainer _mentorActions = MentorUi.Row();
-    private readonly ConfirmButton _resign = new();
+    private readonly WGWarnButton _resign = new();
     private readonly Button _reactivate = new();
-    private readonly ConfirmButton _withdraw = new();
+    private readonly WGWarnButton _withdraw = new();
 
     private readonly BoxContainer _requirements = MentorUi.Column();
     private readonly BoxContainer _checklist = MentorUi.Column();
@@ -48,17 +54,11 @@ public sealed class MentoringWindow : DefaultWindow
     private readonly BoxContainer _codeBody = MentorUi.Column(4);
     private bool _codeLoaded;
 
-    private readonly BoxContainer _form = MentorUi.Column(4);
-    private readonly Dictionary<string, TextEdit> _answers = new();
-    private readonly Dictionary<string, Label> _counters = new();
-    private readonly CheckBox _agree = new();
-    private readonly Button _apply = new();
+    private readonly BoxContainer _applySection = MentorUi.Column(4);
+    private readonly Button _openForm = new();
 
-    /// <summary>Whether something stops an application now, so Apply stays off.</summary>
-    private bool _blocked = true;
-
-    /// <summary>Set by a press of Apply until the server answers, so a second press sends nothing.</summary>
-    private bool _sent;
+    private readonly BoxContainer _staffSection = MentorUi.Column(4);
+    private readonly OptionButton _staffTier = new() { HorizontalExpand = true };
 
     public MentoringWindow()
     {
@@ -88,21 +88,19 @@ public sealed class MentoringWindow : DefaultWindow
         _reactivate.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.Reactivate);
         _resign.Text = Loc.GetString("wg-mentor-page-resign");
         _resign.StyleClasses.Add("OpenLeft");
-        _resign.ResetTime = TimeSpan.FromSeconds(4);
-        _resign.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.Resign);
+        _resign.OnConfirmed += _ => ActionPressed?.Invoke(MentorPageAction.Resign);
         _mentorActions.Margin = new Thickness(0, 4, 0, 0);
         _mentorActions.AddChild(_reactivate);
         _mentorActions.AddChild(_resign);
         _page.AddChild(_mentorActions);
 
         _withdraw.Text = Loc.GetString("wg-mentor-page-withdraw");
-        _withdraw.ConfirmationText = Loc.GetString("wg-mentor-page-withdraw-confirm");
+        _withdraw.Warning = Loc.GetString("wg-mentor-page-withdraw-warning");
         _withdraw.ToolTip = Loc.GetString("wg-mentor-page-withdraw-tooltip");
-        _withdraw.ResetTime = TimeSpan.FromSeconds(4);
         _withdraw.StyleClasses.Add("OpenBoth");
         _withdraw.HorizontalAlignment = HAlignment.Left;
         _withdraw.Margin = new Thickness(0, 4, 0, 0);
-        _withdraw.OnPressed += _ => ActionPressed?.Invoke(MentorPageAction.Withdraw);
+        _withdraw.OnConfirmed += _ => ActionPressed?.Invoke(MentorPageAction.Withdraw);
         _page.AddChild(_withdraw);
 
         // What an application needs, met or not.
@@ -145,49 +143,40 @@ public sealed class MentoringWindow : DefaultWindow
         };
         _page.AddChild(new Collapsible(codeHeading, codeBody));
 
-        // The application form: a box per question with a count of what's left, the optional one said so.
-        _form.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-apply")));
-        _form.AddChild(MentorUi.Text(Loc.GetString("wg-mentor-form-intro")));
-        foreach (var id in MentorForm.Questions)
+        // Applying: the form opens in its own window.
+        _applySection.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-apply")));
+        _openForm.Text = Loc.GetString("wg-mentor-page-open-form");
+        _openForm.StyleClasses.Add("OpenBoth");
+        _openForm.HorizontalAlignment = HAlignment.Left;
+        _openForm.OnPressed += _ => ApplyFormPressed?.Invoke();
+        _applySection.AddChild(_openForm);
+        _page.AddChild(_applySection);
+
+        // Staff Testing: join at a tier or leave, skipping the requirements and leaving no record.
+        _staffSection.AddChild(MentorUi.Heading(Loc.GetString("wg-mentor-page-section-staff")));
+        _staffSection.AddChild(MentorUi.Text(Loc.GetString("wg-mentor-page-staff-help"), Color.Gray));
+        foreach (var tier in Tiers)
         {
-            var text = Loc.GetString($"wg-mentor-form-{id}");
-            if (!MentorForm.Required.Contains(id))
-                text = Loc.GetString("wg-mentor-page-optional", ("question", text));
-
-            var question = MentorUi.Text(text, Color.Gray);
-            question.Margin = new Thickness(0, 4, 0, 0);
-            _form.AddChild(question);
-
-            var answer = new TextEdit { HorizontalExpand = true, MinHeight = 56 };
-            answer.OnTextChanged += _ => UpdateApply();
-            _answers[id] = answer;
-            _form.AddChild(answer);
-
-            var counter = new Label { StyleClasses = { "LabelSubText" }, HorizontalAlignment = HAlignment.Right };
-            _counters[id] = counter;
-            _form.AddChild(counter);
+            _staffTier.AddItem(TierName(tier), (int) tier);
         }
 
-        _agree.Text = Loc.GetString("wg-mentor-page-agree");
-        _agree.Margin = new Thickness(0, 6, 0, 0);
-        _agree.OnToggled += _ => UpdateApply();
-        _form.AddChild(_agree);
-
-        _apply.Text = Loc.GetString("wg-mentor-page-apply");
-        _apply.StyleClasses.Add("OpenBoth");
-        _apply.HorizontalAlignment = HAlignment.Left;
-        _apply.OnPressed += _ =>
-        {
-            _sent = true;
-            UpdateApply();
-            ApplyPressed?.Invoke(_answers.ToDictionary(a => a.Key, a => Rope.Collapse(a.Value.TextRope)), _agree.Pressed);
-        };
-        _form.AddChild(_apply);
-        _page.AddChild(_form);
+        _staffTier.OnItemSelected += args => _staffTier.SelectId(args.Id);
+        var join = MentorUi.Action(Loc.GetString("wg-mentor-page-staff-join"));
+        join.ToolTip = Loc.GetString("wg-mentor-page-staff-join-tooltip");
+        join.OnPressed += _ => StaffActionPressed?.Invoke(MentorPageAction.StaffJoin, (MentorTier) _staffTier.SelectedId);
+        var leave = MentorUi.Action(Loc.GetString("wg-mentor-page-staff-leave"));
+        leave.ToolTip = Loc.GetString("wg-mentor-page-staff-leave-tooltip");
+        leave.OnPressed += _ => StaffActionPressed?.Invoke(MentorPageAction.StaffLeave, (MentorTier) _staffTier.SelectedId);
+        var staffRow = new GridContainer { Columns = 3, HorizontalExpand = true, Margin = new Thickness(0, 2, 0, 0) };
+        staffRow.AddChild(_staffTier);
+        staffRow.AddChild(join);
+        staffRow.AddChild(leave);
+        _staffSection.AddChild(staffRow);
+        _page.AddChild(_staffSection);
 
         Contents.AddChild(MentorUi.Scroll(root));
         _page.Visible = false;
-        UpdateApply();
+        _staffSection.Visible = false;
     }
 
     public void SetState(WGMentorPageStateEvent state)
@@ -223,7 +212,7 @@ public sealed class MentoringWindow : DefaultWindow
 
         // Resign or Reactivate; Withdraw.
         _mentorActions.Visible = mentor;
-        _resign.ConfirmationText = Loc.GetString("wg-mentor-page-resign-confirm", ("days", state.ReapplyDays));
+        _resign.Warning = Loc.GetString("wg-mentor-page-resign-warning", ("days", state.ReapplyDays));
         _resign.ToolTip = Loc.GetString("wg-mentor-page-resign-tooltip", ("days", state.ReapplyDays));
         _reactivate.Disabled = state.Status != MentorPageStatus.Inactive;
         _reactivate.ToolTip = Loc.GetString(state.Status == MentorPageStatus.Inactive
@@ -255,11 +244,13 @@ public sealed class MentoringWindow : DefaultWindow
         _discordSection.Visible = state.Discord != MentorDiscordState.Unavailable;
         _link.Visible = state.Discord == MentorDiscordState.Unlinked;
 
-        // The form shows to every applicant, so they can see what they'll be asked; Apply waits for the requirements.
-        _form.Visible = apply;
-        _blocked = state.Blocks.Count > 0;
-        _sent = false;
-        UpdateApply();
+        // Apply for Mentor opens the form once nothing blocks an application.
+        _applySection.Visible = apply;
+        var blocked = state.Blocks.Count > 0;
+        _openForm.Disabled = blocked;
+        _openForm.ToolTip = blocked ? Loc.GetString("wg-mentor-page-apply-blocked") : null;
+
+        _staffSection.Visible = state.StaffBypass;
     }
 
     private static string SuspendedText(WGMentorPageStateEvent state)
@@ -278,28 +269,6 @@ public sealed class MentoringWindow : DefaultWindow
         var text = met ? metText : BlockText(block, state);
         var line = MentorUi.Text(Loc.GetString("wg-mentor-page-check", ("text", text)), met ? MentorUi.Good : MentorUi.Warm);
         _checklist.AddChild(line);
-    }
-
-    /// <summary>Apply needs the box ticked, the required answers, nothing too long, nothing blocking, and no press waiting.</summary>
-    private void UpdateApply()
-    {
-        var missing = false;
-        var tooLong = false;
-        foreach (var (id, box) in _answers)
-        {
-            var length = box.TextLength;
-            _counters[id].Text = Loc.GetString("wg-mentor-page-counter", ("length", length), ("max", MentorForm.MaxAnswerLength));
-            _counters[id].FontColorOverride = length > MentorForm.MaxAnswerLength ? MentorUi.Warm : null;
-            tooLong |= length > MentorForm.MaxAnswerLength;
-            missing |= MentorForm.Required.Contains(id) && Rope.Collapse(box.TextRope).Trim().Length == 0;
-        }
-
-        _apply.Disabled = _blocked || _sent || missing || tooLong || !_agree.Pressed;
-        _apply.ToolTip = _blocked ? Loc.GetString("wg-mentor-page-apply-blocked")
-            : missing ? Loc.GetString("wg-mentor-page-apply-answers")
-            : tooLong ? Loc.GetString("wg-mentor-page-apply-too-long", ("max", MentorForm.MaxAnswerLength))
-            : !_agree.Pressed ? Loc.GetString("wg-mentor-page-apply-agree-first")
-            : null;
     }
 
     /// <summary>Adds the Code of Conduct's guidebook text above the guidebook button, once.</summary>

@@ -66,6 +66,10 @@ and channel apart from the chat box (`ChatUIController.WgComposerDraft`), and th
 goes back into the chat box. With no draft of its own it takes the chat box's when it opens. Writing in it shows the
 typing indicator, as the chat box does.
 
+The editor in the window is `WGComposer`, a control that other windows can use: the text box, the emphasis buttons, an
+optional preview, the characters-left counter and Send. The window adds the channel and target lists, the notes under
+the text box and the typing indicator.
+
 - It picks its own channel from a list at the top right, starting on the chat box's. The list has the player's radio
   channels under Radio, in the channel selector's order, and a message sent on one goes out with its key
   (`ChannelSelectorButton.WgRadioPrefix`). A prefix at the start of the message still wins, and is shown beside the
@@ -172,6 +176,7 @@ script's list and run it (its docstring has the steps).
 - [`Content.Client/_WG/ChatInput/WGChatInputEdit.cs`](../../../Content.Client/_WG/ChatInput/WGChatInputEdit.cs)
 - [`Content.Client/_WG/ChatInput/WGChatPreview.cs`](../../../Content.Client/_WG/ChatInput/WGChatPreview.cs)
 - [`Content.Client/_WG/ChatInput/WGChatRefusedSystem.cs`](../../../Content.Client/_WG/ChatInput/WGChatRefusedSystem.cs)
+- [`Content.Client/_WG/ChatInput/WGComposer.cs`](../../../Content.Client/_WG/ChatInput/WGComposer.cs)
 - [`Content.Client/_WG/ChatInput/WGIconOptionButton.cs`](../../../Content.Client/_WG/ChatInput/WGIconOptionButton.cs)
 - [`Content.Client/_WG/ChatInput/WGRemainingBar.cs`](../../../Content.Client/_WG/ChatInput/WGRemainingBar.cs)
 

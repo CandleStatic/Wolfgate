@@ -155,6 +155,25 @@ public sealed partial class WGMentorSystem
         });
     }
 
+    /// <summary>
+    /// Staff testing: deletes the player's row, so they leave the roster with no history, resignation or reapply
+    /// wait. False when they had no row.
+    /// </summary>
+    public Task<bool> RemoveForTestAsync(NetUserId user)
+    {
+        return Serialized(user, async () =>
+        {
+            var row = await _db.GetMentorAsync(user.UserId);
+            if (row == null || !await _db.DeleteMentorAsync(user.UserId))
+                return false;
+
+            _adminLog.Add(LogType.WGMentor, LogImpact.Medium,
+                $"{Name(user)} left the mentor roster through staff testing; their row ({row.State}, {row.Tier}) was deleted");
+            Commit(user, null);
+            return true;
+        });
+    }
+
     /// <summary>An inactive mentor comes back themselves. Suspended ones need staff. False when they weren't inactive.</summary>
     public Task<bool> ReactivateAsync(NetUserId user)
     {

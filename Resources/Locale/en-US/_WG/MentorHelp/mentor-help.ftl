@@ -15,7 +15,7 @@ cmd-mhelp-desc = Ask the Mentors a question.
 cmd-mhelp-help = Usage: mhelp <question>
 
 wg-mhelp-button = Mentor Help
-wg-mhelp-button-tooltip = Ask a Mentor how something in the game works (Shift+F1)
+wg-mhelp-button-tooltip = Mentor Help
 wg-mhelp-window-title = Mentor Help
 wg-mhelp-intro = Mentors are experienced players who volunteer to answer questions about how the game works. For rule problems or reports about other players, use the Admin Help instead.
 wg-mhelp-on-duty = { $count ->

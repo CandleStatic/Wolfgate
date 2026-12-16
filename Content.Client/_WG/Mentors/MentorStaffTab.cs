@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Numerics;
 using Content.Client._WG.AHelpTickets;
+using Content.Client._WG.UserInterface.Controls;
 using Content.Client.Administration.Managers;
 using Content.Client.UserInterface.Controls;
 using Content.Shared._WG.Mentors;
@@ -57,7 +58,7 @@ public sealed class MentorStaffTab : Control
     private readonly LineEdit _notes = new() { HorizontalExpand = true };
     private readonly Button _changeTier;
     private readonly Button _restore;
-    private readonly ConfirmButton _revoke;
+    private readonly WGWarnButton _revoke;
     private readonly Button _saveNotes;
     private readonly LineEdit _grantName = new() { HorizontalExpand = true };
     private readonly OptionButton _grantTier = new() { HorizontalExpand = true };
@@ -113,7 +114,7 @@ public sealed class MentorStaffTab : Control
 
         _changeTier = MentorUi.Action(Loc.GetString("wg-mentor-tab-tier"));
         _restore = MentorUi.Action(Loc.GetString("wg-mentor-tab-restore"));
-        _revoke = MentorUi.Confirm(Loc.GetString("wg-mentor-tab-revoke"), Loc.GetString("wg-mentor-tab-revoke-confirm"));
+        _revoke = MentorUi.Confirm(Loc.GetString("wg-mentor-tab-revoke"), Loc.GetString("wg-mentor-tab-revoke-warning"));
         _saveNotes = MentorUi.Action(Loc.GetString("wg-mentor-tab-save-notes"));
         _grant = MentorUi.Action(Loc.GetString("wg-mentor-tab-grant"));
         _noModerator = MentorUi.Note(Loc.GetString("wg-mentor-tab-no-moderator"));
@@ -174,6 +175,10 @@ public sealed class MentorStaffTab : Control
         presence.AddChild(_onDutyOnly);
         foreach (var filter in new[] { _showActive, _showInactive, _showSuspended, _showFormer, _onlineOnly, _onDutyOnly })
         {
+            // Four to a row in a narrow column: each takes an even share and clips, with its whole label on hover.
+            filter.HorizontalExpand = true;
+            filter.ClipText = true;
+            filter.ToolTip = filter.Text;
             filter.OnToggled += _ => PopulateRoster();
         }
 
@@ -226,7 +231,7 @@ public sealed class MentorStaffTab : Control
 
         _changeTier.OnPressed += _ => ActOnMentor(MentorStaffAction.Tier, "");
         _restore.OnPressed += _ => ActOnMentor(MentorStaffAction.Restore, "");
-        _revoke.OnPressed += _ =>
+        _revoke.OnConfirmed += _ =>
         {
             if (_reason.Text.Trim().Length > 0)
                 ActOnMentor(MentorStaffAction.Revoke, _reason.Text);

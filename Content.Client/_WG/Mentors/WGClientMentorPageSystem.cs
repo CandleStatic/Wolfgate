@@ -62,9 +62,9 @@ public sealed class WGClientMentorPageSystem : EntitySystem
         RaiseNetworkEvent(new WGMentorApplyEvent { Answers = answers, AgreedToCode = agreed });
     }
 
-    public void PageAction(MentorPageAction action)
+    public void PageAction(MentorPageAction action, MentorTier tier = MentorTier.Trainee)
     {
-        RaiseNetworkEvent(new WGMentorPageActionEvent { Action = action });
+        RaiseNetworkEvent(new WGMentorPageActionEvent { Action = action, Tier = tier });
     }
 
     public void RequestStaff(MentorStaffView view, string search = "")
