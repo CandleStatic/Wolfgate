@@ -170,7 +170,9 @@ public sealed partial class MentorHelpWindow
         _critterPick.Clear();
         for (var i = 0; i < _state.Critters.Count; i++)
         {
-            _critterPick.AddItem(_state.Critters[i].Name, i);
+            // The names are lower case for use in sentences; a dropdown value takes a capital.
+            var name = _state.Critters[i].Name;
+            _critterPick.AddItem(name.Length > 0 ? char.ToUpperInvariant(name[0]) + name[1..] : name, i);
         }
 
         _critterPick.SelectId(selected >= 0 && selected < _state.Critters.Count ? selected : 0);

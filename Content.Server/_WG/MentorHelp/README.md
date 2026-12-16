@@ -43,11 +43,11 @@ from the window stays in its box until the server's update shows it arrived, so 
 shown (waiting, reopen) are measured against the server's clock, sent with each update.
 
 The window is laid out like the staff ticket panel (`AHelpTicketsControl`). In the queue, the questions are on the
-left, searchable by name or #number, with Mine, Waiting and Closed filters, grouped Waiting, Claimed by you, Claimed by
-others, Asked by you and Closed. The conversation is in the middle as chat bubbles (`MentorChatView`, the ticket
+left, searchable by name or #number, with Mine, Waiting and Closed filters, grouped Waiting, Claimed by You, Claimed by
+Others, Asked by You and Closed. The conversation is in the middle as chat bubbles (`MentorChatView`, the ticket
 panel's bubble rows), with the reply box and the canned answers, Guidebook and Edit buttons under it. The column on
 the right has the question's number, state, asker and tags, then the actions: buttons that don't apply are disabled,
-and the Hand over, Take over and Visit sections show only where they can apply. The asker's tab has the same chat
+and the Hand Over, Take Over and Visit sections show only where they can apply. The asker's tab has the same chat
 with their actions, the rating and the visit prompt in a column on the right.
 
 Every Mentor Help admin log entry starts "Mentor Help:" and names whoever acted with their role (Staff, Trainee
@@ -73,7 +73,7 @@ Helping the player find answers:
 With the Admin Help:
 
 - Players: both ahelp windows (the ticket window and the older one) show how many Mentors are on duty with an Ask a
-  Mentor button (`MentorHelpAHelpHeader`). Text sent under the How do I…? topic is sent to Mentor Help as the
+  Mentor button (`MentorHelpAHelpHeader`). Text sent under the How Do I…? topic is sent to Mentor Help as the
   player's question, or added to the one they have open, and Mentor Help opens; the ahelp form stays as it was and
   is cleared once the question went. Text too long for Mentor Help stays in the form and waits in Mentor Help's
   question box with the reason, and a question the server refuses is put back in that box
@@ -86,7 +86,7 @@ With the Admin Help:
   hover and in the player card; `AHelpTicketsControl.MentorHelp.cs`); with `wg.ahelp.tickets_panel` off, in the
   older panel and its player list (`BwoinkControl.MentorHelp.cs`).
 - Mentors: **Send to Staff** closes a ticket and puts it in the player's ahelp as a Gameplay issue, tagged
-  `(MENTOR #n)`, with the conversation. The asker's **Report this Mentor** does the same as a Player issue. Each goes
+  `(MENTOR #n)`, with the conversation. The asker's **Report This Mentor** does the same as a Player issue. Each goes
   into the player's open ahelp ticket, keeping its category and claim, or opens one that waits for staff; it is
   stored and copied to the ticket's Discord thread like any line, and the player gets a line saying staff will answer
   there (`BwoinkSystem.RelayMentorTicket`, `AHelpTicketSystem.WGMentorHelpLine`). The fallback's question joins or
@@ -100,7 +100,7 @@ spoiler-safe tickets and take-over notes stay out.
 (this server's from before it started, and any server's open a day) and clears transcripts closed more than
 `wg.mentor.transcript_days` (180) ago. Each ticket row records its server.
 
-Guidebook: "Getting help" (`WGMentorHelpGuide`, under the main guide list) explains Mentor Help and when to use the
+Guidebook: "Getting Help" (`WGMentorHelpGuide`, under the main guide list) explains Mentor Help and when to use the
 Admin Help instead; the Mentor Code of Conduct (Mentors module) sits under it.
 
 ## Data

@@ -13,14 +13,14 @@ Mentor tier and up while `wg.mentor.critters` is on. The visit itself (asking, t
 - **Who it counts as:** a Mentor who came as a ghost is still out of the round for spoiler-safe questions; one who
   came from a ghost that could go back to its body gets such a ghost again at the end, not the body. Every visit has
   the `wg.mentor.step_out_minutes` limit.
-- **Riding** (D8): Climb into pocket (tiny and small critters, an empty pocket of a worn jumpsuit) and Climb onto head
+- **Riding** (D8): Climb into Pocket (tiny and small critters, an empty pocket of a worn jumpsuit) and Climb onto Head
   (the mouse and the mothroach, which have a worn look), after a short climb, only on the asker and only if their
-  consent toggle "Mentor critters may ride on me" (`WGMentorCritterRide`, on by default) allows it. Nobody else can
+  consent toggle "Mentor Critters May Ride on Me" (`WGMentorCritterRide`, on by default) allows it. Nobody else can
   take it out; the asker can, from their Mentor Help window. From a pocket it can only talk and point.
 - **Talking** (D7): plain speech, no language or accent. By default speech and whispers reach only the asker, ghosts
   nearby (which hear direct speech) and a Mentor stepped out to watch the asker; emotes stay ordinary emotes. Speak
   aloud switches to local chat, which nearby radios and intercoms pick up like anyone's.
-- **Point it out:** a marker and a "Look here!" popup that only the asker and the critter's Mentor see, for a few
+- **Point It Out:** a marker and a "Look here!" popup that only the asker and the critter's Mentor see, for a few
   seconds.
 - Brought back to the asker when it ends up somewhere they aren't: a container they aren't in, another grid or map,
   or far away. Following them into space or into the same locker doesn't count.
