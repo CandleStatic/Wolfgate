@@ -70,14 +70,15 @@ public static class WGStaffMentionText
         if (mentions.Count == 0)
             return text;
 
-        var result = new StringBuilder(text.Length);
+        // Built as strings: the client sandbox refuses StringBuilder's Length setter.
+        var result = string.Empty;
         var from = 0;
         foreach (var mention in mentions)
         {
-            result.Append(text, from, mention.Start - from);
+            result = string.Concat(result, text.Substring(from, mention.Start - from));
             from = mention.Start + mention.Length;
 
-            if (IsBlank(result))
+            if (string.IsNullOrWhiteSpace(result))
             {
                 // A ping that opened the message takes the separator after it: "@ada, hello" is "hello".
                 while (from < text.Length && text[from] is ' ' or ',' or ':')
@@ -87,11 +88,11 @@ public static class WGStaffMentionText
 
             // Otherwise the space before it goes when a space, punctuation or the end follows.
             if (result[^1] == ' ' && (from >= text.Length || text[from] is ' ' or ',' or '.' or '!' or '?' or ';' or ':'))
-                result.Length--;
+                result = result[..^1];
         }
 
-        result.Append(text, from, text.Length - from);
-        return result.ToString().Trim();
+        result = string.Concat(result, text.Substring(from));
+        return result.Trim();
     }
 
     /// <summary>
@@ -204,16 +205,5 @@ public static class WGStaffMentionText
             end++;
 
         return end;
-    }
-
-    private static bool IsBlank(StringBuilder text)
-    {
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (!char.IsWhiteSpace(text[i]))
-                return false;
-        }
-
-        return true;
     }
 }
