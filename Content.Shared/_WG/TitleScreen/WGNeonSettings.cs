@@ -141,6 +141,9 @@ public static class WGNeonTimings
         return (min + (max - min) * Math.Clamp(roll, 0f, 1f)) / MathF.Min(rate, MaxRandomRate);
     }
 
+    /// <summary>How fast random waits run down: the rate, capped at <see cref="MaxRandomRate"/>, and 0 when it's off.</summary>
+    public static float RateScale(float rate) => rate <= 0 ? 0f : MathF.Min(rate, MaxRandomRate);
+
     /// <summary>The tube's brightness through a stutter, from 0 to 1 of its length: two dips, then steady.</summary>
     public static float StutterBrightness(float t)
     {

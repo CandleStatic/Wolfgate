@@ -134,10 +134,12 @@ public sealed class WGNeonRule : PanelContainer
             return;
         }
 
+        // Waits are kept in seconds at rate 1 and run down at the current rate, so a rate change applies to waits under way.
+        var rate = WGNeonTimings.RateScale(settings.RandomRate);
         foreach (var effect in WGNeonTimings.All)
         {
-            if (!settings.Enabled.Contains(effect)
-                || WGNeonTimings.NextWait(effect, settings.RandomRate, _random.NextFloat()) is not { } wait)
+            if (!settings.Enabled.Contains(effect) || rate <= 0
+                || WGNeonTimings.NextWait(effect, 1f, _random.NextFloat()) is not { } wait)
             {
                 _waits.Remove(effect);
                 continue;
@@ -149,7 +151,7 @@ public sealed class WGNeonRule : PanelContainer
                 continue;
             }
 
-            left -= dt;
+            left -= dt * rate;
             if (left > 0)
             {
                 _waits[effect] = left;
@@ -288,10 +290,11 @@ public sealed class WGNeonRule : PanelContainer
         // Spans are split at 1, so a span starting below 1 ends at or below it.
         var u0 = from < 1f ? from : 2f - from;
         var u1 = from < 1f ? to : 2f - to;
-        _span[0] = new DrawVertexUV2D(rect.TopLeft, new Vector2(u0, 0f));
-        _span[1] = new DrawVertexUV2D(rect.BottomLeft, new Vector2(u0, 1f));
-        _span[2] = new DrawVertexUV2D(rect.TopRight, new Vector2(u1, 0f));
-        _span[3] = new DrawVertexUV2D(rect.BottomRight, new Vector2(u1, 1f));
+        // Textures are stored flipped, so the top edge samples V = 1, as Clyde's own screen quads do.
+        _span[0] = new DrawVertexUV2D(rect.TopLeft, new Vector2(u0, 1f));
+        _span[1] = new DrawVertexUV2D(rect.BottomLeft, new Vector2(u0, 0f));
+        _span[2] = new DrawVertexUV2D(rect.TopRight, new Vector2(u1, 1f));
+        _span[3] = new DrawVertexUV2D(rect.BottomRight, new Vector2(u1, 0f));
         handle.DrawPrimitives(DrawPrimitiveTopology.TriangleStrip, texture, _span, modulate);
     }
 

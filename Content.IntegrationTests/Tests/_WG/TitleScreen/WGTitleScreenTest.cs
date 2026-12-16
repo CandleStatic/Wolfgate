@@ -121,6 +121,19 @@ public sealed class WGTitleScreenTest
             var previewCentre = screen.CharacterPreview.GlobalPosition.X + screen.CharacterPreview.Width / 2;
             Assert.That(countdownCentre, Is.EqualTo(previewCentre).Within(2f));
 
+            // On a window too narrow for the character column, the countdown shows in the menu instead.
+            var countdown = screen.StartTime.Text;
+            screen.StartTime.Text = "Starts In 1:00";
+            hero.Visible = false;
+            screen.SyncCountdown();
+            Assert.That(screen.MenuStartTime.Visible, Is.True);
+            Assert.That(screen.MenuStartTime.Text, Is.EqualTo("Starts In 1:00"));
+            hero.Visible = true;
+            screen.SyncCountdown();
+            Assert.That(screen.MenuStartTime.Visible, Is.False, "only one countdown shows at a time");
+            screen.StartTime.Text = countdown;
+            screen.SyncCountdown();
+
             // Whichever title shows, the pixel wordmark or the text, sits centred over the rule and above it.
             Control title = screen.TitleWordmark.Showing ? screen.TitleWordmark : screen.ServerName;
             var titleCentre = title.GlobalPosition.X + title.Width / 2;

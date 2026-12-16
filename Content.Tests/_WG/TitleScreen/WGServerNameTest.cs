@@ -8,12 +8,14 @@ namespace Content.Tests._WG.TitleScreen;
 [TestOf(typeof(WGServerName))]
 public sealed class WGServerNameTest
 {
+    /// <summary>Leading hub tags come off; a name that is only tags, or has an unclosed one, stays as it was.</summary>
     [TestCase("[EN][MRP][18+][PvPvE] Wolfgate", "Wolfgate")]
     [TestCase("  [EN] [MRP]  Wolfgate  ", "Wolfgate")]
     [TestCase("Wolfgate", "Wolfgate")]
     [TestCase("Wolfgate [Test]", "Wolfgate [Test]")]
     [TestCase("[EN][MRP]", "[EN][MRP]")]
     [TestCase("[unclosed Wolfgate", "[unclosed Wolfgate")]
+    [TestCase("[EN] [unclosed Wolfgate", "[EN] [unclosed Wolfgate")]
     [TestCase("", "")]
     public void Clean(string name, string expected)
     {

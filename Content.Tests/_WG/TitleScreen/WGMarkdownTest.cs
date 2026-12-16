@@ -39,6 +39,7 @@ public sealed class WGMarkdownTest
         None.
         """;
 
+    /// <summary>A whole pull request description converts to markup the game can parse.</summary>
     [Test]
     public void OutputParses()
     {
@@ -46,6 +47,7 @@ public sealed class WGMarkdownTest
         Assert.DoesNotThrow(() => FormattedMessage.FromMarkupOrThrow(markup), markup);
     }
 
+    /// <summary>Headings, emphasis, code, links, lists, quotes, code blocks and tables come out as the matching markup.</summary>
     [Test]
     public void Converts()
     {
@@ -69,6 +71,7 @@ public sealed class WGMarkdownTest
         });
     }
 
+    /// <summary>Odd or broken Markdown still converts to markup the game can parse.</summary>
     [TestCase("plain [text] with \\ backslash")]
     [TestCase("**unclosed bold and *mixed** italic*")]
     [TestCase("<details><summary>More</summary>hidden</details> a < b")]
@@ -80,6 +83,7 @@ public sealed class WGMarkdownTest
         Assert.DoesNotThrow(() => FormattedMessage.FromMarkupOrThrow(WGMarkdown.ToMarkup(markdown)));
     }
 
+    /// <summary>HTML tags are dropped and their text kept, while a lone "<" stays.</summary>
     [Test]
     public void HtmlIsDropped()
     {
@@ -87,6 +91,7 @@ public sealed class WGMarkdownTest
         Assert.That(markup, Is.EqualTo("Morehidden a < b"));
     }
 
+    /// <summary>The How to test section is found whatever the heading's case.</summary>
     [Test]
     public void FindsHowToTest()
     {
@@ -94,6 +99,7 @@ public sealed class WGMarkdownTest
         Assert.That(section, Is.EqualTo("1. Join the lobby.\n2. Open the panel."));
     }
 
+    /// <summary>A bold line on its own, with or without a colon, counts as a heading.</summary>
     [Test]
     public void BoldLineCountsAsHeading()
     {
@@ -101,6 +107,7 @@ public sealed class WGMarkdownTest
             Is.EqualTo("Click it."));
     }
 
+    /// <summary>A code block closes only on a fence of its own kind, at least as long, with nothing after it.</summary>
     [Test]
     public void FencesCloseOnlyOnTheirOwnFence()
     {
@@ -115,6 +122,7 @@ public sealed class WGMarkdownTest
         });
     }
 
+    /// <summary>A "# comment" inside a code block doesn't end the section it sits in.</summary>
     [Test]
     public void SectionKeepsFencedHashes()
     {
@@ -122,6 +130,7 @@ public sealed class WGMarkdownTest
         Assert.That(section, Is.EqualTo("```sh\n# build\necho ok\n```"));
     }
 
+    /// <summary>Angle brackets in code spans and autolinks survive while real tags are dropped.</summary>
     [Test]
     public void CodeSpansAndAutolinksSurviveTagStripping()
     {
@@ -165,10 +174,47 @@ public sealed class WGMarkdownTest
         Assert.That(WGMarkdown.ToMarkup(stray), Does.Not.Contain("private template note"));
         Assert.That(WGMarkdown.Section(stray, "How to test"), Is.EqualTo("Run `client`."));
 
+        // An escaped backtick is plain text, so it can't pair with a real one and hide what follows.
+        var escaped = "Show \\` and then `<!--`.\n## How to test\nJoin the lobby.";
+        Assert.That(WGMarkdown.Section(escaped, "How to test"), Is.EqualTo("Join the lobby."));
         // A real comment outside code still goes, across lines too.
         Assert.That(WGMarkdown.ToMarkup("Keep <!-- drop\nthis --> me"), Is.EqualTo("Keep\nme").Or.EqualTo("Keep \n me"));
     }
 
+    /// <summary>A code span that wraps onto the next line keeps everything in it, angle brackets included.</summary>
+    [Test]
+    public void WrappedCodeSpanStaysWhole()
+    {
+        Assert.That(WGMarkdown.ToMarkup("Use `example\n<Enter>`."),
+            Does.Contain("[mono][color=#e5c25b]example <Enter>[/color][/mono]"));
+    }
+
+    /// <summary>A fence indented four spaces inside a block is code, so it can't close the block early.</summary>
+    [Test]
+    public void IndentedFenceDoesNotClose()
+    {
+        var section = WGMarkdown.Section("## How to test\n```sh\n    ```\n# build\nmake\n```\nDone.\n## Next\nx", "How to test");
+        Assert.That(section, Does.Contain("# build").And.EndWith("Done."));
+    }
+
+    /// <summary>An escaped pipe stays inside its table cell, code spans included.</summary>
+    [Test]
+    public void EscapedPipeStaysInItsCell()
+    {
+        var markup = WGMarkdown.ToMarkup("| `a\\|b` | OR |");
+        Assert.That(markup, Does.Contain("[mono][color=#e5c25b]a|b[/color][/mono]"));
+        Assert.That(markup.Split("[color=#9aa3ad]|[/color]").Length, Is.EqualTo(2), "two cells, one bar between them");
+    }
+
+    /// <summary>Parentheses inside a link or picture address belong to it, so nothing of the address shows.</summary>
+    [Test]
+    public void LinkTargetsKeepTheirParentheses()
+    {
+        var markup = WGMarkdown.ToMarkup("[Guide](https://example.com/test_(old).md) next ![shot](a_(1).png) end");
+        Assert.That(markup, Does.Not.Contain(".md)").And.Not.Contain(".png)"));
+        Assert.That(markup, Does.Contain("[color=#56d4dc]Guide[/color] next shot end"));
+    }
+    /// <summary>A heading that is missing or has nothing under it gives no section.</summary>
     [Test]
     public void MissingOrEmptySection()
     {

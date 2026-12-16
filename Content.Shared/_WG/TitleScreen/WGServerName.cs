@@ -3,10 +3,8 @@ namespace Content.Shared._WG.TitleScreen;
 /// <summary>Tidies the server name for display.</summary>
 public static class WGServerName
 {
-    /// <summary>
-    /// The name without its leading hub tags, so "[EN][MRP][18+] Wolfgate" reads "Wolfgate". A name that is only tags,
-    /// or has an unclosed one, comes back trimmed but otherwise unchanged.
-    /// </summary>
+    /// <summary>The name without its leading hub tags, so "[EN][MRP][18+] Wolfgate" reads "Wolfgate".</summary>
+    /// <remarks>A name that is only tags, or has an unclosed one anywhere in them, comes back trimmed but otherwise unchanged.</remarks>
     public static string Clean(string name)
     {
         var start = 0;
@@ -18,7 +16,7 @@ public static class WGServerName
                 break;
             var close = name.IndexOf(']', start);
             if (close < 0)
-                break;
+                return name.Trim();
             start = close + 1;
         }
 

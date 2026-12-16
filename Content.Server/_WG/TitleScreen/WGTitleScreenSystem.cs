@@ -96,7 +96,9 @@ public sealed class WGTitleScreenSystem : EntitySystem
     public static List<WGTestMergeEntry> TestMerges()
     {
         return SymphonyTestMerges.MergedPullRequests
-            .Select(pr => new WGTestMergeEntry(pr.Number, pr.Title, pr.Author, pr.Url, Cut(pr.Body ?? "")))
+            .Select(pr => new WGTestMergeEntry(pr.Number, pr.Title, pr.Author, pr.Url, Cut(pr.Body ?? ""),
+                // A stamp from a writer that doesn't mark cuts still shows one by a body at the limit.
+                pr.Truncated || (pr.Body?.Length ?? 0) >= BodyLimit))
             .ToList();
     }
 

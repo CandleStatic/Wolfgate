@@ -19,7 +19,9 @@ The lobby's title screen and the game window's title.
   Description button that opens `WGTestMergeWindow`, the whole description laid out from its Markdown
   (`WGMarkdown`), with a button to the pull request on GitHub. The list and descriptions come from the test merge stamp
   (`SymphonyTestMerges`), written by `Tools/_WG/Ci/test_merge.py` or by SSymphony's box build; a stamp without `body`
-  shows a line saying the description isn't included. The panel is hidden on a build without test merges. This
+  shows a line saying the description isn't included. Descriptions are cut at 20,000 characters; a cut one is marked
+  `truncated` in the stamp (or reaches the limit, from a writer that doesn't mark it), so a row whose notes were cut
+  off says so rather than saying there are none. The panel is hidden on a build without test merges. This
   replaces the lobby's round info box. The game mode and its description still show in the in-game status tab.
 - **Neon rule**: `WGNeonRule` draws the skin's title rule texture under the lobby title. Its colours drift along it
   (once every 30 seconds by default), it has a soft bloom, and it fades in from both ends, after Aphelion's neon title
@@ -32,12 +34,14 @@ The lobby's title screen and the game window's title.
   `{"trigger": "sweep|stutter|ticks|pulse|charge"}` plays one for every client now, enabled or not; POST
   `{"settings": {"drift", "drift_seconds", "glow", "random_rate", "effects": {"<id>": bool}}}` changes only the fields
   sent. Settings are clamped (drift 8 to 180 seconds, rate 0 to 4, where 0 stops the random effects), sent to every
-  client and kept in `/symphony/lobby/neon.json` over a restart. Added in Symphony module version 23.
+  client and kept in `/symphony/lobby/neon.json` over a restart, written beside it first so a failed save leaves the
+  last good one. Added in Symphony module version 23.
 - **Menu housing**: the title, the main actions and the menu entries sit in one panel (`LobbyHousing`, the skin's
   window panel at the chat dock's opacity), after Aphelion's lobby nav panel. The active crews and the test merges sit
   outside it, the test merges a little wider. The title is centred over the neon rule under it. The round start
   countdown sits centred above the character preview, on the nameplate's soft shadow (`WGSoftShadow`, which draws
-  nothing while the countdown is blank).
+  nothing while the countdown is blank). On a window too narrow for the character column, a copy shows under the
+  title instead.
 
 The module also owns the capitalization of the menus reached from the title screen: the lobby, the Options window and
 the Character Creator. Their strings follow the rules in
@@ -110,7 +114,7 @@ the Character Creator. Their strings follow the rules in
   - the pixel wordmark, which stands in for the text title on skins that have it
   - the title sits centred over its neon rule
   - the spectrum rule under the title drifts, glows and plays its effects
-  - the round start countdown moved above the character preview
+  - the round start countdown moved above the character preview; this copy shows only while that column is hidden
   - closes the housing
   - the crews line up with the menu text inside the housing
   - the round info gives way to the test merge panel; the shift details are in the window title

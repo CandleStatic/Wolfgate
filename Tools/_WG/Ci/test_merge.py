@@ -51,15 +51,20 @@ def pull_request(number):
     if data.get("state") != "open":
         log(f"PR #{number}: not open ({data.get('state')})")
         return None
-    return {
+    body = data.get("body") or ""
+    entry = {
         "number": number,
         "title": data.get("title") or "",
         "author": (data.get("user") or {}).get("login") or "",
         "sha": (data.get("head") or {}).get("sha") or "",
         "url": data.get("html_url") or "",
         # The description, for the lobby's test merge panel; cut so one long PR can't bloat the package.
-        "body": (data.get("body") or "")[:BODY_LIMIT],
+        "body": body[:BODY_LIMIT],
     }
+    if len(body) > BODY_LIMIT:
+        # So the lobby can tell notes that were cut off from notes that were never written.
+        entry["truncated"] = True
+    return entry
 
 
 def parse_numbers(raw):

@@ -97,6 +97,7 @@ public static class WGMarkdown
     {
         private char _mark;
         private int _length;
+        private int _indent;
 
         /// <summary>Whether the lines being read are inside a block.</summary>
         public bool Open => _length > 0;
@@ -104,6 +105,7 @@ public static class WGMarkdown
         /// <summary>Whether the line is a fence, opening or closing the block as it does.</summary>
         public bool Step(string line)
         {
+            var indent = line.Length - line.TrimStart().Length;
             var trimmed = line.Trim();
             if (trimmed.Length < 3 || trimmed[0] is not ('`' or '~'))
                 return false;
@@ -119,10 +121,12 @@ public static class WGMarkdown
                     return false;
                 _mark = mark;
                 _length = run;
+                _indent = indent;
                 return true;
             }
 
-            if (mark != _mark || run < _length || trimmed.Length > run)
+            // A fence indented four or more past the opening one is a line of the code, not its end.
+            if (mark != _mark || run < _length || trimmed.Length > run || indent > _indent + 3)
                 return false;
             _length = 0;
             return true;
@@ -147,8 +151,12 @@ public static class WGMarkdown
         {
             var line = lines[index];
             // A line that ends the paragraph ends any code span left open in it.
-            if (EndsParagraph(line))
+            if (EndsParagraph(line) && openSpan > 0)
+            {
+                result.Add(clean.ToString());
+                clean.Clear();
                 openSpan = 0;
+            }
 
             if (!inComment && openSpan == 0 && (fences.Step(line) || fences.Open))
             {
@@ -156,7 +164,11 @@ public static class WGMarkdown
                 continue;
             }
 
-            clean.Clear();
+            // A line break inside a code span is a space, so the span's lines join into one for the later passes.
+            if (openSpan > 0)
+                clean.Append(' ');
+            else
+                clean.Clear();
             var at = 0;
             while (at < line.Length)
             {
@@ -179,6 +191,14 @@ public static class WGMarkdown
                     at = stop;
                     if (closing >= 0)
                         openSpan = 0;
+                    continue;
+                }
+
+                if (IsEscape(line, at))
+                {
+                    // An escaped character, a backtick included, is plain text and opens nothing.
+                    clean.Append(line, at, 2);
+                    at += 2;
                     continue;
                 }
 
@@ -206,10 +226,19 @@ public static class WGMarkdown
                 at++;
             }
 
-            result.Add(clean.ToString());
+            if (openSpan == 0)
+                result.Add(clean.ToString());
         }
 
+        if (openSpan > 0)
+            result.Add(clean.ToString());
         return result;
+    }
+
+    /// <summary>Whether a backslash at <paramref name="at"/> escapes the character after it, as outside code it does.</summary>
+    private static bool IsEscape(string text, int at)
+    {
+        return text[at] == '\\' && at + 1 < text.Length && !char.IsLetterOrDigit(text[at + 1]);
     }
 
     /// <summary>Adds a line, starting it on a new line unless the output is empty.</summary>
@@ -261,11 +290,44 @@ public static class WGMarkdown
     /// <summary>A table row with its cells split by grey bars, or a rule for the row that only sets alignment.</summary>
     private static string Table(string row, Palette palette)
     {
-        var cells = row.Trim('|').Split('|').Select(cell => cell.Trim()).ToList();
+        var cells = Cells(row);
         // The row under the header, "|---|:--:|", only sets alignment.
         if (cells.All(cell => cell.Length > 0 && cell.All(c => c is '-' or ':' or ' ')))
             return $"[color={palette.Muted}]{new string('—', 12)}[/color]";
         return string.Join($" [color={palette.Muted}]|[/color] ", cells.Select(cell => Inline(cell, palette)));
+    }
+
+    /// <summary>A table row's cells, split on unescaped pipes; "\|" is a pipe inside its cell, code spans included.</summary>
+    private static List<string> Cells(string row)
+    {
+        var text = row.Trim();
+        if (text.StartsWith('|'))
+            text = text[1..];
+        if (text.EndsWith('|') && !text.EndsWith("\\|"))
+            text = text[..^1];
+
+        var cells = new List<string>();
+        var cell = new StringBuilder();
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\\' && i + 1 < text.Length && text[i + 1] == '|')
+            {
+                cell.Append('|');
+                i++;
+            }
+            else if (text[i] == '|')
+            {
+                cells.Add(cell.ToString().Trim());
+                cell.Clear();
+            }
+            else
+            {
+                cell.Append(text[i]);
+            }
+        }
+
+        cells.Add(cell.ToString().Trim());
+        return cells;
     }
 
     /// <summary>Whether the line is a horizontal rule: three or more of one of -, * or _.</summary>
@@ -308,6 +370,14 @@ public static class WGMarkdown
         while (at < line.Length)
         {
             var c = line[at];
+            if (IsEscape(line, at))
+            {
+                // Kept for Inline to unescape; an escaped backtick or bracket opens nothing here.
+                output.Append(line, at, 2);
+                at += 2;
+                continue;
+            }
+
             if (c == '`')
             {
                 // A code span is copied as it is, angle brackets and all; Inline escapes it later.
@@ -357,10 +427,8 @@ public static class WGMarkdown
         return run;
     }
 
-    /// <summary>
-    /// Whether a line can't continue a paragraph: a blank line, or the start of a heading, fence, quote, list or rule.
-    /// Erring towards ending one only means a stray backtick stays literal.
-    /// </summary>
+    /// <summary>Whether a line can't continue a paragraph: a blank line, or the start of a heading, fence, quote, list or rule.</summary>
+    /// <remarks>Erring towards ending one only means a stray backtick stays literal.</remarks>
     private static bool EndsParagraph(string line)
     {
         var trimmed = line.TrimStart();
@@ -465,7 +533,7 @@ public static class WGMarkdown
         {
             var c = text[i];
 
-            if (c == '\\' && i + 1 < text.Length && !char.IsLetterOrDigit(text[i + 1]))
+            if (IsEscape(text, i))
             {
                 output.Append(FormattedMessage.EscapeText(text[i + 1].ToString()));
                 i += 2;
@@ -548,12 +616,34 @@ public static class WGMarkdown
     private readonly record struct LinkMatch(string Label, int End);
 
     /// <summary>"[label](target)" starting at <paramref name="start"/>; the target itself isn't shown.</summary>
+    /// <remarks>The target ends at its outer closing parenthesis: balanced and escaped ones inside it belong to it.</remarks>
     private static LinkMatch? Link(string text, int start)
     {
         var close = text.IndexOf(']', start + 1);
         if (close < 0 || close + 1 >= text.Length || text[close + 1] != '(')
             return null;
-        var end = text.IndexOf(')', close + 2);
-        return end < 0 ? null : new LinkMatch(text[(start + 1)..close], end + 1);
+
+        var depth = 0;
+        for (var i = close + 2; i < text.Length; i++)
+        {
+            if (text[i] == '\\')
+            {
+                i++;
+                continue;
+            }
+
+            if (text[i] == '(')
+            {
+                depth++;
+            }
+            else if (text[i] == ')')
+            {
+                if (depth == 0)
+                    return new LinkMatch(text[(start + 1)..close], i + 1);
+                depth--;
+            }
+        }
+
+        return null;
     }
 }

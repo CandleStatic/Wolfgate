@@ -6,11 +6,11 @@ using Robust.Shared.Utility;
 
 namespace Content.Client._WG.TitleScreen;
 
-/// <summary>
-/// The lobby's list of test merged pull requests, as wide as the menu. A row folds open on a click to show the pull
-/// request's "How to test" section; its Description button opens the whole description. Hidden when the build carries
-/// no test merges or while <see cref="Suppressed"/> is set.
-/// </summary>
+/// <summary>The lobby's list of the pull requests this build carries as test merges.</summary>
+/// <remarks>
+/// A row folds open on a click to show the pull request's "How to test" section; its Description button opens the whole
+/// description. Hidden when the build carries no test merges or while <see cref="Suppressed"/> is set.
+/// </remarks>
 public sealed class WGTestMergePanel : PanelContainer
 {
     /// <summary>The heading whose section a folded-open row shows.</summary>
@@ -35,6 +35,7 @@ public sealed class WGTestMergePanel : PanelContainer
         }
     }
 
+    /// <summary>Builds the panel's heading and its empty list.</summary>
     public WGTestMergePanel()
     {
         Visible = false;
@@ -72,6 +73,7 @@ public sealed class WGTestMergePanel : PanelContainer
         AddChild(column);
     }
 
+    /// <summary>Starts following the test merge list and fills the rows.</summary>
     protected override void EnteredTree()
     {
         base.EnteredTree();
@@ -80,6 +82,7 @@ public sealed class WGTestMergePanel : PanelContainer
         Rebuild();
     }
 
+    /// <summary>Stops following the list and closes any description window it opened.</summary>
     protected override void ExitedTree()
     {
         base.ExitedTree();
@@ -88,6 +91,7 @@ public sealed class WGTestMergePanel : PanelContainer
         _window?.Close();
     }
 
+    /// <summary>Rebuilds a row for each test merge, and hides the panel when there are none.</summary>
     private void Rebuild()
     {
         _rows.RemoveAllChildren();
@@ -101,6 +105,7 @@ public sealed class WGTestMergePanel : PanelContainer
         Visible = !_suppressed && _rows.ChildCount > 0;
     }
 
+    /// <summary>One pull request's row: the folding header with its title and Open PR button, and the notes under it.</summary>
     private Control Row(WGTestMergeEntry pr)
     {
         var chevron = new WGChevron { Color = Accent, VerticalAlignment = VAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
@@ -179,12 +184,13 @@ public sealed class WGTestMergePanel : PanelContainer
         if (!string.IsNullOrWhiteSpace(pr.Body) && WGMarkdown.Section(pr.Body, HowToTestHeading) is { } section)
             return WGMarkdown.ToMarkup(section);
 
-        var key = string.IsNullOrWhiteSpace(pr.Body)
-            ? "wg-title-screen-test-merge-no-description"
+        var key = string.IsNullOrWhiteSpace(pr.Body) ? "wg-title-screen-test-merge-no-description"
+            : pr.Truncated ? "wg-title-screen-test-merge-notes-cut"
             : "wg-title-screen-test-merge-no-test-notes";
         return $"[color={Muted.ToHex()}][italic]{FormattedMessage.EscapeText(Loc.GetString(key))}[/italic][/color]";
     }
 
+    /// <summary>Opens the whole description in its own window, closing one already open.</summary>
     private void OpenWindow(WGTestMergeEntry pr)
     {
         _window?.Close();

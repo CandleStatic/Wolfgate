@@ -37,6 +37,24 @@ public sealed class WGNeonTimingsTest
         });
     }
 
+    /// <summary>A wait kept at rate 1 and run down at the rate's scale lasts as long as one rolled at that rate.</summary>
+    [Test]
+    public void WaitsFollowTheRate()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(WGNeonTimings.RateScale(0f), Is.Zero);
+            Assert.That(WGNeonTimings.RateScale(-1f), Is.Zero);
+            Assert.That(WGNeonTimings.RateScale(2f), Is.EqualTo(2f));
+            Assert.That(WGNeonTimings.RateScale(100f), Is.EqualTo(WGNeonTimings.MaxRandomRate));
+            var atOne = WGNeonTimings.NextWait(WGNeonEffect.Sweep, 1f, 0.3f)!.Value;
+            foreach (var rate in new[] { 0.5f, 1f, 3f, 10f })
+            {
+                Assert.That(atOne / WGNeonTimings.RateScale(rate),
+                    Is.EqualTo(WGNeonTimings.NextWait(WGNeonEffect.Sweep, rate, 0.3f)!.Value).Within(1e-3f));
+            }
+        });
+    }
     /// <summary>The stutter settles, the ticks fade in and out, the sweep crosses the whole rule and a charge fades.</summary>
     [Test]
     public void Shapes()

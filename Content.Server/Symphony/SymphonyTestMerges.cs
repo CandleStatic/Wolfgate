@@ -32,7 +32,8 @@ public static class SymphonyTestMerges
         [property: JsonPropertyName("author")] string Author,
         [property: JsonPropertyName("sha")] string Sha,
         [property: JsonPropertyName("url")] string Url,
-        [property: JsonPropertyName("body")] string? Body = null);
+        [property: JsonPropertyName("body")] string? Body = null,
+        [property: JsonPropertyName("truncated")] bool Truncated = false);
 
     /// <summary>A pull request asked for but not merged, with why.</summary>
     public sealed record Failed(

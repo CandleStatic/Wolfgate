@@ -177,7 +177,8 @@
                                         <RichTextLabel Name="ServerName" Access="Public" StyleClasses="LobbyTitle" HorizontalAlignment="Center" />
                                         <!-- WOLFGATE(TitleScreen): the spectrum rule under the title drifts, glows and plays its effects -->
                                         <titleScreen:WGNeonRule Name="TitleRule" Access="Public" StyleClasses="LobbyTitleRule" MinHeight="4" Margin="0 2 0 4" />
-                                        <!-- WOLFGATE(TitleScreen): the round start countdown moved above the character preview -->
+                                        <!-- WOLFGATE(TitleScreen): the round start countdown moved above the character preview; this copy shows only while that column is hidden -->
+                                        <Label Name="MenuStartTime" Access="Public" StyleClasses="LobbyStatus" HorizontalAlignment="Center" Visible="False" />
                                     </BoxContainer>
                                     <Control MinHeight="20" />
                                     <BoxContainer Orientation="Vertical" SeparationOverride="6">

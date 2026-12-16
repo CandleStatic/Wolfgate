@@ -4,10 +4,8 @@ using Robust.Shared.Timing;
 
 namespace Content.Client._WG.TitleScreen;
 
-/// <summary>
-/// Keeps what the server says about the shift and its test merges, and writes the shift details into the window title,
-/// refreshed each minute for the shift clock.
-/// </summary>
+/// <summary>Keeps the server's shift status and test merges, and writes the shift details into the window title.</summary>
+/// <remarks>The title is rebuilt each minute for the shift clock.</remarks>
 public sealed class WGTitleScreenSystem : EntitySystem
 {
     [Dependency] private IGameTiming _timing = default!;
@@ -32,6 +30,7 @@ public sealed class WGTitleScreenSystem : EntitySystem
     /// <summary>What the title was last built from, so it is only rebuilt when that changes.</summary>
     private (WGServerStatusEvent? Status, bool Started, long Minutes)? _shownFor;
 
+    /// <summary>Listens for the status, test merges and neon settings the server sends.</summary>
     public override void Initialize()
     {
         base.Initialize();
@@ -48,6 +47,7 @@ public sealed class WGTitleScreenSystem : EntitySystem
         TestMergesChanged?.Invoke();
     }
 
+    /// <summary>Clears the window title's shift details.</summary>
     public override void Shutdown()
     {
         base.Shutdown();
@@ -55,6 +55,7 @@ public sealed class WGTitleScreenSystem : EntitySystem
         _titleWindow.SetDetails(null);
     }
 
+    /// <summary>Rebuilds the window title when the shift clock reaches a new minute or the status changes.</summary>
     public override void FrameUpdate(float frameTime)
     {
         base.FrameUpdate(frameTime);
