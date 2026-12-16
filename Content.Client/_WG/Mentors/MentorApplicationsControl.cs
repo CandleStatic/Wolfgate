@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Client._WG.UserInterface.Controls;
 using Content.Client.UserInterface.Controls;
 using Content.Shared._WG.Mentors;
 using Robust.Client.UserInterface;
@@ -25,8 +26,8 @@ public sealed class MentorApplicationsControl : BoxContainer
     private readonly Label _summary = MentorUi.Line(sub: true);
     private readonly LineEdit _days = new() { HorizontalExpand = true };
     private readonly LineEdit _reason = new() { HorizontalExpand = true };
-    private readonly ConfirmButton _approve;
-    private readonly ConfirmButton _deny;
+    private readonly WGWarnButton _approve;
+    private readonly WGWarnButton _deny;
     private readonly RichTextLabel _result = new() { HorizontalExpand = true, Margin = new Thickness(0, 6, 0, 0) };
 
     private List<MentorApplicationRow> _rows = new();
@@ -84,14 +85,14 @@ public sealed class MentorApplicationsControl : BoxContainer
         _reason.OnTextChanged += _ => UpdateActions();
         side.AddChild(_reason);
 
-        _approve = MentorUi.Confirm(Loc.GetString("wg-mentor-tab-approve"), Loc.GetString("wg-mentor-review-approve-confirm"));
-        _approve.OnPressed += _ =>
+        _approve = MentorUi.Confirm(Loc.GetString("wg-mentor-tab-approve"), Loc.GetString("wg-mentor-review-approve-warning"));
+        _approve.OnConfirmed += _ =>
         {
             if (Selected() is { NeedsStaff: false } application)
                 _system?.Review(application.Id, true, "", 0);
         };
-        _deny = MentorUi.Confirm(Loc.GetString("wg-mentor-tab-deny"), Loc.GetString("wg-mentor-review-deny-confirm"));
-        _deny.OnPressed += _ =>
+        _deny = MentorUi.Confirm(Loc.GetString("wg-mentor-tab-deny"), Loc.GetString("wg-mentor-review-deny-warning"));
+        _deny.OnConfirmed += _ =>
         {
             if (Selected() is not { } application || _reason.Text.Trim().Length == 0 || !DaysValid(out var wait))
                 return;

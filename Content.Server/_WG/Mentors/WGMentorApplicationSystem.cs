@@ -26,7 +26,8 @@ namespace Content.Server._WG.Mentors;
 
 /// <summary>
 /// Becoming a mentor: the Mentoring page's state, the 100 h notice, applying under the server's mode (auto, review,
-/// hybrid), reviews by staff and Senior Mentors, withdrawing, resigning, reactivating and linking Discord.
+/// hybrid), reviews by staff and Senior Mentors, withdrawing, resigning, reactivating, linking Discord, and the
+/// Staff Testing join and leave.
 /// </summary>
 public sealed class WGMentorApplicationSystem : EntitySystem
 {
@@ -72,7 +73,7 @@ public sealed class WGMentorApplicationSystem : EntitySystem
         base.Initialize();
         SubscribeNetworkEvent<WGMentorPageRequestEvent>(OnPageRequest);
         SubscribeNetworkEvent<WGMentorApplyEvent>((ev, args) => Act(args.SenderSession, () => ApplyAsync(args.SenderSession, ev)));
-        SubscribeNetworkEvent<WGMentorPageActionEvent>((ev, args) => Act(args.SenderSession, () => ActAsync(args.SenderSession, ev.Action)));
+        SubscribeNetworkEvent<WGMentorPageActionEvent>((ev, args) => Act(args.SenderSession, () => ActAsync(args.SenderSession, ev)));
         SubscribeLocalEvent<RoundStartedEvent>(_ => CheckNotices());
         _players.PlayerStatusChanged += OnPlayerStatusChanged;
         _mentors.StatusChanged += OnMentorStatusChanged;
@@ -150,6 +151,7 @@ public sealed class WGMentorApplicationSystem : EntitySystem
         }
 
         state.Discord = await DiscordStateAsync(user);
+        state.StaffBypass = session != null && _admin.HasAdminFlag(session, AdminFlags.Moderator);
         return state;
     }
 
@@ -621,9 +623,9 @@ public sealed class WGMentorApplicationSystem : EntitySystem
         });
     }
 
-    private async Task ActAsync(ICommonSession session, MentorPageAction action)
+    private async Task ActAsync(ICommonSession session, WGMentorPageActionEvent ev)
     {
-        switch (action)
+        switch (ev.Action)
         {
             case MentorPageAction.Resign:
                 await _mentors.ResignAsync(session.UserId);
@@ -644,9 +646,71 @@ public sealed class WGMentorApplicationSystem : EntitySystem
             case MentorPageAction.LinkDiscord:
                 await LinkDiscordAsync(session);
                 return;
+
+            case MentorPageAction.StaffJoin:
+            case MentorPageAction.StaffLeave:
+                // The flag is checked again here; the page only hides the section.
+                if (!_admin.HasAdminFlag(session, AdminFlags.Moderator))
+                    return;
+
+                if (await StaffTestAsync(session, ev.Action, ev.Tier) is { } refusal)
+                    _chat.DispatchServerMessage(session, refusal);
+                break;
         }
 
         await RefreshPageAsync(session.UserId);
+    }
+
+    /// <summary>
+    /// Staff testing for a Moderator: Join puts them on the roster at a tier at once, skipping the hours, record,
+    /// Discord and the application, though a ban, mentor ban or suspension still stops it. Leave deletes their roster
+    /// row and closes any application waiting, so nothing is left to show and they can apply again at once. Does
+    /// nothing for anyone without Moderator. Returns what to tell them when it changed nothing, or null.
+    /// </summary>
+    public async Task<string?> StaffTestAsync(ICommonSession session, MentorPageAction action, MentorTier tier)
+    {
+        if (!_cfg.GetCVar(MentorCVars.Enabled) || !_admin.HasAdminFlag(session, AdminFlags.Moderator))
+            return null;
+
+        var user = session.UserId;
+        switch (action)
+        {
+            case MentorPageAction.StaffJoin:
+            {
+                if (!Enum.IsDefined(tier))
+                    return null;
+
+                if (!await _mentors.GrantAsync(user, tier, user, MentorRows.SourceStaffTest, notify: false))
+                {
+                    return Loc.GetString((await _mentors.BanStateAsync(user)).Banned
+                        ? "wg-mentor-page-staff-banned"
+                        : "wg-mentor-page-staff-blocked");
+                }
+
+                _adminLog.Add(LogType.WGMentor, LogImpact.Medium,
+                    $"{session.Name} joined the mentor roster as {MentorRows.TierToDb(tier)} through staff testing");
+                ApplicationsChanged?.Invoke();
+                return null;
+            }
+
+            case MentorPageAction.StaffLeave:
+            {
+                var closed = await Gated(user, () =>
+                    _db.CloseMentorApplicationsAsync(user.UserId, StateWithdrawn, user.UserId, DateTime.UtcNow));
+                var removed = await _mentors.RemoveForTestAsync(user);
+                if (closed > 0)
+                {
+                    _adminLog.Add(LogType.WGMentor, LogImpact.Low,
+                        $"{session.Name} closed their mentor application through staff testing");
+                    ApplicationsChanged?.Invoke();
+                }
+
+                return closed == 0 && !removed ? Loc.GetString("wg-mentor-page-staff-nothing") : null;
+            }
+
+            default:
+                return null;
+        }
     }
 
     /// <summary>Mints or finds the panel's one-time link and sends it to the client to open.</summary>

@@ -34,8 +34,10 @@ Guidebook: the Mentor Code of Conduct (`WGMentorCodeOfConduct`) and Managing Men
 Becoming a mentor: `WGMentorApplicationSystem`. Players open Mentoring in the Esc menu (`MentoringWindow`): progress
 toward `wg.mentor.min_hours` of overall playtime, what stops them applying (`MentorEligibility`: hours, a ban in
 force, a mentor ban, a ban in force at any time inside `wg.mentor.clean_days` or a Medium-or-worse note the player can
-see from that time, the `wg.mentor.reapply_days` wait after a denial, revocation or resignation), the five-question
-form (the first four answers required) and the Code of Conduct. Bans count by user id, and role bans also by the
+see from that time, the `wg.mentor.reapply_days` wait after a denial, revocation or resignation), the Code of Conduct,
+and Apply for Mentor, which opens the five-question form (the first four answers required) in its own window
+(`MentorApplicationWindow`) once nothing blocks them. The controller keeps the form for the session, so typed answers
+survive closing it, and empties it once the application goes in. Bans count by user id, and role bans also by the
 player's address and hardware id when the ban names nobody else; a Mentor Help mute counts like any ban.
 `wg.mentor.application_mode` picks `auto` (Trainee at once), `review` (queued) or `hybrid` (at once on a spotless
 record; queued otherwise; also any value it doesn't know, with a warning). Not spotless: minor notes, secret notes,
@@ -50,6 +52,13 @@ waiting application. A player told nothing because they were away hears how it w
 client keeps `wg.mentor.review_seen`). Players reaching the hours are told once (`wg.mentor.eligible_noticed`).
 Mentors resign there, inactive ones reactivate, applicants withdraw; Link Discord opens the panel's one-time link (once
 per 10 s). Page builds are one at a time per player and a built page is sent again for 5 s.
+
+Staff Testing: staff with Moderator (the flag `mentor grant` needs) see a section at the bottom of Mentoring to test
+the screens. Join puts them on the roster at the tier picked at once (source `staff-test`, no notice), skipping the
+hours, record, Discord and the application; a ban, mentor ban or suspension still stops it, and they're told in chat.
+Leave deletes their roster row, history included, and withdraws any application waiting, so it leaves no resignation
+or reapply wait and they can apply again at once. The server checks the flag again on each press, and both write a
+`WGMentor` admin log line.
 
 Roster upkeep (`WGMentorSystem.Upkeep.cs`): at round start and at connect, an active mentor away
 `wg.mentor.inactive_days` goes inactive and one with a server ban or a mentor ban is suspended. The suspension lifts by
@@ -82,10 +91,10 @@ Panel: `Content.Server/Symphony/SymphonyMentorsSystem.cs` (see the Symphony READ
 ## Data
 
 - `wolfgate_mentor`: one row per player who has been a mentor, kept after they leave the roster so the `history`
-  stays. `tier` is `trainee`, `mentor` or `senior`; `state` is `active`, `inactive` or `suspended` while on the
-  roster and `revoked` or `resigned` off it; `source` is `auto`, `staff` or `panel`. `history` is a JSON list of
-  changes (`at`, `by`, `what`, `why`, and `via` for the panel user's name); `what` is a code the client puts into
-  words (`granted <tier>`, `tier <tier>`, `promoted mentor`, `suspended ban`, `suspended mentor-ban`, `restored`,
+  stays (Staff Testing's Leave deletes it). `tier` is `trainee`, `mentor` or `senior`; `state` is `active`, `inactive`
+  or `suspended` while on the roster and `revoked` or `resigned` off it; `source` is `auto`, `staff`, `panel` or
+  `staff-test`. `history` is a JSON list of changes (`at`, `by`, `what`, `why`, and `via` for the panel user's
+  name); `what` is a code the client puts into words (`granted <tier>`, `tier <tier>`, `promoted mentor`, `suspended ban`, `suspended mentor-ban`, `restored`,
   `restored ban-ended`, `reactivated`, `inactive`, `revoked`, `resigned`). The SSymphony panel reads it and may write it.
 - `wolfgate_mentor_application`: each application with its form answers and record check as JSON (counts, and
   `concerns` as codes: `minor_notes`, `secret_notes`, `pardoned_bans`, `revoked_before`, `resigned_while_suspended`);
@@ -136,6 +145,7 @@ Read and written through `ServerDbManager.Mentors.cs`.
 - [`Content.Client/_WG/Mentors/BanPanel.Mentors.cs`](../../../Content.Client/_WG/Mentors/BanPanel.Mentors.cs)
 - [`Content.Client/_WG/Mentors/ChatUIController.Mentors.cs`](../../../Content.Client/_WG/Mentors/ChatUIController.Mentors.cs)
 - [`Content.Client/_WG/Mentors/MentorApplicationsControl.cs`](../../../Content.Client/_WG/Mentors/MentorApplicationsControl.cs)
+- [`Content.Client/_WG/Mentors/MentorApplicationWindow.cs`](../../../Content.Client/_WG/Mentors/MentorApplicationWindow.cs)
 - [`Content.Client/_WG/Mentors/MentorBoardControl.cs`](../../../Content.Client/_WG/Mentors/MentorBoardControl.cs)
 - [`Content.Client/_WG/Mentors/MentoringUIController.cs`](../../../Content.Client/_WG/Mentors/MentoringUIController.cs)
 - [`Content.Client/_WG/Mentors/MentoringWindow.cs`](../../../Content.Client/_WG/Mentors/MentoringWindow.cs)
@@ -156,6 +166,7 @@ Read and written through `ServerDbManager.Mentors.cs`.
 - [`Content.IntegrationTests/Tests/_WG/Mentors/MentorMarksTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorMarksTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Mentors/MentorReviewTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorReviewTest.cs)
 - [`Content.IntegrationTests/Tests/_WG/Mentors/MentorRosterTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorRosterTest.cs)
+- [`Content.IntegrationTests/Tests/_WG/Mentors/MentorStaffBypassTest.cs`](../../../Content.IntegrationTests/Tests/_WG/Mentors/MentorStaffBypassTest.cs)
 
 ### Unit tests
 

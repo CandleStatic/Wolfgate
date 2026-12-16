@@ -20,6 +20,9 @@ public static class MentorRows
     public const string SourceStaff = "staff";
     public const string SourcePanel = "panel";
 
+    /// <summary>A Moderator who joined from the Mentoring page's Staff Testing section.</summary>
+    public const string SourceStaffTest = "staff-test";
+
     /// <summary>Whether a row's player is on the roster, active or not.</summary>
     public static bool OnRoster(WolfgateMentor row)
     {

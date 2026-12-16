@@ -1,3 +1,4 @@
+using Content.Client._WG.UserInterface.Controls;
 using Content.Client.UserInterface.Controls;
 using Robust.Client.Graphics;
 using Robust.Client.UserInterface;
@@ -74,14 +75,13 @@ internal static class MentorUi
         };
     }
 
-    /// <summary>An action that needs a second press.</summary>
-    public static ConfirmButton Confirm(string text, string confirmation)
+    /// <summary>An action that can't be undone: the first press shows the warning, the second confirms.</summary>
+    public static WGWarnButton Confirm(string text, string warning)
     {
-        return new ConfirmButton
+        return new WGWarnButton
         {
             Text = text,
-            ConfirmationText = confirmation,
-            ResetTime = TimeSpan.FromSeconds(3),
+            Warning = warning,
             StyleClasses = { "OpenBoth" },
             HorizontalExpand = true,
             ClipText = true,
