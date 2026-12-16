@@ -195,3 +195,4 @@ wg-mhelp-resolve-warning = The question closes as answered. The player can rate 
 wg-mhelp-escalate-tooltip = Pass this question to Staff as a gameplay ahelp.
 wg-mhelp-escalate-warning = Staff get it as a gameplay ahelp with the whole conversation, and it closes here.
 wg-mhelp-canned-delete-warning = The canned answer is deleted and can't be brought back.
+wg-mhelp-composer-hint = Enter sends. Shift+Enter starts a new line.

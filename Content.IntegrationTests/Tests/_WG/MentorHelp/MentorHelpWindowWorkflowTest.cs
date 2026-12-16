@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Content.Client._WG.ChatInput;
 using Content.Client._WG.MentorHelp;
 using Content.Client._WG.UserInterface.Controls;
 using Content.Client.UserInterface.Controls;
@@ -70,7 +71,7 @@ public sealed class MentorHelpWindowWorkflowTest
         await Step(pair, window, "Player: the empty window", () => { });
         await client.WaitPost(() =>
         {
-            LineEditWithPlaceholder(window, loc.GetString("wg-mhelp-question-placeholder"))!.Text = "How do I dock my ship?";
+            ComposerWithPlaceholder(window, loc.GetString("wg-mhelp-question-placeholder"))!.Text = "How do I dock my ship?";
             Click(ButtonNamed(window, loc.GetString("wg-mhelp-send")));
         });
         await pair.RunTicksSync(10);
@@ -99,7 +100,7 @@ public sealed class MentorHelpWindowWorkflowTest
         {
             Check(ButtonNamed(window, loc.GetString("wg-mhelp-rate-up"), required: false) != null, "the asker can rate it");
             Check(ButtonNamed(window, loc.GetString("wg-mhelp-reopen"), required: false) != null, "the asker can reopen it");
-            Check(LineEditWithPlaceholder(window, loc.GetString("wg-mhelp-reply-reopen-placeholder"), required: false) != null,
+            Check(ComposerWithPlaceholder(window, loc.GetString("wg-mhelp-reply-reopen-placeholder"), required: false) != null,
                 "the asker can reply, which reopens it");
         });
 
@@ -201,14 +202,14 @@ public sealed class MentorHelpWindowWorkflowTest
         await client.WaitPost(() => SelectTab(window, loc.GetString("wg-mhelp-window-title")));
         await Step(pair, window, "Mentor: their Ask tab beside the question they closed", () =>
         {
-            Check(LineEditWithPlaceholder(window, loc.GetString("wg-mhelp-question-placeholder"), required: false) == null,
+            Check(ComposerWithPlaceholder(window, loc.GetString("wg-mhelp-question-placeholder"), required: false) == null,
                 "the new-question form waits behind a button while a closed question shows");
         });
         await client.WaitPost(() => Click(ButtonNamed(window, loc.GetString("wg-mhelp-ask-another"))));
         await pair.RunTicksSync(3);
         await client.WaitPost(() =>
         {
-            LineEditWithPlaceholder(window, loc.GetString("wg-mhelp-question-placeholder"))!.Text = "How do refits work?";
+            ComposerWithPlaceholder(window, loc.GetString("wg-mhelp-question-placeholder"))!.Text = "How do refits work?";
             Click(ButtonNamed(window, loc.GetString("wg-mhelp-send")));
         });
         await pair.RunTicksSync(10);
@@ -419,6 +420,15 @@ public sealed class MentorHelpWindowWorkflowTest
         var found = Find<Button>(root).FirstOrDefault(b => b.VisibleInTree && !b.Disabled && b.Text == text);
         if (required)
             Assert.That(found, Is.Not.Null, $"No visible, enabled button \"{text}\".");
+
+        return found;
+    }
+
+    private static WGComposer? ComposerWithPlaceholder(Control root, string placeholder, bool required = true)
+    {
+        var found = Find<WGComposer>(root).FirstOrDefault(c => c.VisibleInTree && c.Placeholder == placeholder);
+        if (required)
+            Assert.That(found, Is.Not.Null, $"No visible text box \"{placeholder}\".");
 
         return found;
     }

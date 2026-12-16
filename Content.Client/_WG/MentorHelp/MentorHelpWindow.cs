@@ -3,6 +3,7 @@ using System.Numerics;
 using Content.Client.UserInterface.Controls;
 using Content.Client.UserInterface.Systems.Guidebook;
 using Content.Client._WG.AHelpTickets;
+using Content.Client._WG.ChatInput;
 using Content.Client._WG.Mentors;
 using Content.Client._WG.ShipAdmin;
 using Content.Client._WG.UserInterface.Controls;
@@ -97,13 +98,13 @@ public sealed partial class MentorHelpWindow : DefaultWindow
     private bool _askAnother;
     private readonly WGShipAdminDropdown _topic = new() { HorizontalExpand = true };
     private readonly CheckBox _secret = new();
-    private readonly LineEdit _question = new() { HorizontalExpand = true };
+    private readonly WGComposer _question = Composer(72);
     private readonly BoxContainer _suggestions = Column();
     private readonly BoxContainer _noneOnDuty = Column();
     private readonly BoxContainer _ownBox = Column();
     private readonly MentorChatView _ownChat = new(readerIsAsker: true);
     private readonly BoxContainer _ownReplyRow = Row();
-    private readonly LineEdit _ownReply = new() { HorizontalExpand = true };
+    private readonly WGComposer _ownReply = Composer(56);
     private readonly BoxContainer _ownColumn = SideBox();
     private readonly ScrollContainer _ownSide;
     private readonly Label _ownTitle = Line();
@@ -350,14 +351,11 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _secret.ToolTip = Loc.GetString("wg-mhelp-secret-hint");
         _form.AddChild(_secret);
 
-        var askRow = Row();
-        askRow.SeparationOverride = 0;
-        _question.PlaceHolder = Loc.GetString("wg-mhelp-question-placeholder");
-        _question.OnTextEntered += _ => Ask();
-        _question.OnTextChanged += _ => UpdateSuggestions();
-        askRow.AddChild(_question);
-        askRow.AddChild(Button("wg-mhelp-send", Ask, "OpenLeft"));
-        _form.AddChild(askRow);
+        _question.Placeholder = Loc.GetString("wg-mhelp-question-placeholder");
+        _question.SendText = Loc.GetString("wg-mhelp-send");
+        _question.OnSend += _ => Ask();
+        _question.OnTextChanged += UpdateSuggestions;
+        _form.AddChild(_question);
         _form.AddChild(_suggestions);
 
         var none = new RichTextLabel();
@@ -380,11 +378,11 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _ownBox.VerticalExpand = true;
         _ownBox.AddChild(_ownChat);
         _ownReplyRow.SeparationOverride = 0;
-        _ownReply.PlaceHolder = Loc.GetString("wg-mhelp-reply-placeholder");
-        _ownReply.OnTextEntered += _ => ReplyOwn();
-        _ownReply.OnTextChanged += args => SetOwnTyping(args.Text.Length > 0);
+        _ownReply.Placeholder = Loc.GetString("wg-mhelp-reply-placeholder");
+        _ownReply.SendText = Loc.GetString("wg-mhelp-reply");
+        _ownReply.OnSend += _ => ReplyOwn();
+        _ownReply.OnTextChanged += () => SetOwnTyping(_ownReply.Text.Length > 0);
         _ownReplyRow.AddChild(_ownReply);
-        _ownReplyRow.AddChild(Button("wg-mhelp-reply", ReplyOwn, "OpenLeft"));
         _ownBox.AddChild(_ownReplyRow);
         main.AddChild(_ownBox);
 
@@ -445,6 +443,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
         _startOff.Text = Loc.GetString("wg-mentor-duty-start-off");
         _startOff.OnToggled += args => StartOffDutyToggled?.Invoke(args.Pressed);
         _crown.Text = Loc.GetString("wg-mentor-crown-option");
+        _crown.ToolTip = Loc.GetString("wg-mentor-crown-option-tooltip");
         _crown.OnToggled += args => CrownToggled?.Invoke(args.Pressed);
         _sound.Text = Loc.GetString("wg-mhelp-sound-option");
         _sound.OnToggled += args => SoundToggled?.Invoke(args.Pressed);
@@ -675,7 +674,7 @@ public sealed partial class MentorHelpWindow : DefaultWindow
 
         // A reply to a question closed in the last few minutes reopens it, as in most help desks.
         _ownReplyRow.Visible = open || own.ReopenUntil != null;
-        _ownReply.PlaceHolder = Loc.GetString(open ? "wg-mhelp-reply-placeholder" : "wg-mhelp-reply-reopen-placeholder");
+        _ownReply.Placeholder = Loc.GetString(open ? "wg-mhelp-reply-placeholder" : "wg-mhelp-reply-reopen-placeholder");
 
         _end.Visible = open;
         // Waiting with nobody on duty: the way to Staff stays in reach, not only in the form.
@@ -1397,6 +1396,25 @@ public sealed partial class MentorHelpWindow : DefaultWindow
             button.OnPressed += _ => pressed();
 
         return button;
+    }
+
+    /// <summary>
+    /// A composer for the Ask tab: Enter sends and Shift+Enter starts a new line. It has no emphasis buttons or preview,
+    /// since Mentor Help shows messages as plain text.
+    /// </summary>
+    private static WGComposer Composer(float height)
+    {
+        var composer = new WGComposer
+        {
+            EnterSends = true,
+            ShowPreview = false,
+            MaxLength = MentorHelpLimits.MaxLength,
+            VerticalExpand = false,
+            Hint = Loc.GetString("wg-mhelp-composer-hint"),
+        };
+        composer.Toolbar.Visible = false;
+        composer.Editor.MinHeight = height;
+        return composer;
     }
 
     /// <summary>A grid button that shows a warning and asks for a second press before it acts.</summary>

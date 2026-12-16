@@ -48,7 +48,10 @@ Others, Asked by You and Closed. The conversation is in the middle as chat bubbl
 panel's bubble rows), with the reply box and the canned answers, Guidebook and Edit buttons under it. The column on
 the right has the question's number, state, asker and tags, then the actions: buttons that don't apply are disabled,
 and the Hand Over, Take Over and Visit sections show only where they can apply. The asker's tab has the same chat
-with their actions, the rating and the visit prompt in a column on the right.
+with their actions, the rating and the visit prompt in a column on the right. The asker writes the question and
+their replies in the chat composer's editor (`WGComposer`, from ChatInput): Enter sends, Shift+Enter starts a new line,
+and a counter shows the letters left. Buttons that can't be undone (I'm Done, Report This Mentor, Mark Answered,
+Send to Staff, deleting a canned answer) are `WGWarnButton`s.
 
 Every Mentor Help admin log entry starts "Mentor Help:" and names whoever acted with their role (Staff, Trainee
 Mentor, Mentor, Senior Mentor, or the asker), and carries their session, so it shows when the logs are filtered by
