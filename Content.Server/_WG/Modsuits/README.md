@@ -30,8 +30,8 @@ installed into the unit and spend the core's charge while they run.
   any; only piercing protection decides which tier a chestplate is in.
 - **Interface.** `ModSuitWindow` is the older MOD Interface Panel layout: suit and user status, a charge bar,
   the DNA-lock state, cover state, a module table with per-module icons and power/complexity columns, hardware
-  rows for each part and a toggle-all control. It uses the restored `icons.rsi` icon set and sends activate,
-  deploy, toggle, pin and eject messages.
+  rows for each part and a toggle-all control. It draws its icons from the shared Font Awesome textures and sends
+  activate, deploy, toggle, pin and eject messages.
 - **Patterns.** A `modPattern` (players say "plate") names a theme, four parts, inbuilt modules and the
   plating tag that teaches it. `patterns.yml` and the plate names are generated from the control units by
   `Tools/_WG/Modsuits/patterns.py`; run it after adding or changing a control unit (`--check` reports stale
@@ -211,7 +211,6 @@ module that grips the void like magboots grip a hull.
 
 ### Textures
 
-- [`Resources/Textures/_WG/Modsuits/icons.rsi/`](../../../Resources/Textures/_WG/Modsuits/icons.rsi/)
 - [`Resources/Textures/_WG/Modsuits/Shaders/mod_dampener_field.swsl`](../../../Resources/Textures/_WG/Modsuits/Shaders/mod_dampener_field.swsl)
 - [`Resources/Textures/_WG/Modsuits/Shaders/mod_sphere.swsl`](../../../Resources/Textures/_WG/Modsuits/Shaders/mod_sphere.swsl)
 
