@@ -163,10 +163,12 @@ public static class WGMarkdown
                     continue;
                 }
 
-                if (line[at] == '`' && line.IndexOf('`', at + 1) is var end && end > at)
+                if (line[at] == '`')
                 {
-                    clean.Append(line, at, end + 1 - at);
-                    at = end + 1;
+                    // A code span, or an unclosed run of backticks, is copied whole and never read for comments.
+                    var skip = CodeSpan(line, at) is { } span ? span.End : at + BacktickRun(line, at);
+                    clean.Append(line, at, skip - at);
+                    at = skip;
                     continue;
                 }
 
@@ -286,13 +288,10 @@ public static class WGMarkdown
             if (c == '`')
             {
                 // A code span is copied as it is, angle brackets and all; Inline escapes it later.
-                var end = line.IndexOf('`', at + 1);
-                if (end > at)
-                {
-                    output.Append(line, at, end + 1 - at);
-                    at = end + 1;
-                    continue;
-                }
+                var skip = CodeSpan(line, at) is { } span ? span.End : at + BacktickRun(line, at);
+                output.Append(line, at, skip - at);
+                at = skip;
+                continue;
             }
 
             var close = c == '<' ? line.IndexOf('>', at + 1) : -1;
@@ -324,6 +323,34 @@ public static class WGMarkdown
             || inner.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
             || inner.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)
             || inner.Contains('@');
+    }
+
+    /// <summary>How many backticks run from <paramref name="at"/>.</summary>
+    private static int BacktickRun(string text, int at)
+    {
+        var run = 0;
+        while (at + run < text.Length && text[at + run] == '`')
+            run++;
+        return run;
+    }
+
+    /// <summary>A code span opening at <paramref name="at"/>, closed by a run of the same number of backticks; null when it isn't closed.</summary>
+    private static (int ContentStart, int ContentEnd, int End)? CodeSpan(string text, int at)
+    {
+        var run = BacktickRun(text, at);
+        var search = at + run;
+        while (search < text.Length)
+        {
+            var next = text.IndexOf('`', search);
+            if (next < 0)
+                return null;
+            var length = BacktickRun(text, next);
+            if (length == run)
+                return (at + run, next, next + length);
+            search = next + length;
+        }
+
+        return null;
     }
 
     /// <summary>Emphasis, code spans and links in one line, with everything else escaped.</summary>
@@ -369,13 +396,21 @@ public static class WGMarkdown
 
             if (c == '`')
             {
-                var end = text.IndexOf('`', i + 1);
-                if (end > i)
+                if (CodeSpan(text, i) is { } span)
                 {
-                    output.Append($"[mono][color={palette.Code}]{FormattedMessage.EscapeText(text[(i + 1)..end])}[/color][/mono]");
-                    i = end + 1;
+                    var code = text[span.ContentStart..span.ContentEnd];
+                    // As in CommonMark, one space each side lets a span start or end with a backtick.
+                    if (code.Length > 2 && code[0] == ' ' && code[^1] == ' ' && code.Trim().Length > 0)
+                        code = code[1..^1];
+                    output.Append($"[mono][color={palette.Code}]{FormattedMessage.EscapeText(code)}[/color][/mono]");
+                    i = span.End;
                     continue;
                 }
+
+                var run = BacktickRun(text, i);
+                output.Append(text, i, run);
+                i += run;
+                continue;
             }
 
             if (c == '!' && i + 1 < text.Length && text[i + 1] == '[' && Link(text, i + 1) is { } image)

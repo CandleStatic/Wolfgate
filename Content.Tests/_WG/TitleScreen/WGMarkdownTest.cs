@@ -148,6 +148,12 @@ public sealed class WGMarkdownTest
         Assert.That(WGMarkdown.Section(inline, "How to test"), Is.EqualTo("Do it."));
         Assert.That(WGMarkdown.ToMarkup(inline), Does.Contain("<!--"));
 
+        // A span opened with several backticks closes only on as many, so its marker is code too.
+        var doubled = "Use ``<!--``.\n## How to test\nDo it.";
+        Assert.That(WGMarkdown.Section(doubled, "How to test"), Is.EqualTo("Do it."));
+        Assert.That(WGMarkdown.ToMarkup(doubled), Does.Contain("[mono][color=#e5c25b]<!--[/color][/mono]"));
+        Assert.That(WGMarkdown.ToMarkup("Run `` a`b `` now"), Does.Contain("[mono][color=#e5c25b]a`b[/color][/mono]"));
+
         // A real comment outside code still goes, across lines too.
         Assert.That(WGMarkdown.ToMarkup("Keep <!-- drop\nthis --> me"), Is.EqualTo("Keep\nme").Or.EqualTo("Keep \n me"));
     }
