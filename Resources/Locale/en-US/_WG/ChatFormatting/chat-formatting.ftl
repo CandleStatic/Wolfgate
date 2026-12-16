@@ -1,8 +1,8 @@
-ui-options-wg-chat-style = Players' styled chat
-ui-options-wg-chat-style-full = Colors and moving text
-ui-options-wg-chat-style-colors = Colors only, text stays still
-ui-options-wg-chat-style-off = Off, plain text
-ui-options-wg-chat-style-brighten = Brighten dark chat colors
+ui-options-wg-chat-style = Players' Styled Chat
+ui-options-wg-chat-style-full = Colors and Moving Text
+ui-options-wg-chat-style-colors = Colors Only, Text Stays Still
+ui-options-wg-chat-style-off = Off, Plain Text
+ui-options-wg-chat-style-brighten = Brighten Dark Chat Colors
 ui-options-wg-chat-style-brighten-tooltip = Lightens colors players chose that are too dark to read. Channel and language colors don't change.
 
 cmd-chatstyleblock-desc = Stops a player from styling their chat with colors and effects, or lets them again. It lasts across rounds.
@@ -22,15 +22,15 @@ wg-chat-compose-gradient-tooltip = Opens a picker for 2 to 8 colors that blend a
 wg-chat-compose-effect = Effect
 wg-chat-compose-effect-tooltip = Rainbow and moving text. Pick one for the selected text, or pick it again to take it off.
 
-wg-chat-style-color-title = Text color
-wg-chat-style-gradient-title = Text gradient
+wg-chat-style-color-title = Text Color
+wg-chat-style-gradient-title = Text Gradient
 wg-chat-style-sample = This is how your words will look.
 wg-chat-style-apply = Apply
-wg-chat-style-remove = Remove color
+wg-chat-style-remove = Remove Color
 wg-chat-style-stop-add = Adds a color after the selected one.
 wg-chat-style-stop-remove = Takes the selected color away.
 
-wg-chat-style-palettes = Your palettes
+wg-chat-style-palettes = Your Palettes
 wg-chat-style-palettes-empty = None yet. Name the colors above and save them, or paste a palette someone shared.
 wg-chat-style-palette-name = Palette name
 wg-chat-style-palette-save = Save
@@ -60,9 +60,9 @@ wg-chat-style-effect-wave = Wave
 wg-chat-style-effect-wave-tooltip = The letters rise and fall.
 wg-chat-style-effect-scramble = Scramble
 wg-chat-style-effect-scramble-tooltip = A few letters at a time flicker to others. The words stay readable.
-wg-voice-color-label = Voice color
-wg-voice-color-title = Voice color
+wg-voice-color-label = Voice Color
+wg-voice-color-title = Voice Color
 wg-voice-color-tooltip = The color or gradient your character speaks and whispers in. Colors you type in a message replace it, a language with its own color keeps that, and radio keeps the channel's color. A voice mask hides it.
-wg-voice-color-pick = Pick colors
-wg-voice-color-change = Change colors
+wg-voice-color-pick = Pick Colors
+wg-voice-color-change = Change Colors
 wg-voice-color-clear = None
