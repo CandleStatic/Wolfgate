@@ -67,12 +67,13 @@ public sealed class MentorHelpHistorySearchTest
 
         var own = await MentorHelpTicketTest.Run(pair, () => history.TranscriptAsync(first, firsts));
         var other = await MentorHelpTicketTest.Run(pair, () => history.TranscriptAsync(first, seconds));
+        Assert.That(own, Is.Not.Null);
+        var lines = own!;
         Assert.Multiple(() =>
         {
-            Assert.That(own, Is.Not.Null);
-            Assert.That(own!.Select(l => l.Text), Has.Some.Contains(word));
-            Assert.That(own.First(l => l.Role == MentorSenderRole.Player).Sender, Is.EqualTo("Ada Vance"), "The asker by character name.");
-            Assert.That(own.First(l => l.Role == MentorSenderRole.Mentor).Own, "The reader's own reply is marked theirs.");
+            Assert.That(lines.Select(l => l.Text), Has.Some.Contains(word));
+            Assert.That(lines.First(l => l.Role == MentorSenderRole.Player).Sender, Is.EqualTo("Ada Vance"), "The asker by character name.");
+            Assert.That(lines.First(l => l.Role == MentorSenderRole.Mentor).Own, "The reader's own reply is marked theirs.");
             Assert.That(other, Is.Null, "A Mentor can't read a ticket they had no part in.");
         });
 
