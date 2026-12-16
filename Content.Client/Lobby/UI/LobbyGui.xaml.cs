@@ -59,6 +59,7 @@ namespace Content.Client.Lobby.UI
         {
             DefaultState.Visible = false;
             CharacterSetupState.Visible = false;
+            TestMerges.Suppressed = state != LobbyGuiState.Default; // WOLFGATE(TitleScreen): the test merges show only on the main lobby page
 
             switch (state)
             {

@@ -1,5 +1,6 @@
 <!-- WOLFGATE(RoundSetup): roundSetup namespace mounts the live player lobby browser -->
 <!-- WOLFGATE(LobbyShenanigans): shenanigans namespace for the layer the lobby fun plays on -->
+<!-- WOLFGATE(TitleScreen): wgcp and titleScreen namespaces for the menu shadows and the test merge panel -->
 <lobbyUi:LobbyGui
     xmlns="https://spacestation14.io"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -11,6 +12,8 @@
     xmlns:lobbyUi="clr-namespace:Content.Client.Lobby.UI"
     xmlns:roundSetup="clr-namespace:Content.Client._WG.RoundSetup"
     xmlns:shenanigans="clr-namespace:Content.Client._WG.LobbyShenanigans"
+    xmlns:wgcp="clr-namespace:Content.Client._WG.CharacterPreview"
+    xmlns:titleScreen="clr-namespace:Content.Client._WG.TitleScreen"
     xmlns:info="clr-namespace:Content.Client.Info"
     xmlns:widgets="clr-namespace:Content.Client.UserInterface.Systems.Chat.Widgets"
     xmlns:graphics="clr-namespace:Robust.Client.Graphics;assembly=Robust.Client">
@@ -158,13 +161,20 @@
         <roundSetup:WGLobbyLayout Name="LobbyColumns" DockChat="True" HorizontalExpand="True" VerticalExpand="True" Margin="24 24 24 16">
             <BoxContainer Name="LeftSide" Orientation="Vertical" HorizontalExpand="True" VerticalExpand="True" SeparationOverride="0">
                 <roundSetup:WGLobbyLayout Name="DefaultState" HeroLayout="True" HorizontalExpand="True" VerticalExpand="True">
-                    <BoxContainer Name="LobbyMenu" Orientation="Vertical" SeparationOverride="0" Margin="16 8 0 8">
+                    <!-- WOLFGATE(TitleScreen): the column's left margin moves onto each block, so the shadows inside the page scroll aren't clipped -->
+                    <BoxContainer Name="LobbyMenu" Orientation="Vertical" SeparationOverride="0" Margin="0 8 0 8">
+                        <!-- WOLFGATE(TitleScreen): soft shadow behind the title, as behind the nameplate -->
+                        <wgcp:WGSoftShadow Margin="16 0 0 0">
                         <BoxContainer Name="HeaderContainer" Access="Public" Orientation="Vertical" SeparationOverride="0">
                             <RichTextLabel Name="ServerName" Access="Public" StyleClasses="LobbyTitle" />
                             <PanelContainer StyleClasses="LobbyTitleRule" MinHeight="4" Margin="0 2 0 4" />
                             <Label Name="StartTime" Access="Public" StyleClasses="LobbyStatus" />
                         </BoxContainer>
+                        <!-- WOLFGATE(TitleScreen): closes the title shadow -->
+                        </wgcp:WGSoftShadow>
                         <Control MinHeight="20" />
+                        <!-- WOLFGATE(TitleScreen): soft shadow behind the main actions -->
+                        <wgcp:WGSoftShadow Margin="16 0 0 0" Spread="14">
                         <BoxContainer Orientation="Vertical" SeparationOverride="6">
                             <Button Name="RoundSetupButton" Access="Public" TextAlign="Left" MinHeight="52"
                                     Text="{Loc 'wg-round-setup-home-setup'}" StyleClasses="WGLobbyCrewAction" />
@@ -174,11 +184,14 @@
                             <Button Name="FeedbackButton" Access="Public" TextAlign="Left" MinHeight="52"
                                     Text="{Loc 'wg-feedback-button'}" StyleClasses="LobbyNavPrimary ButtonColorGreen" />
                         </BoxContainer>
-                        <Control MinHeight="12" />
+                        <!-- WOLFGATE(TitleScreen): closes the actions shadow; the 12 px gap moved into the page so the menu shadow has room -->
+                        </wgcp:WGSoftShadow>
                         <!-- Menu entries stay put and only the active crews scroll, while the window is tall enough.
                              A shorter one scrolls this whole page instead, so the crew list keeps its minimum height. -->
                         <roundSetup:WGFadingScrollContainer Name="LobbyMenuPage" VerticalExpand="True" HorizontalExpand="True">
                             <BoxContainer Orientation="Vertical" SeparationOverride="0">
+                                <!-- WOLFGATE(TitleScreen): soft shadow behind the menu entries, which take the widest entry's width -->
+                                <wgcp:WGSoftShadow Margin="16 12 12 0" Spread="12" HorizontalAlignment="Left">
                                 <BoxContainer Orientation="Vertical" SeparationOverride="0">
                                     <Button Name="CustomizeButton" Access="Public" TextAlign="Left"
                                             Text="{Loc 'ui-lobby-customize-nav-button'}" StyleClasses="LobbyNav" />
@@ -196,11 +209,14 @@
                                     <Button Name="LeaveButton" Access="Public" TextAlign="Left"
                                             Text="{Loc 'ui-lobby-leave-nav-button'}" StyleClasses="LobbyNav" />
                                 </BoxContainer>
+                                <!-- WOLFGATE(TitleScreen): closes the menu shadow; the crews take the column's left margin -->
+                                </wgcp:WGSoftShadow>
                                 <roundSetup:WGFadingScrollContainer Name="LobbyMenuScroll" VerticalExpand="True" HorizontalExpand="True"
-                                                                    MinHeight="120" Margin="0 12 0 0">
+                                                                    MinHeight="120" Margin="16 12 0 0">
                                     <roundSetup:WGRoundSetupLobbyPanel Name="ActiveCrews" VerticalExpand="True" />
                                 </roundSetup:WGFadingScrollContainer>
-                                <ScrollContainer HScrollEnabled="False" ReturnMeasure="True" MaxHeight="120" Margin="0 12 0 0">
+                                <!-- WOLFGATE(TitleScreen): the round info gives way to the test merge panel; the shift details are in the window title -->
+                                <ScrollContainer HScrollEnabled="False" ReturnMeasure="True" MaxHeight="120" Margin="16 12 0 0" Visible="False">
                                     <info:ServerInfo Name="ServerInfo" Access="Public" StyleClasses="LobbyInfo" />
                                 </ScrollContainer>
                             </BoxContainer>
@@ -216,6 +232,8 @@
                     </BoxContainer>
                 </roundSetup:WGLobbyLayout>
                 <Control Name="CharacterSetupState" Access="Public" Visible="False" HorizontalExpand="True" VerticalExpand="True" />
+                <!-- WOLFGATE(TitleScreen): test merges with links to their pull requests, across the menu and hero -->
+                <titleScreen:WGTestMergePanel Name="TestMerges" Access="Public" Margin="16 8 0 0" />
             </BoxContainer>
             <PanelContainer Name="RightSide" Access="Public" StyleClasses="LobbyChatPanel" VerticalExpand="True" RectClipContent="True">
                 <BoxContainer Orientation="Vertical" SeparationOverride="8" Margin="4">
