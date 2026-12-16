@@ -170,9 +170,10 @@ public sealed partial class MentorHelpWindow
         _critterPick.Clear();
         for (var i = 0; i < _state.Critters.Count; i++)
         {
-            // The names are lower case for use in sentences; a dropdown value takes a capital.
+            // The names are lower case for use in sentences; a dropdown value takes a capital. The call to string.Concat is
+            // spelled out: `char + string` compiles to a ReadOnlySpan<char> constructor the client sandbox refuses.
             var name = _state.Critters[i].Name;
-            _critterPick.AddItem(name.Length > 0 ? char.ToUpperInvariant(name[0]) + name[1..] : name, i);
+            _critterPick.AddItem(name.Length > 0 ? string.Concat(char.ToUpperInvariant(name[0]).ToString(), name[1..]) : name, i);
         }
 
         _critterPick.SelectId(selected >= 0 && selected < _state.Critters.Count ? selected : 0);
