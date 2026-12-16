@@ -29,8 +29,6 @@ public sealed class WGNeonRule : PanelContainer
     /// <summary>Vertical slices the rule is drawn in, so the end fades, highlights and the wrap stay smooth.</summary>
     private const int Slices = 64;
 
-    /// <summary>The drift runs this many times faster at the height of a charge.</summary>
-    private const float ChargeSpeedUp = 11f;
 
     /// <summary>Bloom layers: how far each reaches past the tube, in UI units, and how strongly it shows.</summary>
     private static readonly (float Reach, float Alpha)[] Bloom = { (2f, 0.28f), (5f, 0.12f), (9f, 0.05f) };
@@ -103,17 +101,22 @@ public sealed class WGNeonRule : PanelContainer
         var dt = args.DeltaSeconds;
         var reduced = ReducedMotion;
 
+        // The colours run forward along the texture and back along its mirror, so the loop has no seam.
         if (settings.Drift && !reduced && settings.DriftSeconds > 0)
-        {
-            var speed = 1f + ChargeSpeedUp * WGNeonTimings.ChargeStrength(Progress(WGNeonEffect.Charge));
-            // The colours run forward along the texture and back along its mirror, so the loop has no seam.
-            _phase = (_phase + dt * speed / settings.DriftSeconds) % 2f;
-        }
+            _phase = (_phase + dt / settings.DriftSeconds) % 2f;
 
         foreach (var effect in WGNeonTimings.All)
         {
             if (!_playing.TryGetValue(effect, out var ran))
                 continue;
+
+            // A charge races the colours a set distance on top of the drift, quickest at the press.
+            if (effect == WGNeonEffect.Charge && !reduced)
+            {
+                var duration = WGNeonTimings.Duration(effect);
+                _phase = (_phase + WGNeonTimings.ChargeTravel(ran / duration, (ran + dt) / duration)) % 2f;
+            }
+
             ran += dt;
             if (ran >= WGNeonTimings.Duration(effect))
                 _playing.Remove(effect);

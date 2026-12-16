@@ -53,6 +53,24 @@ public sealed class WGNeonTimingsTest
     }
 
     [Test]
+    public void ChargeRacesTheColours()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(WGNeonTimings.ChargeStrength(0f), Is.EqualTo(1f), "full strength at the press");
+            Assert.That(WGNeonTimings.ChargeTravel(0f, 1f), Is.EqualTo(WGNeonTimings.ChargeDistance).Within(1e-5f),
+                "a whole charge carries the colours its full distance");
+            Assert.That(WGNeonTimings.ChargeDistance, Is.GreaterThanOrEqualTo(1f),
+                "far enough to run through the whole spectrum");
+            Assert.That(WGNeonTimings.ChargeTravel(0f, 0.5f), Is.GreaterThan(WGNeonTimings.ChargeTravel(0.5f, 1f)),
+                "quickest at the press");
+            Assert.That(WGNeonTimings.ChargeTravel(0f, 0.25f) + WGNeonTimings.ChargeTravel(0.25f, 1f),
+                Is.EqualTo(WGNeonTimings.ChargeDistance).Within(1e-5f), "frames add up whatever their size");
+            Assert.That(WGNeonTimings.ChargeTravel(1f, 1.5f), Is.Zero, "nothing past the end");
+        });
+    }
+
+    [Test]
     public void SettingsCloneIsIndependent()
     {
         var settings = new WGNeonSettings();

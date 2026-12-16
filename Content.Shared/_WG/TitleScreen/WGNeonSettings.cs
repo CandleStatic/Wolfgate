@@ -171,9 +171,22 @@ public static class WGNeonTimings
     /// <summary>How much a charge adds, 1 at the press falling smoothly to 0.</summary>
     public static float ChargeStrength(float t)
     {
-        if (t <= 0 || t >= 1)
+        if (t < 0 || t >= 1)
             return 0;
         var left = 1f - t;
         return left * left;
+    }
+
+    /// <summary>How far a charge carries the colours along the rule in all, in lengths of the texture.</summary>
+    public const float ChargeDistance = 1f;
+
+    /// <summary>
+    /// How far a charge moves the colours between two points of its run (0 at the press, 1 at its end), as lengths of the
+    /// texture; quickest at the press, and over the whole run exactly <see cref="ChargeDistance"/>.
+    /// </summary>
+    public static float ChargeTravel(float from, float to)
+    {
+        static float Left(float t) => MathF.Pow(1f - Math.Clamp(t, 0f, 1f), 3f);
+        return ChargeDistance * (Left(from) - Left(to));
     }
 }
