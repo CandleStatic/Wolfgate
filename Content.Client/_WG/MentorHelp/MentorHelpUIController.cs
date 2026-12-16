@@ -153,6 +153,7 @@ public sealed class MentorHelpUIController : UIController,
 
         // Set here, so the menu bar XAML needs no namespace of ours.
         button.BoundKey = WGMentorHelpKeys.WGOpenMentorHelp;
+        WGMenuButtonGlyph.Apply(button, "user-graduate", 22);
         button.OnPressed += ButtonPressed;
     }
 
