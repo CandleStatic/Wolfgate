@@ -245,13 +245,13 @@ public sealed class WGMentorHelpHistorySystem : EntitySystem
     }
 
     /// <summary>The asker as the reader may name them: someone else's spoiler-safe question hides who asked it from a Mentor.</summary>
-    private static string AskerName(WolfgateMentorTicket ticket, bool staff, bool mine)
+    private string AskerName(WolfgateMentorTicket ticket, bool staff, bool mine)
     {
         return ticket.SecretRole && !staff && !mine ? Loc.GetString("wg-mhelp-asker-secret") : ticket.CharacterName;
     }
 
     /// <summary>A responder by username; only "Mentor" on the reader's own question, as the asker sees them.</summary>
-    private static string ResponderName(Dictionary<Guid, string> names, Guid user, bool mine)
+    private string ResponderName(Dictionary<Guid, string> names, Guid user, bool mine)
     {
         return !mine && names.GetValueOrDefault(user) is { } name ? name : Loc.GetString("wg-mhelp-sender-mentor");
     }
