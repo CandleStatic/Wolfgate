@@ -66,9 +66,9 @@ namespace Content.Client.Lobby
             var serverName = _baseClient.GameInfo?.ServerName ?? string.Empty;
 
             // WOLFGATE(Stylesheets) START: rich label so long names wrap in the menu column; unformatted so brackets in names survive
-            Lobby.ServerName.SetMessage(FormattedMessage.FromUnformatted(WGServerName.Clean(string.IsNullOrEmpty(lobbyNameCvar) // WOLFGATE(TitleScreen): hub tags left off the title
+            Lobby.SetTitle(WGServerName.Clean(string.IsNullOrEmpty(lobbyNameCvar) // WOLFGATE(TitleScreen): hub tags left off; the title may draw as the pixel wordmark
                 ? serverName // WOLFGATE(RoundSetup): the preparation header supplies its own lobby context
-                : lobbyNameCvar))); // WOLFGATE(TitleScreen): closes the tag cleanup
+                : lobbyNameCvar)); // WOLFGATE(TitleScreen): closes the tag cleanup
             // WOLFGATE END
 
             var width = _cfg.GetCVar(CCVars.ServerLobbyRightPanelWidth);

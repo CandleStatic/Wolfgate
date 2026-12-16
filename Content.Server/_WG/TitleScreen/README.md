@@ -7,7 +7,11 @@ The lobby's title screen and the game window's title.
   the shift number and clock. DEFCON shows only while it's turned on. `WGTitleScreenSystem` (server) sends the round
   ID, player count (without the join queue) and DEFCON level to each player on joining and to everyone when they
   change. The client `WGTitleScreenSystem` passes the details to `TitleWindowManager.SetDetails`.
-- **Lobby title**: the same name without its hub tags (`WGServerName.Clean`).
+- **Lobby title**: the same name without its hub tags (`WGServerName.Clean`). On a skin with the neon rule (Retro),
+  Wolfgate's own name shows as a pixel wordmark instead (`WGTitleWordmark`): the splash logo's lettering on a 12 px
+  grid, each letter one colour of the logo's spectrum under a near and far bloom, drawn at whole-pixel scales (3× at
+  100% UI). `Tools/_WG/TitleScreen/wordmark.py` draws `Resources/Textures/_WG/TitleScreen/wordmark.png`. Any other
+  name, such as a test server's, and the Futurist skin keep the text title.
 - **Test merges**: `WGTestMergePanel` sits at the foot of the lobby menu, a little wider than its housing, and lists the pull requests
   this build carries. A long title is cut to the row and scrolls across while the pointer is over it
   (`WGMarqueeLabel`). A folded row has an Open PR button to the pull request on GitHub. Clicking a row turns its
@@ -66,6 +70,7 @@ the Character Creator. Their strings follow the rules in
 - [`Content.Client/_WG/TitleScreen/WGTestMergePanel.cs`](../../../Content.Client/_WG/TitleScreen/WGTestMergePanel.cs)
 - [`Content.Client/_WG/TitleScreen/WGTestMergeWindow.cs`](../../../Content.Client/_WG/TitleScreen/WGTestMergeWindow.cs)
 - [`Content.Client/_WG/TitleScreen/WGTitleScreenSystem.cs`](../../../Content.Client/_WG/TitleScreen/WGTitleScreenSystem.cs)
+- [`Content.Client/_WG/TitleScreen/WGTitleWordmark.cs`](../../../Content.Client/_WG/TitleScreen/WGTitleWordmark.cs)
 
 ### Integration tests
 
@@ -82,16 +87,27 @@ the Character Creator. Their strings follow the rules in
 - [`Resources/Locale/en-US/_WG/TitleScreen/title-screen.ftl`](../../../Resources/Locale/en-US/_WG/TitleScreen/title-screen.ftl)
 - [`Resources/Locale/en-US/_WG/TitleScreen/trait-buttons.ftl`](../../../Resources/Locale/en-US/_WG/TitleScreen/trait-buttons.ftl)
 
+### Textures
+
+- [`Resources/Textures/_WG/TitleScreen/attributions.yml`](../../../Resources/Textures/_WG/TitleScreen/attributions.yml)
+- [`Resources/Textures/_WG/TitleScreen/wordmark.png`](../../../Resources/Textures/_WG/TitleScreen/wordmark.png)
+- [`Resources/Textures/_WG/TitleScreen/wordmark.png.yml`](../../../Resources/Textures/_WG/TitleScreen/wordmark.png.yml)
+
+### Tools
+
+- [`Tools/_WG/TitleScreen/wordmark.py`](../../../Tools/_WG/TitleScreen/wordmark.py)
+
 ## Non-modular edits
 
 - [`Content.Client/GameTicking/Managers/TitleWindowManager.cs`](../../../Content.Client/GameTicking/Managers/TitleWindowManager.cs): the name once, without hub tags, then the shift details
 - [`Content.Client/Lobby/LobbyState.cs`](../../../Content.Client/Lobby/LobbyState.cs)
-  - hub tags left off the title
+  - hub tags left off; the title may draw as the pixel wordmark
   - closes the tag cleanup
 - [`Content.Client/Lobby/UI/LobbyGui.xaml`](../../../Content.Client/Lobby/UI/LobbyGui.xaml)
   - titleScreen and wgcp namespaces for the neon rule, the test merge panel and the countdown's shadow
   - the title and main actions join the menu entries in the page, so one housing holds all three
   - the housing round the title and menu, after Aphelion's lobby panel; the test merges below sit a little wider
+  - the pixel wordmark, which stands in for the text title on skins that have it
   - the title sits centred over its neon rule
   - the spectrum rule under the title drifts, glows and plays its effects
   - the round start countdown moved above the character preview

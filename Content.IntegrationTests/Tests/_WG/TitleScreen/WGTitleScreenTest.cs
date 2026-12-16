@@ -106,7 +106,8 @@ public sealed class WGTitleScreenTest
             // the neon rule stays under the title rather than on the housing's edge.
             var housing = Descendants(screen).OfType<PanelContainer>().Single(control => control.Name == "LobbyHousing");
             var housed = Descendants(housing).ToList();
-            Assert.That(housed, Does.Contain(screen.ServerName).And.Contain(screen.ReadyButton).And.Contain(screen.LeaveButton));
+            Assert.That(housed, Does.Contain(screen.ServerName).And.Contain(screen.TitleWordmark)
+                .And.Contain(screen.ReadyButton).And.Contain(screen.LeaveButton));
             Assert.That(housed, Does.Not.Contain(panel));
             Assert.That(housed.Any(control => control.Name == "ActiveCrews"), Is.False);
             Assert.That(panel.Width, Is.GreaterThan(housing.Width), "the test merges sit a little wider than the menu");
@@ -120,12 +121,23 @@ public sealed class WGTitleScreenTest
             var previewCentre = screen.CharacterPreview.GlobalPosition.X + screen.CharacterPreview.Width / 2;
             Assert.That(countdownCentre, Is.EqualTo(previewCentre).Within(2f));
 
-            var titleCentre = screen.ServerName.GlobalPosition.X + screen.ServerName.Width / 2;
+            // Whichever title shows, the pixel wordmark or the text, sits centred over the rule and above it.
+            Control title = screen.TitleWordmark.Showing ? screen.TitleWordmark : screen.ServerName;
+            var titleCentre = title.GlobalPosition.X + title.Width / 2;
             var ruleCentre = screen.TitleRule.GlobalPosition.X + screen.TitleRule.Width / 2;
             Assert.That(titleCentre, Is.EqualTo(ruleCentre).Within(2f), "the title is centred over its rule");
-            Assert.That(screen.ServerName.Width, Is.LessThan(screen.TitleRule.Width), "the title takes its own width, not the rule's");
-            Assert.That(screen.TitleRule.GlobalPosition.Y,
-                Is.GreaterThanOrEqualTo(screen.ServerName.GlobalPosition.Y + screen.ServerName.Height - 1));
+            Assert.That(title.Width, Is.LessThan(screen.TitleRule.Width), "the title takes its own width, not the rule's");
+            Assert.That(screen.TitleRule.GlobalPosition.Y, Is.GreaterThanOrEqualTo(title.GlobalPosition.Y + title.Height - 1));
+
+            // The wordmark stands in for Wolfgate's own name on a skin with the art, and only one title shows at once.
+            var shownTitle = screen.TitleWordmark.Title;
+            screen.SetTitle("Wolfgate");
+            Assert.That(screen.TitleWordmark.Showing, Is.EqualTo(screen.TitleWordmark.HasArt));
+            Assert.That(screen.ServerName.Visible, Is.EqualTo(!screen.TitleWordmark.HasArt));
+            screen.SetTitle("Wolfgate [Test]");
+            Assert.That(screen.TitleWordmark.Showing, Is.False, "another name keeps the text title");
+            Assert.That(screen.ServerName.Visible, Is.True);
+            screen.SetTitle(shownTitle);
 
             panel.Suppressed = true;
             Assert.That(panel.Visible, Is.False);

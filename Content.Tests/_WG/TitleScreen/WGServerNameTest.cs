@@ -19,4 +19,15 @@ public sealed class WGServerNameTest
     {
         Assert.That(WGServerName.Clean(name), Is.EqualTo(expected));
     }
+
+    /// <summary>Only Wolfgate's own name, in any case, gets the pixel wordmark; a test server keeps its text title.</summary>
+    [TestCase("Wolfgate", true)]
+    [TestCase(" wolfgate ", true)]
+    [TestCase("Wolfgate [Test]", false)]
+    [TestCase("Wolfgate Dev", false)]
+    [TestCase("", false)]
+    public void IsWolfgate(string name, bool expected)
+    {
+        Assert.That(WGServerName.IsWolfgate(name), Is.EqualTo(expected));
+    }
 }

@@ -25,6 +25,7 @@ public sealed partial class StyleWolfgate
     public const string StyleClassLobbyBarText = "LobbyBarText";
     public const string StyleClassLobbyScanlines = "LobbyScanlines";
     public const string StyleClassLobbyTitleRule = "LobbyTitleRule";
+    public const string StyleClassLobbyTitleWordmark = "LobbyTitleWordmark";
     public const string StyleClassLobbyHousing = "LobbyHousing";
 
     /// <summary>Rules for the game-menu lobby: title block, menu entries, link row, hero frame, chat dock and info strip.</summary>
@@ -36,6 +37,10 @@ public sealed partial class StyleWolfgate
         var scanlines = new StyleBoxTexture { Texture = Tex("scanlines.png"), Mode = StyleBoxTexture.StretchMode.Tile };
         // A skin without a neon rule gets no box at all, so the rule draws neither its tube nor its effects (TitleScreen).
         StyleBox titleRule = _skin.NeonTitleRule ? new StyleBoxTexture { Texture = Tex("title_rule.png") } : new StyleBoxEmpty();
+        // The pixel wordmark belongs with the neon rule; a skin without one keeps the text title.
+        StyleBox titleWordmark = _skin.NeonTitleRule
+            ? new StyleBoxTexture { Texture = _resCache.GetTexture("/Textures/_WG/TitleScreen/wordmark.png") }
+            : new StyleBoxEmpty();
 
         var navBox = new StyleBoxTexture { Texture = Tex("nav_button.png") };
         navBox.SetPatchMargin(StyleBox.Margin.All, 2);
@@ -82,6 +87,8 @@ public sealed partial class StyleWolfgate
                 .Prop(PanelContainer.StylePropertyPanel, scanlines),
             Element<PanelContainer>().Class(StyleClassLobbyTitleRule)
                 .Prop(PanelContainer.StylePropertyPanel, titleRule),
+            Element<PanelContainer>().Class(StyleClassLobbyTitleWordmark)
+                .Prop(PanelContainer.StylePropertyPanel, titleWordmark),
             Element<Label>().Class(StyleClassLobbyTitle)
                 .Prop(Label.StylePropertyFont, Display(32))
                 .Prop(Label.StylePropertyFontColor, Accent),

@@ -25,4 +25,10 @@ public static class WGServerName
         var rest = name[start..].Trim();
         return rest.Length > 0 ? rest : name.Trim();
     }
+
+    /// <summary>Whether a cleaned name is Wolfgate's own, which the lobby draws as its pixel wordmark.</summary>
+    public static bool IsWolfgate(string name)
+    {
+        return string.Equals(name.Trim(), "Wolfgate", StringComparison.OrdinalIgnoreCase);
+    }
 }
