@@ -138,11 +138,19 @@ public sealed class StaffMentionTest
             Assert.That(mentions.ForRecipient(msg, session.UserId), Is.SameAs(msg),
                 "Outside a message's sending, nobody gets a copy of their own.");
 
-            // A radio prefix with only pings after it leaves nothing to say.
-            using (mentions.Begin(session, $";@{name}", true, out var radio))
-            {
+            // In character, a routing prefix is set aside while the pings come out, then put back.
+            using (mentions.Begin(session, $";@{name}", true, out var radio, routed: true))
                 Assert.That(radio, Is.Empty, "A radio prefix alone was left to send.");
-            }
+            using (mentions.Begin(session, $";@{name},", true, out var comma, routed: true))
+                Assert.That(comma, Is.Empty, "A radio prefix and a comma were left to send.");
+            using (mentions.Begin(session, $";@{name}: hello", true, out var colon, routed: true))
+                Assert.That(colon, Is.EqualTo("; hello"));
+            using (mentions.Begin(session, $":v@{name} hello", true, out var keyed, routed: true))
+                Assert.That(keyed, Is.EqualTo(":v hello"), "A ping straight after a radio key was missed.");
+
+            // LOOC and dead chat have no routing prefix, so ":)" is just what was written.
+            using (mentions.Begin(session, $":) @{name}", true, out var smile))
+                Assert.That(smile, Is.EqualTo(":)"));
         });
 
         // A message that is nothing but pings isn't spoken at all.

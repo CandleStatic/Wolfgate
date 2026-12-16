@@ -234,7 +234,7 @@ public sealed partial class ChatSystem : SharedChatSystem
         }
 
         // WOLFGATE(StaffMentions) START: staff pings; the username stays out of in-character text
-        using var wgMentions = EntityManager.System<Content.Server._WG.StaffMentions.WGStaffMentionSystem>().Begin(player, message, true, out message);
+        using var wgMentions = EntityManager.System<Content.Server._WG.StaffMentions.WGStaffMentionSystem>().Begin(player, message, true, out message, routed: true);
         if (message.Length == 0)
             return;
         // WOLFGATE END

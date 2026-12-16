@@ -43,23 +43,28 @@ public sealed class WGStaffMentionSystem : EntitySystem
     /// <summary>
     /// Opens the pings of a message <paramref name="sender"/> is about to send, until the scope is disposed. When
     /// <paramref name="hide"/>, <paramref name="sent"/> is the text without them; it is empty when nothing else was
-    /// written, and the sender is told why nothing went out. A message no player sent, such as a radio speaker
-    /// relaying one, carries on the scope it is sent inside; a player's own message without pings hides it.
+    /// written, and the sender is told why nothing went out. When <paramref name="routed"/>, the message may open with
+    /// a routing prefix (";", ":k", ".k" or ">"), which is set aside while the pings are found and taken out. A
+    /// message no player sent, such as a radio speaker relaying one, carries on the scope it is sent inside; a
+    /// player's own message without pings hides it.
     /// </summary>
-    public WGStaffMentionScope Begin(ICommonSession? sender, string message, bool hide, out string sent)
+    public WGStaffMentionScope Begin(ICommonSession? sender, string message, bool hide, out string sent, bool routed = false)
     {
         sent = message;
         var depth = _scopes.Count;
-        _scopes.Add(sender == null ? (depth > 0 ? _scopes[^1] : null) : Open(sender, message, hide, ref sent));
+        _scopes.Add(sender == null ? (depth > 0 ? _scopes[^1] : null) : Open(sender, message, hide, routed, ref sent));
         return new WGStaffMentionScope(this, depth);
     }
 
-    private Scope? Open(ICommonSession sender, string message, bool hide, ref string sent)
+    private Scope? Open(ICommonSession sender, string message, bool hide, bool routed, ref string sent)
     {
         if (!message.Contains(WGStaffMentionText.Sign) || !IsStaff(sender))
             return null;
 
-        var mentions = WGStaffMentionText.Find(message, _players.Sessions.Select(s => s.Name));
+        // ":v@ada" pings: the radio key isn't part of a word the "@" sits in.
+        var prefix = routed ? RoutingPrefix(message) : string.Empty;
+        var body = message[prefix.Length..];
+        var mentions = WGStaffMentionText.Find(body, _players.Sessions.Select(s => s.Name));
         if (mentions.Count == 0)
             return null;
 
@@ -76,13 +81,15 @@ public sealed class WGStaffMentionSystem : EntitySystem
         var pinged = string.Join(" ", targets.Values.Select(name => string.Concat("@", name)));
         if (hide)
         {
-            sent = WGStaffMentionText.Strip(message, mentions);
-            if (string.IsNullOrWhiteSpace(Body(sent)))
+            var said = WGStaffMentionText.Strip(body, mentions);
+            if (string.IsNullOrWhiteSpace(said))
             {
                 sent = string.Empty;
                 _chat.DispatchServerMessage(sender, Loc.GetString("wg-staff-mention-empty"), suppressLog: true);
                 return null;
             }
+
+            sent = prefix.Length == 0 ? said : string.Concat(prefix, " ", said);
         }
 
         _adminLog.Add(LogType.Chat, LogImpact.Low, $"{sender:Player} pinged {pinged}: {message}");
@@ -90,22 +97,25 @@ public sealed class WGStaffMentionSystem : EntitySystem
     }
 
     /// <summary>
-    /// What is left to say once the routing prefix is off: ";", ":k" or ".k" for a radio channel, or ">" for local
-    /// speech. ";@ada" leaves nothing, though ";" is still there.
+    /// The routing prefix an in-character message opens with, leading spaces and all: ";" for the radio, ":k" or ".k"
+    /// for a radio channel, ">" for local speech. Empty when there is none.
     /// </summary>
-    private static string Body(string text)
+    private static string RoutingPrefix(string text)
     {
-        text = text.TrimStart();
-        if (text.Length == 0)
-            return text;
+        var start = 0;
+        while (start < text.Length && char.IsWhiteSpace(text[start]))
+            start++;
 
-        if (text[0] is SharedChatSystem.RadioCommonPrefix or SharedChatSystem.LocalPrefix)
-            return text[1..];
+        if (start >= text.Length)
+            return string.Empty;
 
-        if (text[0] is SharedChatSystem.RadioChannelPrefix or SharedChatSystem.RadioChannelAltPrefix)
-            return text.Length > 2 ? text[2..] : string.Empty;
+        if (text[start] is SharedChatSystem.RadioCommonPrefix or SharedChatSystem.LocalPrefix)
+            return text[..(start + 1)];
 
-        return text;
+        if (text[start] is SharedChatSystem.RadioChannelPrefix or SharedChatSystem.RadioChannelAltPrefix && start + 1 < text.Length)
+            return text[..(start + 2)];
+
+        return string.Empty;
     }
 
     /// <summary>Closes the scopes opened at and after <paramref name="depth"/>.</summary>

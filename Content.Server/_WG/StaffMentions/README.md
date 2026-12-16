@@ -32,8 +32,11 @@ channel hides usernames and stays open while the message is sent. Each place a m
 `HeadsetSystem`, and a borer's copy of its host's headset) asks `ForRecipient` for that client's copy. Scopes nest. A
 player's message sent from inside another opens its own, so it never carries the outer message's pings. A line no
 player sent, such as a radio speaker relaying the message, stays in the outer scope, so a pinged player hears the ping
-through a speaker too. A radio or local prefix with only pings after it counts as nothing written. Every ping is in the
-admin log.
+through a speaker too. Every ping is in the admin log.
+
+In character, a routing prefix (`;`, `:k`, `.k` or `>`) is set aside while the pings are found and taken out, then put
+back. So `:v@ada hello` pings, and a prefix with only pings after it counts as nothing written. LOOC and dead chat have
+no prefix, so `:)` there is just what was written.
 
 A copy is a ping when its sound is the ping sound (`WGStaffMentions.PingSound`). Only the server sets a message's sound,
 so typed markup can't fake one. `WGStaffMentionUIController.Apply` swaps the server's colour for the player's own and
