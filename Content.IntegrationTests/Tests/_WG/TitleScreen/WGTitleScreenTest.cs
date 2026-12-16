@@ -72,14 +72,20 @@ public sealed class WGTitleScreenTest
             var panel = screen.TestMerges;
             Assert.That(panel.VisibleInTree, Is.True);
             var labels = Descendants(panel).OfType<Label>().Select(label => label.Text).ToList();
-            Assert.That(labels, Has.Some.StartsWith("#1067 The Pocket Worlds"));
-            Assert.That(labels, Does.Contain("#9 No description"));
+            // The row shows the title alone; the number is in its tooltip and the description window.
+            Assert.That(labels, Has.Some.StartsWith("The Pocket Worlds"));
+            Assert.That(labels, Does.Contain("No description"));
+            Assert.That(labels, Has.None.StartsWith("#"));
             Assert.That(Descendants(panel).OfType<Button>().Count(), Is.EqualTo(2), "one Description button a row");
             Assert.That(Descendants(panel).OfType<WGChevron>().Count(), Is.EqualTo(2));
 
             // A long title is cut to the row, not allowed to widen the panel.
             var marquee = Descendants(panel).OfType<WGMarqueeLabel>().First();
             Assert.That(marquee.Width, Is.LessThan(panel.Width));
+            var button = Descendants(panel).OfType<Button>().First();
+            Assert.That(marquee.GlobalPosition.X + marquee.Width, Is.LessThanOrEqualTo(button.GlobalPosition.X + 1),
+                "the title stops short of its Description button");
+            Assert.That(button.GlobalPosition.X + button.Width, Is.LessThanOrEqualTo(panel.GlobalPosition.X + panel.Width + 1));
 
             var page = Descendants(screen).Single(control => control.Name == "LobbyMenuPage");
             var menu = Descendants(screen).Single(control => control.Name == "LobbyMenu");
@@ -89,8 +95,14 @@ public sealed class WGTitleScreenTest
             Assert.That(panel.GlobalPosition.X + panel.Width, Is.LessThanOrEqualTo(menu.GlobalPosition.X + menu.Width + 1),
                 "the panel is as wide as the menu column, no wider");
 
-            // The menu sits in its housing, and the neon rule stays under the title rather than on the housing's edge.
-            Assert.That(menu.Parent, Is.InstanceOf<PanelContainer>().And.Property("Name").EqualTo("LobbyHousing"));
+            // The housing holds the title and menu but not the crews or test merges, which sit a little wider than it;
+            // the neon rule stays under the title rather than on the housing's edge.
+            var housing = Descendants(screen).OfType<PanelContainer>().Single(control => control.Name == "LobbyHousing");
+            var housed = Descendants(housing).ToList();
+            Assert.That(housed, Does.Contain(screen.ServerName).And.Contain(screen.ReadyButton).And.Contain(screen.LeaveButton));
+            Assert.That(housed, Does.Not.Contain(panel));
+            Assert.That(housed.Any(control => control.Name == "ActiveCrews"), Is.False);
+            Assert.That(panel.Width, Is.GreaterThan(housing.Width), "the test merges sit a little wider than the menu");
             Assert.That(screen.TitleRule.GlobalPosition.Y,
                 Is.GreaterThanOrEqualTo(screen.ServerName.GlobalPosition.Y + screen.ServerName.Height - 1));
 

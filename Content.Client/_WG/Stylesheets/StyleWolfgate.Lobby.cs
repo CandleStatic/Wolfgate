@@ -47,11 +47,13 @@ public sealed partial class StyleWolfgate
         linkBox.SetContentMarginOverride(StyleBox.Margin.Horizontal, 6);
         linkBox.SetContentMarginOverride(StyleBox.Margin.Vertical, 2);
 
+        // The chat dock and the menu housing share one opacity, so the two panels read as a pair.
+        const float panelAlpha = 0.72f;
         var chatPanel = Box("window_panel.png", 9);
-        chatPanel.Modulate = Color.White.WithAlpha(0.72f);
-        // The menu's housing: the skin's own panel, near opaque so the menu reads over any background (TitleScreen).
+        chatPanel.Modulate = Color.White.WithAlpha(panelAlpha);
+        // The menu's housing round the title and menu entries (TitleScreen).
         var housing = Box("window_panel.png", 9);
-        housing.Modulate = Color.White.WithAlpha(0.95f);
+        housing.Modulate = Color.White.WithAlpha(panelAlpha);
         housing.SetContentMarginOverride(StyleBox.Margin.Horizontal, 16);
         housing.SetContentMarginOverride(StyleBox.Margin.Vertical, 14);
         var heroPanel = Box("window_panel.png", 9);

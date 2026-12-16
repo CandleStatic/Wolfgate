@@ -8,10 +8,10 @@ The lobby's title screen and the game window's title.
   ID, player count (without the join queue) and DEFCON level to each player on joining and to everyone when they
   change. The client `WGTitleScreenSystem` passes the details to `TitleWindowManager.SetDetails`.
 - **Lobby title**: the same name without its hub tags (`WGServerName.Clean`).
-- **Test merges**: `WGTestMergePanel` sits at the foot of the lobby menu, as wide as it, and lists the pull requests
+- **Test merges**: `WGTestMergePanel` sits at the foot of the lobby menu, a little wider than its housing, and lists the pull requests
   this build carries. A long title is cut to the row and scrolls across while the pointer is over it
-  (`WGMarqueeLabel`). Clicking a row turns its chevron (`WGChevron`) and folds open the pull request's "How to test"
-  section; its Description button opens `WGTestMergeWindow`, the whole description laid out from its Markdown
+  (`WGMarqueeLabel`); its number is in the tooltip. Clicking a row turns its chevron (`WGChevron`), shows the whole
+  title and folds open the pull request's "How to test" section; its Description button opens `WGTestMergeWindow`, the whole description laid out from its Markdown
   (`WGMarkdown`), with a button to the pull request on GitHub. The list and descriptions come from the test merge stamp
   (`SymphonyTestMerges`), written by `Tools/_WG/Ci/test_merge.py` or by SSymphony's box build; a stamp without `body`
   shows a line saying the description isn't included. The panel is hidden on a build without test merges. This
@@ -28,8 +28,9 @@ The lobby's title screen and the game window's title.
   `{"settings": {"drift", "drift_seconds", "glow", "random_rate", "effects": {"<id>": bool}}}` changes only the fields
   sent. Settings are clamped (drift 8 to 180 seconds, rate 0 to 4, where 0 stops the random effects), sent to every
   client and kept in `/symphony/lobby/neon.json` over a restart. Added in Symphony module version 23.
-- **Menu housing**: the whole menu column sits in one near-opaque panel (`LobbyHousing`, the skin's window panel),
-  after Aphelion's lobby nav panel, so it reads over any background. The neon rule stays under the title inside it.
+- **Menu housing**: the title, the main actions and the menu entries sit in one panel (`LobbyHousing`, the skin's
+  window panel at the chat dock's opacity), after Aphelion's lobby nav panel. The active crews and the test merges sit
+  outside it, the test merges a little wider. The neon rule stays under the title inside it.
 
 The module also owns the capitalization of the menus reached from the title screen: the lobby, the Options window and
 the Character Creator. Their strings follow the rules in
@@ -86,11 +87,13 @@ the Character Creator. Their strings follow the rules in
   - closes the tag cleanup
 - [`Content.Client/Lobby/UI/LobbyGui.xaml`](../../../Content.Client/Lobby/UI/LobbyGui.xaml)
   - titleScreen namespace for the neon rule and the test merge panel
-  - the menu sits in one opaque housing, after Aphelion's lobby panel; the column's margin is its padding
+  - the title and main actions join the menu entries in the page, so one housing holds all three
+  - the housing round the title and menu, after Aphelion's lobby panel; the test merges below sit a little wider
   - the spectrum rule under the title drifts, glows and plays its effects
-  - the round info gives way to the test merge panel; the shift details are in the window title
-  - test merges, as wide as the menu, under it
   - closes the housing
+  - the crews line up with the menu text inside the housing
+  - the round info gives way to the test merge panel; the shift details are in the window title
+  - test merges under the menu, a little wider than its housing
 - [`Content.Client/Lobby/UI/LobbyGui.xaml.cs`](../../../Content.Client/Lobby/UI/LobbyGui.xaml.cs): the title's neon rule answers Join Round
 - [`Content.Client/Lobby/UI/Roles/TraitExpandCollapseButtons.cs`](../../../Content.Client/Lobby/UI/Roles/TraitExpandCollapseButtons.cs): hard-coded label moved to Fluent
 - [`Resources/Locale/en-US/_Common/consent.ftl`](../../../Resources/Locale/en-US/_Common/consent.ftl): title case

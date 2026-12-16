@@ -103,18 +103,19 @@ public sealed class WGTestMergePanel : PanelContainer
 
     private Control Row(WGTestMergeEntry pr)
     {
-        var chevron = new WGChevron { Color = Accent };
-        var title = new WGMarqueeLabel
-        {
-            Text = Loc.GetString("wg-title-screen-test-merge-title", ("number", pr.Number), ("title", pr.Title)),
-            ToolTip = pr.Title,
-        };
+        var numbered = Loc.GetString("wg-title-screen-test-merge-title", ("number", pr.Number), ("title", pr.Title));
+        var chevron = new WGChevron { Color = Accent, VerticalAlignment = VAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+        // Folded, the title is cut to the row and scrolls on hover; open, it wraps in full. The number is in the tooltip.
+        var title = new WGMarqueeLabel { Text = pr.Title, ToolTip = numbered };
+        var fullTitle = new RichTextLabel { HorizontalExpand = true, Visible = false, ToolTip = numbered };
+        fullTitle.SetMessage(FormattedMessage.FromUnformatted(pr.Title));
 
-        // The whole line folds the row open; the Description button beside it opens the full text instead.
+        // The whole line folds the row open; the Description button opens the full text instead.
         var fold = new ContainerButton { HorizontalExpand = true, ToggleMode = true };
         var line = new BoxContainer { Orientation = BoxContainer.LayoutOrientation.Horizontal, SeparationOverride = 6 };
         line.AddChild(chevron);
         line.AddChild(title);
+        line.AddChild(fullTitle);
         fold.AddChild(line);
 
         var description = new Button
@@ -122,7 +123,7 @@ public sealed class WGTestMergePanel : PanelContainer
             Text = Loc.GetString("wg-title-screen-test-merge-description"),
             ToolTip = Loc.GetString("wg-title-screen-test-merge-description-tooltip", ("number", pr.Number)),
             StyleClasses = { "ButtonSmall" },
-            VerticalAlignment = VAlignment.Center,
+            VerticalAlignment = VAlignment.Top,
         };
         description.OnPressed += _ => OpenWindow(pr);
 
@@ -130,17 +131,32 @@ public sealed class WGTestMergePanel : PanelContainer
         header.AddChild(fold);
         header.AddChild(description);
 
-        var notes = new RichTextLabel { Visible = false, Margin = new Thickness(20, 2, 4, 6) };
+        var notes = new RichTextLabel { HorizontalExpand = true };
         notes.SetMessage(FormattedMessage.FromMarkupPermissive(Notes(pr)), tagsAllowed: null);
+        var details = new BoxContainer
+        {
+            Orientation = BoxContainer.LayoutOrientation.Vertical,
+            SeparationOverride = 4,
+            Visible = false,
+            Margin = new Thickness(20, 2, 0, 6),
+        };
+        details.AddChild(notes);
+
         fold.OnToggled += args =>
         {
             chevron.Open = args.Pressed;
-            notes.Visible = args.Pressed;
+            title.Visible = !args.Pressed;
+            fullTitle.Visible = args.Pressed;
+            details.Visible = args.Pressed;
+            // Open, the title takes the whole line and the button sits under the notes instead.
+            description.Orphan();
+            description.HorizontalAlignment = args.Pressed ? HAlignment.Right : HAlignment.Stretch;
+            (args.Pressed ? details : header).AddChild(description);
         };
 
         var row = new BoxContainer { Orientation = BoxContainer.LayoutOrientation.Vertical };
         row.AddChild(header);
-        row.AddChild(notes);
+        row.AddChild(details);
         return row;
     }
 

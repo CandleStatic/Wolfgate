@@ -56,11 +56,11 @@ public sealed class WGMarqueeLabel : Control
     /// <summary>How far the text runs past the visible width, in UI units.</summary>
     private float Overflow => MathF.Max(0, _label.DesiredSize.X - Size.X);
 
-    /// <summary>Asks for the text's full width, but no more than is offered.</summary>
+    /// <summary>Asks for no width at all, so it takes only what its neighbours leave; the text is clipped to that.</summary>
     protected override Vector2 MeasureOverride(Vector2 availableSize)
     {
         _label.Measure(new Vector2(float.PositiveInfinity, availableSize.Y));
-        return new Vector2(MathF.Min(_label.DesiredSize.X, availableSize.X), _label.DesiredSize.Y);
+        return new Vector2(0, _label.DesiredSize.Y);
     }
 
     /// <summary>Places the text at its full width, shifted left by the scroll.</summary>
