@@ -29,7 +29,7 @@ the wrap's markup or words (`MentorChatTag`). The plates
 are drawn by `Tools/_WG/Mentors/gen_mentor_marks.py`: a low silver crown for Trainees, gold for Mentors, gold on an
 olive plate for Seniors.
 
-Guidebook: the Mentor Code of Conduct (`WGMentorCodeOfConduct`), under "Getting help".
+Guidebook: the Mentor Code of Conduct (`WGMentorCodeOfConduct`), under "Getting Help".
 
 Still to come: applications, bans, the staff tab and the panel endpoints.
 
