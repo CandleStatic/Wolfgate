@@ -57,6 +57,8 @@ public sealed class WGTitleScreenTest
         {
             var system = client.System<WGTitleScreenSystem>();
             var screen = (LobbyGui) ui.ActiveScreen!;
+            // A pooled client may come back still in character setup, which hides the menu column.
+            screen.SwitchState(LobbyGui.LobbyGuiState.Default);
             Assert.That(screen.TestMerges.Visible, Is.False, "no test merges, no panel");
 
             system.SetTestMerges(new List<WGTestMergeEntry>
