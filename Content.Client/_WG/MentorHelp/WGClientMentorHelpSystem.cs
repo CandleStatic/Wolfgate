@@ -10,6 +10,9 @@ public sealed class WGClientMentorHelpSystem : EntitySystem
     /// <summary>This player's latest ticket, or null.</summary>
     public MentorHelpPlayerTicket? Own { get; private set; }
 
+    /// <summary>This player's other questions this round, all closed, newest first.</summary>
+    public IReadOnlyList<MentorHelpPlayerTicket> History { get; private set; } = new List<MentorHelpPlayerTicket>();
+
     /// <summary>Whether this player answers tickets (on-duty mentor or staff).</summary>
     public bool Responder { get; private set; }
 
@@ -115,6 +118,8 @@ public sealed class WGClientMentorHelpSystem : EntitySystem
         var before = Own?.Id == ev.Ticket?.Id ? Own?.Lines.Count(l => !l.Own) ?? 0 : 0;
         var after = ev.Ticket?.Lines.Count(l => !l.Own) ?? 0;
         Own = ev.Ticket;
+        if (ev.History != null)
+            History = ev.History;
 
         if (after > before)
             OwnReply?.Invoke();

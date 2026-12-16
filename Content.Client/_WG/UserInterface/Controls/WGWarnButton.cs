@@ -22,6 +22,9 @@ public sealed class WGWarnButton : Button
     private const float FlashSeconds = 0.2f;
     private const float ShakePixels = 3f;
 
+    private static readonly StyleBox.Margin[] Sides =
+        { StyleBox.Margin.Left, StyleBox.Margin.Top, StyleBox.Margin.Right, StyleBox.Margin.Bottom };
+
     private readonly WGWarnPopup _popup;
     private readonly StyleBoxFlat _armedBox = new() { BorderColor = Color.FromHex("#c0443a"), BorderThickness = new Thickness(1) };
     private Thickness _restMargin;
@@ -73,6 +76,7 @@ public sealed class WGWarnButton : Button
     {
         _armedAt = _timing.RealTime;
         _restMargin = Margin;
+        MatchStyleBox();
         StyleBoxOverride = _armedBox;
         Label.FontColorOverride = Color.White;
 
@@ -88,6 +92,24 @@ public sealed class WGWarnButton : Button
         _popup.Open(UIBox2.FromDimensions(new Vector2(Math.Max(0, x), Math.Max(0, y)), size));
     }
 
+    /// <summary>
+    /// Gives the armed box the padding and content margins of the style box the button would draw otherwise, so the
+    /// label stays where it is.
+    /// </summary>
+    private void MatchStyleBox()
+    {
+        var rest = TryGetStyleProperty<StyleBox>(StylePropertyStyleBox, out var box)
+            ? box
+            : UserInterfaceManager.ThemeDefaults.ButtonStyle;
+
+        foreach (var side in Sides)
+        {
+            var padding = rest.GetPadding(side);
+            _armedBox.SetPadding(side, padding);
+            _armedBox.SetContentMarginOverride(side, Math.Max(0, rest.GetContentMargin(side) - padding));
+        }
+    }
+
     /// <summary>Puts the button back as it was, without confirming.</summary>
     public void Disarm()
     {
@@ -95,7 +117,8 @@ public sealed class WGWarnButton : Button
             return;
 
         _armedAt = null;
-        Margin = _restMargin;
+        if (Margin != _restMargin)
+            Margin = _restMargin;
         StyleBoxOverride = null;
         Label.FontColorOverride = null;
         if (_popup.Visible)
@@ -124,8 +147,11 @@ public sealed class WGWarnButton : Button
             : ArmedColor;
 
         // The margins move in step, left and right, so the button shakes without its neighbours moving.
+        // Once the shake is over they are back at rest exactly, and left alone.
         var dx = t < ShakeSeconds ? MathF.Sin(t * MathF.Tau * 10) * ShakePixels * (1 - t / ShakeSeconds) : 0;
-        Margin = new Thickness(_restMargin.Left + dx, _restMargin.Top, _restMargin.Right - dx, _restMargin.Bottom);
+        var margin = new Thickness(_restMargin.Left + dx, _restMargin.Top, _restMargin.Right - dx, _restMargin.Bottom);
+        if (margin != Margin)
+            Margin = margin;
     }
 
     protected override void ExitedTree()

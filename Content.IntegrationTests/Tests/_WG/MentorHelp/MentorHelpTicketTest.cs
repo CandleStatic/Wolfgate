@@ -94,7 +94,8 @@ public sealed class MentorHelpTicketTest
             Assert.That(help.Open(player, "Another one", null, false), Is.EqualTo(MentorHelpOpenResult.Cooldown));
             cfg.SetCVar(MentorHelpCVars.TicketCooldown, 0);
             Assert.That(help.Open(player, "Another one", null, false), Is.EqualTo(MentorHelpOpenResult.Opened));
-            Assert.That(help.Tickets.ContainsKey(ticket.Id), Is.False, "The old closed ticket is dropped.");
+            Assert.That(help.Tickets.ContainsKey(ticket.Id), "The old closed ticket is kept for the round.");
+            Assert.That(help.GetCurrentTicket(player.UserId)?.Id, Is.Not.EqualTo(ticket.Id), "The new question is the one shown.");
             help.End(player);
         });
 
