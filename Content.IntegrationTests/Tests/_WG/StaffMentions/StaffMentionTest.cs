@@ -1,0 +1,153 @@
+#nullable enable
+using System.Linq;
+using Content.Client._WG.ChatInput;
+using Content.Client._WG.StaffMentions;
+using Content.Client.Administration.Managers;
+using Content.Client.UserInterface.Systems.Chat;
+using Content.IntegrationTests.Pair;
+using Content.Server._WG.StaffMentions;
+using Content.Server.Administration.Managers;
+using Content.Server.Chat.Managers;
+using Content.Server.Chat.Systems;
+using Content.Shared._WG.StaffMentions;
+using Content.Shared.Administration;
+using Content.Shared.Chat;
+using Content.Shared.Mind;
+using Content.Shared.Players;
+using Robust.Client.UserInterface;
+using Robust.Server.Player;
+using Robust.Shared.GameObjects;
+using Robust.Shared.Network;
+
+namespace Content.IntegrationTests.Tests._WG.StaffMentions;
+
+/// <summary>
+/// Staff pings end to end: a player's "@name" stays plain, a staff member's pings the named player, and in an
+/// in-character channel the username never reaches the text everyone hears.
+/// </summary>
+[TestFixture]
+public sealed class StaffMentionTest
+{
+    private const int MaxWaitTicks = 300;
+
+    [Test]
+    public async Task PingTest()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Dirty = true });
+        var server = pair.Server;
+        var entMan = server.EntMan;
+        var chatManager = server.ResolveDependency<IChatManager>();
+        var chatSys = entMan.System<ChatSystem>();
+        var mentions = entMan.System<WGStaffMentionSystem>();
+        var admins = server.ResolveDependency<IAdminManager>();
+        var session = server.ResolveDependency<IPlayerManager>().Sessions.Single();
+        var name = session.Name;
+        var chat = pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<ChatUIController>();
+        var pings = pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<WGStaffMentionUIController>();
+
+        // A player who isn't staff writes the name as plain text.
+        await server.WaitPost(() => chatManager.TrySendOOCMessage(session, $"plain words @{name}", OOCChatType.OOC));
+        var plain = await WaitForMessage(pair, chat, "plain words");
+        Assert.Multiple(() =>
+        {
+            Assert.That(plain.WrappedMessage, Does.Not.Contain(WGStaffMentions.Attribute), "A player's @name pinged.");
+            Assert.That(plain.MessageColorOverride, Is.Null);
+        });
+
+        await server.WaitPost(() => admins.PromoteHost(session));
+        var clientAdmin = pair.Client.ResolveDependency<IClientAdminManager>();
+        await WaitFor(pair, () => admins.HasAdminFlag(session, AdminFlags.Admin) && clientAdmin.IsActive(),
+            "the player becoming staff");
+
+        // In OOC the ping stays in the text, highlighted for the pinged player.
+        await server.WaitPost(() => chatManager.TrySendOOCMessage(session, $"ooc check @{name.ToUpperInvariant()}", OOCChatType.OOC));
+        var ooc = await WaitForMessage(pair, chat, "ooc check");
+        Assert.Multiple(() =>
+        {
+            Assert.That(ooc.Message, Does.Contain(name.ToUpperInvariant()), "OOC should keep the ping in its text.");
+            Assert.That(ooc.WrappedMessage, Does.Contain(WGStaffMentions.Attribute), "The pinged name isn't marked.");
+            Assert.That(ooc.WrappedMessage, Does.Not.Contain(WGStaffMentions.ServerColor), "The client didn't swap in its colour.");
+            Assert.That(ooc.MessageColorOverride, Is.Not.Null, "The pinged line isn't tinted.");
+            Assert.That(ooc.AudioPath, Is.Null, "The client should play the ping itself.");
+        });
+
+        // In character the username is taken out of the text before anyone hears it.
+        var map = await pair.CreateTestMap();
+        var minds = entMan.System<SharedMindSystem>();
+        var body = EntityUid.Invalid;
+        await server.WaitPost(() =>
+        {
+            minds.WipeMind(session.ContentData()?.Mind);
+            body = entMan.SpawnEntity("MobHuman", map.GridCoords);
+            minds.TransferTo(minds.CreateMind(session.UserId).Owner, body);
+        });
+        await pair.RunTicksSync(5);
+
+        await server.WaitPost(() => chatSys.TrySendInGameICMessage(body, $"@{name}, stand by for orders",
+            InGameICChatType.Speak, ChatTransmitRange.Normal, player: session));
+        var said = await WaitForMessage(pair, chat, "stand by for orders");
+        Assert.Multiple(() =>
+        {
+            Assert.That(said.Channel, Is.EqualTo(ChatChannel.Local));
+            Assert.That(said.Message, Does.Not.Contain(name).IgnoreCase, "The username reached the spoken text.");
+            Assert.That(SharedChatSystem.GetStringInsideTag(said, "BubbleContent"), Does.Not.Contain(name).IgnoreCase,
+                "The username reached the speech bubble.");
+            Assert.That(said.WrappedMessage, Does.Contain(WGStaffMentions.Attribute), "The pinged player's line isn't marked.");
+        });
+
+        // Someone else nearby gets the line exactly as spoken.
+        await server.WaitAssertion(() =>
+        {
+            var msg = new ChatMessage(ChatChannel.Local, "x", "x", NetEntity.Invalid, null);
+            Assert.That(mentions.ForRecipient(msg, new NetUserId(Guid.NewGuid())), Is.SameAs(msg),
+                "Outside a message's sending, nobody gets a copy of their own.");
+        });
+
+        // A message that is nothing but pings isn't spoken at all.
+        var before = chat.History.Count;
+        await server.WaitPost(() => chatSys.TrySendInGameICMessage(body, $"@{name}",
+            InGameICChatType.Speak, ChatTransmitRange.Normal, player: session));
+        await pair.RunTicksSync(10);
+        Assert.That(chat.History.Skip(before).Any(h => h.Msg.Channel == ChatChannel.Local), Is.False,
+            "A message of only pings was spoken.");
+
+        // Tab after "@" completes the username, and a message opening with a ping isn't an emote.
+        await pair.Client.WaitAssertion(() =>
+        {
+            var edit = new WGChatInputEdit();
+            edit.Text = "hey @" + name[..3];
+            Assert.That(pings.TryComplete(edit, false), Is.True);
+            Assert.That(edit.Text, Is.EqualTo($"hey @{name} "));
+            Assert.That(edit.CursorPosition, Is.EqualTo(edit.Text.Length));
+
+            Assert.That(chat.SplitInputContents($"@{name} hello").chatChannel, Is.EqualTo(ChatSelectChannel.None),
+                "A staff ping opening a message was taken for the emote prefix.");
+            Assert.That(chat.SplitInputContents("@waves").chatChannel, Is.EqualTo(ChatSelectChannel.Emotes));
+        });
+
+        await server.WaitPost(() => entMan.DeleteEntity(body));
+        await pair.CleanReturnAsync();
+    }
+
+    private static async Task<ChatMessage> WaitForMessage(TestPair pair, ChatUIController chat, string text)
+    {
+        bool Match((Robust.Shared.Timing.GameTick Tick, ChatMessage Msg) h) =>
+            h.Msg.Message.Contains(text, StringComparison.OrdinalIgnoreCase);
+
+        await WaitFor(pair, () => chat.History.Any(Match), $"\"{text}\"");
+        return chat.History.Last(Match).Msg;
+    }
+
+    private static async Task WaitFor(TestPair pair, Func<bool> condition, string what)
+    {
+        for (var i = 0; i < MaxWaitTicks; i++)
+        {
+            if (condition())
+                return;
+
+            await pair.RunTicksSync(1);
+        }
+
+        Assert.That(condition(), Is.True, $"Timed out waiting for {what}.");
+    }
+}

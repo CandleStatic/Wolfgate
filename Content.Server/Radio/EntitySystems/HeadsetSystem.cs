@@ -130,6 +130,7 @@ public sealed partial class HeadsetSystem : SharedHeadsetSystem
             {
                 Message = canUnderstand ? args.OriginalChatMsg : args.LanguageObfuscatedChatMsg
             };
+            msg.Message = EntityManager.System<Content.Server._WG.StaffMentions.WGStaffMentionSystem>().ForRecipient(msg.Message, actor.PlayerSession.UserId); // WOLFGATE(StaffMentions): a pinged listener gets their own copy
             _netMan.ServerSendMessage(msg, actor.PlayerSession.Channel);
 
             // Einstein Engines - Language end
