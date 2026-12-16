@@ -23,7 +23,8 @@ Marks: `WGMentorMarkTagSystem` puts `WGMentorMarkComponent` (tier, crown setting
 controls, never a ghost or an antagonist (the mark would tie that character to a known mentor). It gives the examine line "They are a Mentor." (a chip on the examine card), the tier's crown
 plate in the card's footer band beside the Wolfgate mark (`WGMentorSigil`), and the crown plate over the head
 (`WGMentorIconSystem`, status icons `WGMentorIcon*`) unless the mentor turned it off in the mentor window
-(`wg.mentor.show_crown`). OOC and LOOC lines from an on-duty mentor carry the `[M]` tag before the name, never inside
+(`wg.mentor.show_crown`). Only players who turn on "Show Mentor Icons" in Options > Wolfgate > Interface see the crown
+over heads (`wg.mentor.show_icons`, client-only, off by default). OOC and LOOC lines from an on-duty mentor carry the `[M]` tag before the name, never inside
 the wrap's markup or words (`MentorChatTag`). The plates
 are drawn by `Tools/_WG/Mentors/gen_mentor_marks.py`: a low silver crown for Trainees, gold for Mentors, gold on an
 olive plate for Seniors.
@@ -73,6 +74,7 @@ Read and written through `ServerDbManager.Mentors.cs`.
 - [`Content.Client/_WG/Mentors/ChatUIController.Mentors.cs`](../../../Content.Client/_WG/Mentors/ChatUIController.Mentors.cs)
 - [`Content.Client/_WG/Mentors/MentorsUIController.cs`](../../../Content.Client/_WG/Mentors/MentorsUIController.cs)
 - [`Content.Client/_WG/Mentors/WGClientMentorSystem.cs`](../../../Content.Client/_WG/Mentors/WGClientMentorSystem.cs)
+- [`Content.Client/_WG/Mentors/WGInterfaceTab.Mentors.cs`](../../../Content.Client/_WG/Mentors/WGInterfaceTab.Mentors.cs)
 - [`Content.Client/_WG/Mentors/WGMentorIconSystem.cs`](../../../Content.Client/_WG/Mentors/WGMentorIconSystem.cs)
 - [`Content.Client/_WG/Mentors/WGMentorSigil.cs`](../../../Content.Client/_WG/Mentors/WGMentorSigil.cs)
 

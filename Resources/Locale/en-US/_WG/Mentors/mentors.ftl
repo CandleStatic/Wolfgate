@@ -50,3 +50,5 @@ wg-mentor-state-inactive = inactive
 wg-mentor-state-suspended = suspended
 wg-mentor-cmd-failed = That didn't go through; the error is in the server log.
 wg-chat-channel-desc-Mentor = Talk with the other Mentors and Staff.
+wg-mentor-option-show-icons = Show Mentor Icons
+wg-mentor-option-show-icons-tooltip = Shows a crown over on-duty Mentors.
